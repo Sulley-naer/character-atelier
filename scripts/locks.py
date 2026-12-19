@@ -19,6 +19,8 @@ def spline(anchors,res):
 
 def hair(card):
     c=card['construction']
+    relief=card.get('relief')
+    layers=relief['layering'] if relief else 1.
     short=card['hair']=='swept'
     long=card['hair']=='long'
     volume,flow,part=c['volume'],c['flow'],c['part']
@@ -41,13 +43,54 @@ def hair(card):
             y=.034-(.451 if cf<0 else .430)*cf*sin(h)*size*r
             row.append((x,y,C+.515+.536*cos(h)*size))
         rows.append(row[::-1])
+    if relief:
+        # Carry the hairline up inside the scalp. Capping the non-planar
+        # perimeter directly puts a diagonal across the neck on wide builds.
+        rim=rows[-1]
+        for scale,z_scale in ((.81,.46),(.34,0.)):
+            rows.append([(scale*x,.034+scale*(y-.034),C+.515+z_scale*(z-C-.515))
+                         for x,y,z in rim])
     crown=grid('Crown',rows,'hair',H,caps=True)
     crown['atelier_role']='hair'
     crown['atelier_lock']='cap'
 
     def lock(name,pts,w,d=.48,roll=.2,mat='hair',guide=None,res=5,n=14):
         # Use a transported frame and gently steer the ridge away from the skull.
+        secondary=name.startswith(('Feather','Veil','FringeTip','CrownLayer','TempleFlare','Tendril'))
+        if relief:
+            # Sink the origin, let the crown roll into the light gradually.
+            # Work from the guide itself so that rebuilding never changes a lock.
+            phase=10*pts[1][0]+6*pts[-1][1]+4*pts[-1][2]
+            sign=1 if pts[1][0]>=0 else -1
+            res+=int(w>=.045)
+            n+=4 if w>=.045 else 2
+            if secondary:
+                w*=.87+.19*(layers-1)
+            pts=list(pts)
+            x,y,z,r=pts[0]
+            pts[0]=(x*.95,.03+(y-.03)*.95,z-.014*max(0,z-.3),r*.39)
+            if secondary and z>.72:
+                x,y,z,r=pts[1]
+                pts[1]=(x*.975,.03+(y-.03)*.973,z-.01,r*.78)
         path=spline([V(p) for p in pts],res)
+        if relief:
+            # Keep some width on the last bend, then roll it into the tip.
+            # Use arc length so a short last segment never becomes a thin wire.
+            arc=[0.]
+            for a,b in zip(path,path[1:]):
+                arc.append(arc[-1]+(b.xyz-a.xyz).length)
+            for j,p in enumerate(path):
+                f=arc[j]/arc[-1]
+                run=(arc[-1]-arc[j])/max(.001,w*volume)
+                k=ease((f-.51)/.44)
+                length=2.23*relief['taper']*(.89+.14*cos(phase))
+                rolloff=min(1.,run/length)**.78
+                profile=(.69+.09*sin(phase))*rolloff
+                p.w=max(.024,min(1.22,p.w*(1-.62*k)+.62*k*profile))
+                if j==len(path)-1:
+                    p.w=.024
+                if secondary:
+                    p.w*=.78+.22*ease(f/.32)
         # A guide may have a tight bend where a temple lock turns towards
         # the cheek. Fair the centreline before calculating any sections.
         for _ in range(3):
@@ -74,7 +117,10 @@ def hair(card):
                 axis=axis.lerp(outward,.19).normalized()
             else:
                 axis=outward
-            normal=Quaternion(tangent,roll*(f-.38)) @ axis
+            twist=roll*(f-.38)
+            if relief:
+                twist+=sign*layers*(.14*sin(4.27*f+phase)+.22*ease((f-.64)/.36))
+            normal=Quaternion(tangent,twist) @ axis
             lateral=normal.cross(tangent).normalized()
             width=max(.0007,p.w*w*volume)
             # Prevent the inside edge turning back at the tip of a tight curl.
@@ -108,6 +154,16 @@ def hair(card):
                 # Rounded underface, convex ridge off centre, thin feathered edge.
                 ridge=bump((u-.19+.13*f)/.33)
                 h=v*(.73+.42*ridge if v>0 else .64)-.19*u*u
+                if relief:
+                    # Broad side, narrow side and a shallow channel that
+                    # disappears before the free edge. Keep the bottom rounded.
+                    k=sign*(.18+.16*sin(4*f+phase))
+                    ridge=bump((u-k)/.41)
+                    split=bump((u-k+.40*sign)/.159)
+                    h=v*(.774+.31*ridge-.138*layers*split if v>0 else .596)
+                    h-=.173*u*u+.091*sign*u
+                    u+=.081*sign*v*v
+                    taper=1-(.18+.32*(relief['taper']-.78))*ease((f-.63)/.35)
                 pos=p.xyz+lateral*(width*u)+normal*(width*d*h*taper)
                 row.append((pos.x,pos.y,pos.z+C))
             rings.append(row)
@@ -119,6 +175,8 @@ def hair(card):
         ob['atelier_lock']=name.split('.')[0]
         ob['guide_points']=len(pts)
         ob['atelier_section']=n
+        if relief:
+            ob['atelier_tier']='accent' if secondary else 'primary'
         return ob
 
     # The occipital mass is divided into unequal sections. Alternating heights
@@ -172,7 +230,41 @@ def hair(card):
                 main+=[(s*(x*1.085+.019*wave),y+.026,shoulder,.89),
                        (s*(x*1.039+.026*wave+.27*fan),y-.005,turn,.55),
                        (s*(x*.91+.022*wave+fan*cos(a)),y-.059-fan*sin(a),z,.012)]
-            lock('BackLock'+t,main,.104+.016*cos(i*1.98),.57,.31*wave,'shadow' if i%3==0 else 'hair')
+            width=.104+.016*cos(i*1.98)
+            if relief:
+                # Stagger the break between the deep mass and its outer locks.
+                sweep=flow*(.048*sin(1.27*i+.3*s)+.027*wave)
+                width*=1+.117*sin(i*2.65+.5*s)
+                if short:
+                    tip=max(.042,min(.36,.072+.152*sin(a)**2+.052*wave+.021*(i%2)))
+                    r=.995+.049*wave
+                    main[3:]=[(s*(x+.021*wave),y+.015*wave,.536+.044*wave,.94),
+                        (s*(x+.025*wave),y-.021,.421+.17*tip,.79),
+                        (s*(x*r+.038*wave),y-.052,tip+.097,.54),
+                        (s*(x*r+.029*wave+.036+.55*sweep),max(.111,y-.094+.016*wave),tip,.02)]
+                elif long:
+                    # The lower guides follow the same falling arc in families.
+                    # Leave a continuous fan instead of isolated zigzags.
+                    peak=.157*cos(1.64*i+.27*s)+.085*wave
+                    tip=-2.28+peak+.311*sin(a)**2
+                    fan=x*(1.77+.138*sin(a))+.088*sweep
+                    # Alternate restrained tips, drifting outer tufts and a
+                    # small number of turned ends. Carry the bend through
+                    # several guides so broad locks do not all hook inwards.
+                    curl=.5+.5*sin(2.63*i+.59*s)
+                    turn=(.019-.116*curl)*flow
+                    drift=.04*wave+.057*sin(.87*i+.31*s)
+                    main[5:]=[(s*(x*1.21+.035*wave),yy-.068,-.425,1.09),
+                        (s*(x*1.44-.031*wave),yy+.067*wave,-.998+.053*wave,1.08),
+                        (s*(fan+.063*wave),yy+.096*cos(i+s)+.026,tip+.606,.85),
+                        (s*(fan+.081*wave+.83*sweep+.11*turn),yy+.092*wave+.043,tip+.324,.64),
+                        (s*(fan+.077*wave+1.23*sweep+.43*turn),yy+.078*wave+.072+.41*drift,tip+.149,.35),
+                        (s*(fan+.059*wave+1.48*sweep+turn),yy+.073*wave+.096+drift,tip,.022)]
+                else:
+                    px,py,pz,r=main[-1]
+                    main[-2]=(s*(x*1.065+.023*wave+.36*fan),y-.006,turn,.69)
+                    main[-1]=(px-.021*s,py-.012,pz+.019*(1+wave),.02)
+            lock('BackLock'+t,main,width,.57,.31*wave,'shadow' if i%3==0 else 'hair')
             if i in ((1,4,6) if short else (1,3,5,7)):
                 if short:
                     pts=[(x0+s*.014,y0+.029,z0+.012,r) for x0,y0,z0,r in main[1:]]
@@ -189,9 +281,37 @@ def hair(card):
                         pts.append((px+s*(lift*sin(a)-shift*cos(a)),
                                     py+lift*cos(a)+shift*sin(a),
                                     pz+.010+(.044+.025*wave)*f**3,width))
+                if relief:
+                    # Start inside the primary lock, break the silhouette only
+                    # after the turn. Give each parting its own release height.
+                    if short:
+                        pts=pts[:-1]
+                        x0,y0,z0,_=pts[-1]
+                        pts[-1]=(x0+.021*s,y0+.032,z0+.003,.02)
+                    else:
+                        for j,(x0,y0,z0,r) in enumerate(pts):
+                            f=j/(len(pts)-1)
+                            lift=(.021*sin(3.14159*f)-.048*(1-f)**3)*layers
+                            pts[j]=(x0+s*lift*sin(a),y0+lift*cos(a),z0+.037*f*f,r)
                 lock('Feather'+t,pts,.029 if short else .036,.46,.46*s,'hair',res=4,n=10)
+        if relief:
+            # Fill the temple under the side part, curving behind the ear.
+            lock('TempleBase'+t,[(s*.134,-.058,1.019,.24),
+                (s*.303,-.105,.916,.76),(s*.393,-.115,.776,.98),
+                (s*.413,-.042,.594,1),(s*.392,.067,.48,.88),
+                (s*.398,.148,.352,.58),(s*.374,.201,.234,.019)],
+                .119,.51,s*.32,mat='shadow')
         if short:
-            for i in range(3):
+            if relief:
+                for i in range(2):
+                    h=.789-.129*i
+                    lock('TempleFlare'+t,[(s*.212,-.147,h+.171,.19),
+                        (s*.342,-.16,h+.123,.81),(s*(.434-.019*i),-.105,h-.016,1),
+                        (s*(.458-.023*i),.019,h-.16+.021*s,.78),
+                        (s*(.474-.009*i),.16-.014*i,h-.201+.04*s,.52),
+                        (s*(.461+.008*s),.256+.031*i,h-.232+.022*s,.02)],
+                        (.098,.081)[i],.54,s*.43)
+            for i in range(0 if relief else 3):
                 h=.767-.097*i
                 lock('TempleFlare'+t,[(s*.24,-.174,h+.179,.24),
                     (s*.353,-.168,h+.096,.79),(s*.419,-.111,h-.012,1),
@@ -202,6 +322,16 @@ def hair(card):
                 a=.28+i*.252
                 wave=sin(1.59*i+.8*s)
                 v=.525+.098*wave+.034*s
+                if relief:
+                    v=.51+.075*wave+.036*s
+                    lock('CrownLayer'+t,[(s*.141*sin(a),.137*cos(a),1.021,.19),
+                        (s*.29*sin(a+.18),.053+.337*cos(a+.18),.949,.84),
+                        (s*.42*sin(a+.15),.043+.479*cos(a+.15),.74+.059*wave,1),
+                        (s*.457*sin(a+.019),.048+.503*cos(a+.019),v+.024,.83),
+                        (s*.451*sin(a-.067),.054+.511*cos(a-.067),v-.097,.56),
+                        (s*.446*sin(a-.175),.062+.538*cos(a-.175),v-.194+.019*wave,.02)],
+                        .098+.013*wave,.43,s*.47)
+                    continue
                 lock('CrownLayer'+t,[(s*.128*sin(a),.168*cos(a),1.016,.18),
                     (s*.272*sin(a+.18),.064+.343*cos(a+.18),.928,.83),
                     (s*.42*sin(a+.13),.041+.483*cos(a+.13),.707+.074*wave,1),
@@ -214,6 +344,20 @@ def hair(card):
             for j in range(3):
                 a=.58+.365*j
                 tilt=.07*sin(2.63*j+.6*s)
+                if relief and long:
+                    # Carry a few secondary locks clear of the long curtain.
+                    # Vary their release along the shoulder blade.
+                    u=.214*s+.04*j
+                    lock('Veil'+t,[(s*.102,.123,1.022,.16),
+                        (s*.301*sin(a+.251),.045+.344*cos(a+.251),.941,.79),
+                        (s*.447*size*sin(a+.18),.044+.514*size*cos(a+.18),.744+tilt,1.),
+                        (s*.491*size*sin(a+.054),.068+.569*size*cos(a+.054),.423,.94),
+                        (s*.507*size*sin(a-.04),.302+.437*cos(a-.04),.037+tilt,.89),
+                        (s*.552*size*sin(a-.145),.706+.213*cos(a),-.341+tilt,.81),
+                        (s*.627*size*sin(a-.21),.774+.167*cos(a),-.752+u,.55),
+                        (s*.582*size*sin(a-.337),.813+.162*cos(a),-1.002+u,.018)],
+                        .075+.009*j,.45,-.74*s)
+                    continue
                 lock('Veil'+t,[(s*.116,.134,1.027,.22),
                     (s*.30*sin(a+.23),.056+.324*cos(a+.23),.925,.93),
                     (s*.456*size*sin(a+.16),.042+.53*size*cos(a+.16),.672+tilt,1),
@@ -229,10 +373,11 @@ def hair(card):
                 (s*(.345+.018*s),-.283,.036,.51),(s*(.302+.031*s),-.283,end+.033*s,.014)],
                 .068,.55,-s*.64)
             if long:
+                scarf=.063 if relief and card['outfit']=='courier' else 0.
                 lock('FrontTress'+t,[(s*.234,-.085,.984,.19),(s*.372,-.126,.705,.92),
-                    (s*.419,-.119,.347,1),(s*.426,-.215,.029,.96),(s*.425,-.498-(.074 if card['outfit']=='courier' else 0),-.38,.94),
-                    (s*.438,-.558,-.731,.68),(s*.402,-.596,-1.018,.41),
-                    (s*(.411+.069*flow),-.563,-1.164+.084*s,.012)],.079,.56,.8*s)
+                    (s*.419,-.119,.347,1),(s*.426,-.215,.029,.96),(s*.425,-.498-(.074 if card['outfit']=='courier' else 0)-.48*scarf,-.38,.94),
+                    (s*.438,-.558-scarf,-.731,.68),(s*.402,-.596-.46*scarf,-1.018,.41),
+                    (s*(.411+.069*flow),-.563-.23*scarf,-1.164+.084*s,.012)],.079,.56,.8*s)
                 lock('Tendril'+t,[(s*.361,-.175,.671,.16),(s*.451,-.16,.35,.91),
                     (s*.472,-.268,.036,1.),(s*.439,-.437,-.32,.72),
                     (s*.508,-.507,-.691,.03)],.027,.48,s*.57)
@@ -273,6 +418,13 @@ def hair(card):
              p(x,max(z+.124,.722+.017*sin(i)),-.022,.83*m),
              p(.78*end+.22*mid,z+.063,-.033,.38),
              p(end,z,-.035-.03*flow*sin(i*.94)**2,.014)]
+        if relief:
+            lead=.021*sin(1.74*i+.33)*layers
+            pts[1]=(a,-.234+.32*abs(a),1.024-.356*abs(a),.65)
+            pts[2]=p(b,.864-.20*abs(b),-.006+lead,1.04*m)
+            pts[3]=p(x,max(z+.14,.736+.016*sin(i)),-.037+lead,.86*m)
+            pts[4]=p(.77*end+.23*mid,z+.073,-.047+.46*lead,.53)
+            pts[5]=p(end+direction*.01*sin(i*3),z-.019*flow,-.054-.025*flow*sin(i*.94)**2,.02)
         lock('Sweep' if short else 'Fringe',pts,w,.58,-.38*direction+.195*cos(i),res=6,n=16)
         if i in (1,3,4,6):
             x2=end+direction*(.054 if i%2==0 else -.035)

@@ -69,8 +69,9 @@ def hand(net,rim,s,t,c):
     from mathutils import Vector
     axis=arm(s)[1]
     group='hand'+t
-    def add(p,w):
-        return net.add(mapped(p,c,region='arm'),w)
+    refined='relief' in c
+    def add(p,w,mark):
+        return net.add(mapped(p,c,region='arm'),w,mark if refined else None)
     # 12 cells across the knuckles, 4 across the thickness. Opposite edges
     # of each finger web are shared. Keep a side opening for the thumb.
     border=([(0,2),(0,3)]+[(i,4) for i in range(12)]+[(12,j) for j in range(4,0,-1)]
@@ -96,11 +97,13 @@ def hand(net,rim,s,t,c):
             # Raise the metacarpals under the back of the hand. Narrower
             # hollows between them continue into the web of each finger.
             knuckle=cos(pi*(i-1.5)/1.5)
+            if refined:
+                knuckle*=.63
             y-=.0062*knuckle*bump((d-.261)/.056)*max(0,-v)
             y-=.0036*knuckle*bump((d-.191)/.056)*max(0,-v)
             y+=.010*u*u*roll
             dz=-(.022*abs(u+.21)+.009*u*u)*roll
-            row[i,j]=add(palm(s,x,y,d+dz),group)
+            row[i,j]=add(palm(s,x,y,d+dz),group,('palm',u,v,d))
         rows.append(row)
         ids=[row.get(k) for k in border]
         for i in range(32):
@@ -138,8 +141,23 @@ def hand(net,rim,s,t,c):
         sections=[(.19,1.01,.66),(.303,.98,1),(.393,.934,1),(.475,1,.48),
                   (.546,.945,0),(.638,.866,0),(.751,.91,-.47),(.826,.844,-1),
                   (.918,.84,-1),(.986,.743,-1),(1.036,.476,-1),(1.053,.217,-1)]
-        for k,(f,r,wt) in enumerate(sections):
+        if refined:
+            # Close support loops across the nail bed, the pad and each joint.
+            # Thumb sections are already in thumb coordinates.
+            sections=[(.19,1.01,.66),(.29,.978,1),(.375,.927,.958),
+                      (.444,.977,.713),(.481,1.006,.488),(.523,.977,.223),
+                      (.599,.899,.024),(.679,.876,-.081),(.734,.913,-.303),
+                      (.77,.924,-.516),(.807,.88,-.769),(.842,.856,-.94),
+                      (.881,.843,-1),(.926,.828,-1),(.968,.790,-1),
+                      (1,.722,-1),(1.023,.604,-1),(1.044,.421,-1),(1.056,.203,-1)]
             if thumb:
+                sections=[(.426,1.034,.67),(.49,1,.53),(.557,.98,.217),
+                          (.628,.915,0),(.698,.901,-.18),(.735,.934,-.39),
+                          (.767,.939,-.57),(.818,.90,-.85),(.856,.888,-1),
+                          (.886,.884,-1),(.928,.861,-1),(.968,.827,-1),(.998,.746,-1),
+                          (1.025,.614,-1),(1.046,.419,-1),(1.059,.191,-1)]
+        for k,(f,r,wt) in enumerate(sections):
+            if thumb and not refined:
                 f=.295+.705*f if f<1 else f
                 wt=(.69,.52,.18,0,-.13,-.44,-.86,-1,-1,-1,-1,-1)[k]
             if k==0:
@@ -148,7 +166,8 @@ def hand(net,rim,s,t,c):
                 weights=blend(bones[2],bones[1],wt)
             else:
                 weights=blend(bones[2],bones[3],-wt)
-            tangent=(centre(f+.054)-centre(f-.054)).normalized()
+            radius=.078 if refined else .054
+            tangent=(centre(f+radius)-centre(f-radius)).normalized()
             guide=Vector((0,1,0)) if thumb else Vector((s*.959,0,.276))
             ex=(guide-tangent*guide.dot(tangent)).normalized()
             ey=tangent.cross(ex).normalized()
@@ -162,10 +181,25 @@ def hand(net,rim,s,t,c):
                 # soft pad. Preserve the continuous skin over the last joint.
                 cover=bump((f-.944)/.116)
                 joint=bump((f-knots[1])/.052)+.61*bump((f-knots[2])/.048)
+                if refined:
+                    joint*=.66
                 side=u*(1+.046*joint-.091*cover)
                 depth+=.105*joint*v-.122*cover*min(v,0)**3+.089*cover*max(v,0)
-                p=centre(f)+(ex*side+ey*depth)*(width*r)
-                seq.append(add(p,weights))
+                shaft=centre(f)
+                if refined:
+                    # Round a hard change of direction without shifting the
+                    # skeleton or flattening the pad at the final joint.
+                    shaft=shaft*.56+.22*(centre(f+.074)+centre(f-.074))
+                    depth+=.042*max(0,v)*bump((f-.655)/.144)
+                p=shaft+(ex*side+ey*depth)*(width*r)
+                # Map the thumb nail onto its rotated dorsal surface.
+                across,dorsal=(.94*v-.341*u,-.94*u-.341*v) if thumb else (u,-v)
+                # Preserve the shorter nail bed and narrower free edge on
+                # the little finger. Offsets die out before the last joint.
+                phase=ease((f-.799)/.065) if refined and not thumb else 0.
+                local=f+phase*(.002,-.002,0,.004,0)[digit]
+                across*=1+phase*(.022,-.03,.014,.091,0)[digit]
+                seq.append(add(p,weights,('thumb' if thumb else 'finger',across,dorsal,local)))
             net.bridge(last,seq)
             last=seq
         net.faces.append(tuple(last))
@@ -193,7 +227,7 @@ def body(c):
                 # the inner seam and the knee centred on the bound skeleton.
                 x-=(.026+.093*(c['physique']['thigh']-c['physique']['pelvis']))*ease((z-2.47)/.76)*max(0,cos(theta))**2
                 v=(x*s,y,z0)
-                row.append(net.add(point(v,'leg'),bind(v)))
+                row.append(net.add(point(v,'leg'),bind(v),('leg',cos(theta),sin(theta),z)))
             if ring is None:
                 net.faces.append(tuple(row[::-1]))
             else:
@@ -229,6 +263,8 @@ def body(c):
     width=4
     frame=[pelvis]
     for j,(z,w,d,cy) in enumerate(TRUNK):
+        if 'relief' in c and j==len(TRUNK)-1:
+            z,w,d=6.455,.148,.141
         row=[]
         for i in range(64):
             side=1 if i<=32 else -1
@@ -238,6 +274,7 @@ def body(c):
                 continue
             a=TAU*i/64
             v=trunk_point(z,w,d,cy,a,k)
+            chart=('trunk',w*sin(a),-cos(a),z)
             if z<4.02:
                 wt=bind(v)
             elif z>5.84:
@@ -252,7 +289,7 @@ def body(c):
                 else:a=(1 if u>0 else -1)*(pi/4+(j-low)*pi/16)
                 v=mix(v,(side*(.500-.045*cos(a)),.012+.164*sin(a),5.644-.289*cos(a)),.36)
                 wt=blend('spine_03','clavicle'+('.L' if side==1 else '.R'),.16+.61*(1-cos(a))*.5)
-            row.append(net.add(point(v,'torso'),wt))
+            row.append(net.add(point(v,'torso'),wt,chart))
         last=frame[-1]
         for i in range(64):
             j2=(i+1)%64
@@ -260,7 +297,19 @@ def body(c):
                 continue
             net.faces.append((last[i],last[j2],row[j2],row[i]))
         frame.append(row)
-    net.faces.append(tuple(frame[-1]))
+    cap=frame[-1]
+    if 'relief' in c:
+        # A flat return isolates the high-valence pole inside the head.
+        # This avoids a radial ripple across the visible neck contour.
+        for r,z in ((.124,6.465),(.065,6.465)):
+            inset=[]
+            for i in range(64):
+                a=TAU*i/64
+                v=(r*sin(a),.016-.92*r*cos(a),z)
+                inset.append(net.add(point(v,'torso'),'neck',('trunk',v[0],-cos(a),z)))
+            net.bridge(cap,inset)
+            cap=inset
+    net.faces.append(tuple(cap))
     skin_faces=set()
     neck_start=min(frame[24])
     skin_faces.update(i for i,f in enumerate(net.faces) if min(f)>=neck_start)
@@ -287,7 +336,8 @@ def body(c):
                 co=point(h,'arm')
                 if index==0:
                     co=mix(net.points[rim[i]],co,.565)
-                row.append(net.add(co,sleeve_bind(d,t)))
+                weights=sleeve_bind(d,t,u if 'relief' in c else None)
+                row.append(net.add(co,weights,('arm',u,v,d)))
             net.bridge(rim,row)
             rim=row
         skin_start=len(net.faces)
@@ -310,10 +360,42 @@ def body(c):
             adj=neighbours[i]
             mean=[sum(old[j][axis] for j in adj)/len(adj) for axis in range(3)]
             net.points[i]=mix(old[i],mean,.59)
+    if 'relief' in c:
+        # Diffuse only the arm contribution across the socket. A sudden change
+        # from zero to full motion forms a spur on the raised axillary fold.
+        patch=area|{i for i,(region,u,v,d) in net.landmarks.items()
+                    if region=='arm' and d<.46}
+        for suffix,side in (('.L',1),('.R',-1)):
+            key='upper_arm'+suffix
+            mask={i for i in patch if net.points[i][0]*side>0}
+            amount=[w.get(key,0.) for w in net.weights]
+            for _ in range(11):
+                old=amount[:]
+                for i in mask:
+                    adj=neighbours[i]
+                    amount[i]=.21*old[i]+.79*sum(old[j] for j in adj)/len(adj)
+            for i in mask:
+                if net.landmarks[i][0]=='trunk':
+                    amount[i]*=ease((net.landmarks[i][3]-4.93)/.414)
+                # Subdivision halves and quarters border weights. Remove
+                # diffusion tails before the glTF cutoff can split the poses.
+                if amount[i]<.001:
+                    amount[i]=0.
+                if amount[i]>.999:
+                    amount[i]=1.
+                rem={b:v for b,v in net.weights[i].items() if b!=key}
+                if not rem:
+                    rem={'clavicle'+suffix:1.}
+                total=sum(rem.values())
+                net.weights[i]={b:v*(1-amount[i])/total for b,v in rem.items()}
+                net.weights[i][key]=amount[i]
     obj=net.finish('Body','Stocking','body',sub=1,ready=True)
     import bpy
     obj.data.materials.append(bpy.data.materials['skin'])
     for i in skin_faces:
         obj.data.polygons[i].material_index=1
+    if 'relief' in c:
+        import highform
+        highform.build(obj,net.landmarks,c)
     obj['atelier_limits']='Base suit with integrated hands. Ends inside boot and head pieces.'
     return obj

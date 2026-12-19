@@ -341,6 +341,42 @@ class ConstructionTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             validate(dict(self.card,style='chibi',construction={}))
 
+    def test_high_surface_requires_explicit_anime_card(self):
+        from design import RELIEF
+        fresh=validate(dict(self.card,relief={}))
+        self.assertEqual(fresh['relief'],dict.fromkeys(RELIEF,1))
+        self.assertEqual(fresh,rebuild_card(fresh))
+        self.assertTrue({'sculpt','physique','construction'}<=set(fresh))
+        self.assertNotIn('relief',validate(dict(self.card,construction={})))
+        with self.assertRaises(ValueError):
+            validate(dict(self.card,style='chibi',relief={}))
+
+    def test_high_surface_ranges(self):
+        from design import RELIEF
+        for key,(lo,hi) in RELIEF.items():
+            for v in (lo,hi):
+                actual=validate(dict(self.card,relief={key:v}))
+                self.assertEqual(actual['relief'][key],v)
+                self.assertEqual(actual,rebuild_card(actual))
+            for bad in (None,True,False,lo-.001,hi+.001,'1',float('nan'),float('inf')):
+                with self.subTest(key=key,bad=bad),self.assertRaises(ValueError):
+                    validate(dict(self.card,relief={key:bad}))
+        for bad in ([],None,{'typo':1},False):
+            with self.assertRaises(ValueError):
+                validate(dict(self.card,relief=bad))
+
+    def test_high_surface_keeps_existing_identity(self):
+        folder=Path(__file__).resolve().parent.parent/'references'
+        profiles=[]
+        for name in ('kaito','nagi','akane','mizuki'):
+            def example(version):
+                return validate(json.loads((folder/(name+'-'+version+'.json')).read_text('utf8')))
+            latest=example('09')
+            self.assertEqual(rebuild_card(latest),latest)
+            profiles.append(latest.pop('relief'))
+            self.assertEqual(latest,example('08'))
+        self.assertEqual(len({tuple(x.values()) for x in profiles}),4)
+
     def test_construction_limits(self):
         from design import CONSTRUCTION
         for k,(lo,hi) in CONSTRUCTION.items():
@@ -421,6 +457,23 @@ class ConstructionTest(unittest.TestCase):
             self.assertTrue(check_pair(a,b) and check_pair(b,a))
         for a,b in [('hair','hair'),('back','front'),('sleeve','front'),('cuff','sleeve')]:
             self.assertFalse(check_pair(a,b) or check_pair(b,a))
+
+    def test_sleeve_flex_at_elbow(self):
+        from weave import sleeve_bind
+        for suffix in ('.L','.R'):
+            for radial in (-1.,0.,1.):
+                curve=[sleeve_bind(i*.01,suffix,radial) for i in range(40,201)]
+                self.assertTrue(all(abs(sum(r.values())-1)<1e-7 for r in curve))
+                amounts=[r.get('forearm'+suffix,0.) for r in curve]
+                self.assertEqual(amounts,sorted(amounts))
+                self.assertAlmostEqual(amounts[80],.5)
+                self.assertEqual((amounts[0],amounts[-1]),(0.,1.))
+                for a,b in zip(amounts,reversed(amounts)):
+                    self.assertAlmostEqual(a+b,1.,places=5)
+            self.assertGreater(sleeve_bind(.8,suffix,1)['forearm'+suffix],
+                               sleeve_bind(.8,suffix,-1)['forearm'+suffix])
+            for d in (.2,2.27):
+                self.assertEqual(sleeve_bind(d,suffix),sleeve_bind(d,suffix,1))
 
     def test_seam_indexing_and_limits(self):
         from construction_review import seams_ok,armhole_indices,SEAM_LIMIT_MM
@@ -602,6 +655,82 @@ class ReviewTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.decide('form','confirmed')
 
+    def relief_sample(self):
+        from sculpt_review import POSES,PARTS,VIEWS
+        info=self.construction_sample()
+        info['views'].update({k:{} for k in VIEWS})
+        info['views']['grip']['pose']='grip'
+        record=info['construction']
+        record['poses']['grip']=copy.deepcopy(record['poses']['rest'])
+        pairs=sum(record['parts'].values())-1
+        regions={part:dict(samples=40,moved=12,rms_mm=.27,peak_mm=.65) for part in PARTS}
+        regions['trunk']['samples']=82
+        info['relief']=dict(status='pass',blockers=[],cage=10,low=32,high=482,
+            levels=[1,3,3],face_sets=11,topology_match=True,regions=regions,samples=482,
+            peak_mm=.65,rms_mm=.27,moved=132,
+            poses={pose:dict(pairs=pairs,vertices=482,hits=[],self_checked=True) for pose in POSES},
+            preview=dict(vertices=482,triangles=960,file='sculpt.glb',reference='Smooth',pose='REST'))
+        return info
+
+    def test_sculpt_views_and_grip(self):
+        from sculpt_review import VIEWS
+        info=self.relief_sample()
+        self.assertEqual(len(info['views']),29)
+        self.assertFalse(self.q.clay_blockers(info))
+        for name in VIEWS:
+            with self.subTest(name=name):
+                bad=copy.deepcopy(info)
+                bad['views'].pop(name)
+                self.assertTrue(self.q.clay_blockers(bad))
+        info['views']['grip'].clear()
+        self.assertTrue(self.q.clay_blockers(info))
+        info=self.relief_sample()
+        info['construction']['poses'].pop('grip')
+        self.assertTrue(self.q.clay_blockers(info))
+
+    def test_sculpt_cannot_fall_back_to_construction(self):
+        info=self.construction_sample()
+        self.assertFalse(self.q.clay_blockers(info))
+        self.assertTrue(self.q.clay_blockers(info,relief=True))
+        info['relief_required']=True
+        self.assertTrue(self.q.clay_blockers(info))
+
+    def test_sculpt_cannot_be_approved_by_subdivision_count(self):
+        for edit in (
+            lambda r:r.update(moved=0),
+            lambda r:r.update(rms_mm=.42),
+            lambda r:r['regions']['digits.R'].update(rms_mm=.18),
+            lambda r:r.update(high=2),
+            lambda r:r.update(levels=[1,1,1]),
+            lambda r:r.update(topology_match=False),
+            lambda r:r.update(face_sets=10),
+            lambda r:r.update(cage=True),
+            lambda r:r['regions'].pop('digits.R'),
+            lambda r:r['regions']['thumb.L'].update(rms_mm=0,moved=0),
+            lambda r:r['regions']['palm.R'].update(peak_mm=float('nan')),
+            lambda r:r['regions']['arm.L'].update(samples=0),
+            lambda r:r['poses']['motion'].update(hits=[['body','sleeve',1]]),
+            lambda r:r['poses']['grip'].update(self_checked=False),
+            lambda r:r['poses']['rest'].update(pairs=0),
+            lambda r:r['poses']['motion'].update(vertices=32),
+            lambda r:r['poses'].pop('bend')):
+            bad=self.relief_sample()
+            edit(bad['relief'])
+            self.assertTrue(self.q.clay_blockers(bad))
+
+    def test_sculpt_motion_requires_rest_reference(self):
+        info=self.relief_sample()
+        poses=info['construction']['poses']
+        poses.update({str(i):poses['rest'] for i in range(1,50)})
+        self.assertFalse(self.q.clay_blockers(info,diagnostics=True))
+        for bad in ({'reference':'unrelated'},{'pose':'POSE'},{'vertices':32},{'triangles':2},{'file':'wrong'}):
+            sample=copy.deepcopy(info)
+            sample['relief']['preview'].update(bad)
+            self.assertTrue(self.q.clay_blockers(sample,diagnostics=True))
+        del info['relief']['preview']
+        self.assertTrue(self.q.clay_blockers(info,diagnostics=True))
+        self.assertFalse(self.q.clay_blockers(info))
+
     def test_structural_evidence(self):
         from construction_review import VIEWS
         info=self.construction_sample()
@@ -672,6 +801,78 @@ class ReviewTest(unittest.TestCase):
             self.q.write(folder/(name+'.json'),content)
         self.q.start(folder,model,report)
         return folder
+
+    def diagnostic_fixture(self):
+        folder=self.make_viewer_fixture()
+        info=self.relief_sample()
+        poses=info['construction']['poses']
+        poses.update({str(i):poses['rest'] for i in range(1,50)})
+        for view in info['views']:
+            (folder/(view+'.png')).write_bytes(view.encode())
+        report=self.q.read(folder/'report.json')
+        report.update(views=list(info['views']),relief='pass')
+        report['measurements']['traits']={'knee_height_cm':45}
+        rig=self.q.read(folder/'rig-report.json')
+        surface=dict(status='pass',frames=49,weighted_finger_bones=30)
+        rig.update(bones=52,frames=49,surfaces=surface)
+        (folder/'sculpt.glb').write_bytes(b'static reference data')
+        for name,item in [('report',report),('clay',info),('rig-report',rig),
+                          ('proportions',report['measurements']),('surfaces',surface)]:
+            (folder/(name+'.json')).write_text(json.dumps(item),'utf8')
+        (folder/'quality.json').unlink()
+        self.q.start(folder,folder/'character.blend',report)
+        self.assertTrue(self.q.state(folder)['evidence_ready'])
+        return folder
+
+    def test_diagnostic_preview_is_bound_to_review(self):
+        import viewer,zlib,base64,re
+        folder=self.diagnostic_fixture()
+        viewer.build(folder)
+        html=(folder/'viewer.html').read_text('utf8')
+        blob=re.search(r'id="sculpt">(.*?)</script>',html).group(1)
+        self.assertEqual(zlib.decompress(base64.b64decode(blob)),b'static reference data')
+        config=json.loads(re.search(r'id="config">(.*?)</script>',html).group(1))
+        self.assertEqual(config['sculpt'],dict(vertices=482,low=32,moved=132,knee=.45))
+        (folder/'sculpt.glb').write_bytes(b'changed')
+        with self.assertRaisesRegex(ValueError,'Evidence changed'):
+            self.q.state(folder)
+        with self.assertRaises(ValueError):
+            self.decide('form','confirmed',folder)
+        self.assertFalse((folder/'01-form.json').exists())
+
+    def test_missing_preview_cannot_be_omitted_from_manifest(self):
+        folder=self.diagnostic_fixture()
+        manifest=folder/'quality.json'
+        data=self.q.read(manifest)
+        del data['evidence']['sculpt.glb']
+        (folder/'sculpt.glb').unlink()
+        manifest.write_text(json.dumps(data),'utf8')
+        self.assertFalse(self.q.state(folder)['evidence_ready'])
+        with self.assertRaises(ValueError):
+            self.decide('form','confirmed',folder)
+        self.assertFalse((folder/'01-form.json').exists())
+
+    def test_pass_label_without_motion_evidence(self):
+        folder=self.diagnostic_fixture()
+        manifest=folder/'quality.json'
+        data=self.q.read(manifest)
+        original=self.q.read(folder/'rig-report.json')
+        for field,value in [('frames',48),('bones',51),('weighted_finger_bones',29),('surface_frames',48)]:
+            with self.subTest(field=field):
+                rig=copy.deepcopy(original)
+                if field=='weighted_finger_bones':
+                    rig['surfaces'][field]=value
+                elif field=='surface_frames':
+                    rig['surfaces']['frames']=value
+                else:
+                    rig[field]=value
+                for name,item in [('rig-report.json',rig),('surfaces.json',rig['surfaces'])]:
+                    (folder/name).write_text(json.dumps(item),'utf8')
+                    data['evidence'][name]=self.q.digest(folder/name)
+                manifest.write_text(json.dumps(data),'utf8')
+                self.assertFalse(self.q.state(folder)['evidence_ready'])
+                with self.assertRaises(ValueError):
+                    self.decide('form','confirmed',folder)
 
     def test_viewer_and_sheet_links(self):
         import viewer,gallery,re,base64

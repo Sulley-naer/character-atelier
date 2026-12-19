@@ -32,6 +32,7 @@ class Jacket:
         self.hem=3.92 if self.courier else 4.09
         self.slack=c['construction']['ease']
         self.amp=c['construction']['folds']
+        self.finish=c.get('relief')
 
     def section(self,z):
         w,d,mid=interp(COAT,z)
@@ -71,6 +72,15 @@ class Jacket:
             factor=ease((abs(a)-self.seam(z)+.52)/.52)
             weight=.34*factor*bump((z-5.57)/.218)*ease((z-LOW)/.17)
             wt={B:1-weight,'upper_arm'+('.L' if a>0 else '.R'):weight}
+        if self.finish and 4.96<z<6.06:
+            # Lift both sides of the underarm smoothly. The back panel uses
+            # angles around pi, so measure the opening in either quadrant.
+            theta=asin(min(1.,abs(sin(a))))
+            edge=ease((theta-self.seam(z)+.58)/.58)
+            k=edge*(.245*bump((z-5.33)/.292)+.106*bump((z-5.81)/.24))
+            k*=ease((z-4.946)/.246)*ease((6.06-z)/.11)
+            if k:
+                wt={B:1-k,'upper_arm'+('.L' if sin(a)>0 else '.R'):k}
         return self.point(a,z,up),self.point(a,z,up-thick),wt
 
     def seam(self,z):
@@ -134,6 +144,42 @@ class Jacket:
             fold+=.023*ridge((d-1.947-.073*u+.052*v)/.059)*(.59+.41*v*v)
             fold+=.012*ridge((d-1.79+.118*v+.037*s)/.075)*(.64+.36*u)
             fold+=.009*cos(5*a+2.9*d)*bump((d-2.008)/.131)
+            if self.finish:
+                # Bias compression towards the inside of the elbow. Release
+                # the opposing diagonal across the forearm, then gather the
+                # surplus fabric into the fixed circumference of the cuff.
+                fit=self.finish['sleeve_fit']
+                grip=self.finish['crease']
+                pressure=.54+.36*u-.10*v
+                line=d-1.096-.138*u-.086*v+.021*s
+                detail=.018*ridge(line/.058)*pressure
+                detail+=.014*ridge((line+.144-.077*v)/.052)*(.71-.28*u)
+                detail+=.019*ridge((d-1.307+.128*u-.156*v)/.066)*(.53-.47*v)
+                detail+=.013*ridge((d-1.473-.131*u+.113*v)/.075)*(.51+.49*v)
+                detail+=.013*ridge((d-.562+.226*u+.108*v)/.065)*bump((u+.57)/.53)
+                detail+=.010*ridge((d-.372-.128*u+.044*s)/.086)*bump((v+.78)/.47)
+                gather=bump((d-1.941)/.143)
+                detail+=gather*(.012*cos(4*a+3.2*d+.38*s)+.006*cos(7*a-1.93*d))
+                detail+=.021*ridge((d-1.937-.058*u+.088*v*s)/.06)*(.63-.37*u)
+                # A descending pair of folds changes direction from the
+                # elbow to the cuff. Their ends fade at the side seams.
+                outer=bump((v+.82)/.49)
+                detail+=outer*(.015*ridge((d-1.10+.161*u+.029*s)/.044)
+                              +.012*ridge((d-1.45-.183*u)/.052))
+                detail+=.012*ridge((d-1.851+.113*u-.034*s)/.049)*outer
+                fold=.38*fold+detail*grip
+                r-=.015*fit*bump((d-.414)/.411)*(.60+.40*u)
+                h-=.016*fit*bump((d-.431)/.433)
+                # A low shoulder needs more fabric behind the deltoid when
+                # the arm travels forward. Localize it to the back quadrant.
+                breath=(.028+.023*ease(self.card['physique']['shoulder_drop']/.10))
+                pad=breath*bump((d-.29)/.293)*ease((v+.03)/.74)
+                r+=pad*.76
+                h+=pad
+                r+=.009*bump((d-1.216)/.196)
+                h+=.008*bump((d-1.199)/.177)
+                # Ease is always positive, even for close cuts with deep folds.
+                fold=max(-.017,fold)
             delta=(self.slack-1)*.054+self.amp*fold
             return r+delta,h+delta
         def ring(d,a,r,h,thickness=.011):
@@ -142,7 +188,7 @@ class Jacket:
                 x=u*(r+offset)+.009*bump((d-1.49)/.23)
                 y=v*(h+offset)+.017*bump((d-1.20)/.15)-.012*bump((d-.65)/.30)
                 return mapped(arm_point(s,d,x,y),card,region='arm')
-            return p(0),p(-thickness),sleeve_bind(d,t)
+            return p(0),p(-thickness),sleeve_bind(d,t,u if self.finish else None)
         angles=[TAU*i/(2*ARC) for i in range(2*ARC)]
         for j in range(1,7):
             f=j/6
@@ -151,11 +197,20 @@ class Jacket:
                 u=-cos(a)
                 d=.255-.324*u
                 r=.222-.041*bump((u+1)/.33)
-                o,i,wt=ring(d,a,r,.228)
+                if self.finish:
+                    fit=self.finish['sleeve_fit']
+                    r-=.014*fit*ease((u+1)/.65)
+                    extra=.026*max(0,sin(a))
+                    o,i,wt=ring(d,a,r+.64*extra,.228-.016*fit+extra)
+                else:
+                    o,i,wt=ring(d,a,r,.228)
                 # A convex cap and a concave hollow on the underarm side.
                 def step(p,q):
                     co=V(mix(p,q,f))
                     crown=.034*max(0,u)
+                    if self.finish:
+                        crown+=.018*max(0,u)+.047*fit*max(0,-u)**2
+                        crown+=.012*sin(3*a-.24*s)*self.finish['crease']*max(0,u)
                     # Round the underside on a low shoulder. Without this
                     # extra arc the cap tangent can turn parallel to the rim.
                     roll=ease((card['physique']['shoulder_drop']-.084)/.056)
@@ -176,11 +231,12 @@ class Jacket:
             for a in angles:
                 d=(.255+.324*cos(a))*(1-f)+.755*f
                 r,h=fabric(d,a)
-                r-=.036*(1-f)*bump((cos(a)-1)/.33)
+                r-=(.032 if self.finish else .036)*(1-f)*bump((cos(a)-1)/.33)
                 row.append(ring(d,a,r,h))
             rows.append(row)
-        for j in range(1,37):
-            d=.755+(2.151-.755)*j/36
+        steps=65 if self.finish else 36
+        for j in range(1,steps+1):
+            d=.755+(2.151-.755)*j/steps
             rows.append([ring(d,a,*fabric(d,a)) for a in angles])
         # Orient the lining along local surface normals through the cap,
         # where a radial thickness would reverse across the armpit.
@@ -200,11 +256,18 @@ class Jacket:
                 normal=(post-prev).cross(v).normalized()*s
                 q=o-normal*(.006+.003*ease(j/4))*card['height_cm']*.01/card['heads']
                 rows[j][i]=(o,q,wt)
-        shell('Sleeve'+t,rows,'dress','sleeve',ready=True)
+        sleeve=shell('Sleeve'+t,rows,'dress','sleeve',ready=True)
+        if self.finish:
+            sleeve['atelier_crease']=self.finish['crease']
         def band(name,ds,mat):
             shell(name+t,[[ring(d,a,r,r-.013,.010) for a in angles]
                           for d,r in ds],mat,'cuff',ready=True)
-        band('Cuff',[(2.047,.166),(2.067,.164),(2.161,.145),(2.277,.139),(2.30,.142)],'ribbon')
+        if self.finish:
+            band('Cuff',[(2.045,.159),(2.051,.166),(2.068,.166),(2.099,.157),
+                         (2.146,.148),(2.219,.140),(2.264,.141),(2.284,.143),
+                         (2.295,.142),(2.301,.138)],'ribbon')
+        else:
+            band('Cuff',[(2.047,.166),(2.067,.164),(2.161,.145),(2.277,.139),(2.30,.142)],'ribbon')
         for j,(d,r) in enumerate([(2.060,.173),(2.253,.148)]):
             band('Piping'+str(j),[(d,r),(d+.013,r+.002),(d+.026,r-.004)],'gold')
         for j,d in enumerate((2.123,2.189)):

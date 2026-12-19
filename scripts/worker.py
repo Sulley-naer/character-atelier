@@ -150,7 +150,10 @@ def export(filename='Mio.glb'):
     for o in list(S.objects):
         if o.type!='MESH':continue
         for mod in ([] if o.data.shape_keys else list(o.modifiers)):
-            if mod.type=='SUBSURF':
+            if mod.type=='MULTIRES':
+                from highform import apply_exchange
+                apply_exchange(o,mod)
+            elif mod.type=='SUBSURF':
                 b.context.view_layer.objects.active=o
                 b.ops.object.modifier_move_to_index(modifier=mod.name,index=0)
                 b.ops.object.modifier_apply(modifier=mod.name)

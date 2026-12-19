@@ -181,11 +181,15 @@ def clay_job(src, design=None):
                 geometry=info['geometry']['status'])
     if 'construction' in info:
         report['construction']=info['construction']['status']
+    if 'relief' in info:
+        report['relief']=info['relief']['status']
     if getattr(args,'diagnostics',False):
         launch('portraits',src,views=[],export=True,diagnostics=True)
         validate_export(src,design)
         report.update(rig='pass',wave='pass',blink='pass',restored='pass',
-                      exchange='neutral GLB for technical tests only')
+                      exchange=('Level 1 animated GLB. Level 3 static foundation with smooth reference.'
+                                if 'relief' in info and 'preview' in info['relief']
+                                else 'neutral GLB for technical tests only'))
     need(sha(src)==before,'Source changed while reviewing')
     write(root/'report.json',report)
     quality.start(root,src,report)

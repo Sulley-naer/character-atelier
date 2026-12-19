@@ -1,11 +1,11 @@
 ---
 name: character-atelier
-description: 用本地 Blender 制作日系角色，先做白模，检查连续人体曲面、独立双层服装裁片、分层发束和动作，分阶段检查造型、拓扑、材质和绑定。在工程副本中根据原画和设计卡制作正常头身的日系动漫角色（6.8 至 8 头身，手指分控）或 Q 版角色，制作男性角色，独立调整下颌、眉眼、鼻口和肩腰颈，组合发型和衣装，给兼容的旧角色加可拆罩裙与配饰，保留手改、动作和表情，单独调整并复用局部粗糙度，合并网格，导出 GLB 并检查骨骼和蒙皮。
+description: 用本地 Blender 制作日系角色，先做白模，制作可编辑的三级人体高雕、掌指和指甲、独立双层服装裁片、肘袖褶皱和分层发束，检查动作与穿插，分阶段检查造型、拓扑、材质和绑定。在工程副本中根据原画和设计卡制作正常头身的日系动漫角色（6.8 至 8 头身，手指分控）或 Q 版角色，制作男性角色，独立调整下颌、眉眼、鼻口和肩腰颈，组合发型和衣装，给兼容的旧角色加可拆罩裙与配饰，保留手改、动作和表情，单独调整并复用局部粗糙度，合并网格，导出 GLB 并检查骨骼和蒙皮。
 ---
 
 # 角色制作与返修
 
-v0.8.0
+v0.9.0
 
 ## 识别本轮任务
 
@@ -37,21 +37,23 @@ python -X utf8 scripts/brief.py T25 T26 K04
 
 通过 quality.py status 查当前阶段。先处理 blockers 中列出的缺图、双眼眨眼不同步或网格问题，再按 next_checks 要求用 record 写实际观察和依据。前三项都通过后，才可用 develop 从复核过的白模副本启用色板。其余三项在新目录继续复核。实际修改后用新目录和新证据重新核对，不用旧记录放行变化的文件。仅做诊断、白模或局改时停在相应范围。已配色旧模型的指定局改沿用原流程，不能用局改、换装、合并或固定样例绕过新角色的选择。
 
-高质量定制要先核对输入素材、使用许可、母版结构和审美基准。新版正常头身模板包含从颈根到指尖和脚踝的连续贴身基础层，头和靴子独立。完整人体高雕、通用换装、生产级拓扑、UV 贴图和布料物理仍需单独制作。超出范围时明确欠缺，按实际需求单独制作和复验。别把模板生成、检查数量或多边形数量当作美术完成度。
+高质量定制要先核对输入素材、使用许可、母版结构和审美基准。新版正常头身模板包含从颈根到指尖和脚踝的连续贴身基础层，头和靴子独立。0.9 支持在三级多分辨率上继续雕刻贴身基础层。头脸、脚趾、特定人物的精细解剖、通用换装、生产级拓扑、UV 贴图和布料物理需按项目另外制作。超出范围时明确欠缺，按实际需求单独制作和复验。别把模板生成、检查数量或多边形数量当作美术完成度。
 
 ## 本地执行
 
 读 [运行说明](references/run.md) 再使用 scripts/atelier.py。只在新目录输出。不要把 worker.py 贴进用户当前场景。
 
-- 新建人物时，先阅读原画，辨认人物本人左右、发型、服装、配色和动作。正常比例的日系人物可复制 [Mizuki 星轨裙](references/mizuki-08.json) 或 [Akane 长裤](references/akane-08.json)，保留 style 为 anime。按 height_cm 和 heads 调整身高与头身，身体宽度和眼睛分别用 width_scale 和 eye_scale 调整。保留 construction 对象以启用新结构。用 create 生成后核对 proportions.json、19 张白模图、52 骨和手指。旧卡省略 construction 时保留原造型和 11 张白模图。检查下颌、侧脸、发饰、肩肘、手腕、着地和挥手时的穿插。交付时说明 Blender 分色与 GLB 基础材质的区别。
+- 新建人物时，先阅读原画，辨认人物本人左右、发型、服装、配色和动作。正常比例的日系人物可复制 [Mizuki 星轨裙](references/mizuki-09.json) 或 [Akane 长裤](references/akane-09.json)，保留 style 为 anime。按 height_cm 和 heads 调整身高与头身，身体宽度和眼睛分别用 width_scale 和 eye_scale 调整。保留 construction 和 relief，用 create 生成后核对 proportions.json、29 张白模图、52 骨和手指。仅有 construction 时沿用 0.8 的 19 张，均无时保留 11 张。不要用新卡覆盖手改版。检查下颌、侧脸、发饰、肩肘、手腕、着地和挥手时的穿插。交付时说明 Blender 分色与 GLB 基础材质的区别。
+- 新建高雕白模参考 [多分辨率与审阅方法](references/run.md)。保留 relief 对象，让手部、袖子和头发一起适配。先确认轮廓，再看锁骨与肩胛、腋下和肘窝、髌骨与小腿。用掌心、指甲、半握手三张图查指蹼、关节与拇指对掌。核对 clay.json 的 relief.regions 和四个姿势，只有细分或面数增加不算完成雕刻。
+- 手工雕刻时另存母版副本。选 SM_Body，保留多分辨率在骨架之前，视口一级、雕刻和渲染三级。保留 11 个面组。修形后用 clay 整体复查。不要应用修改器或用导出的 GLB 替换母版。
 - 先切换正面和衣下基础层，检查肩颈、手部、髋膝的连续性。再看独立外套、领口、抬臂时的袖窿和下装褶皱。正侧背看发缝、主次发束、发梢与肩背。按 construction 中的 definition、ease、folds、volume、flow、part、flare 分别调整起伏、松量、褶皱、发量、发束走向、分缝与裙幅。复核 clay.json 中的 construction.blockers、各姿势 hits 和 armholes。发束之间、脸和饰物等仍需人工复看。
-- 要交付可旋转的白模时，使用带 construction 的卡执行 create，加 --diagnostics 并保留渲染。先看 review.html，再从 viewer.html 隔离基础层、外套裁片、下装和发束，拖动到眨眼、抬臂与回位帧。离线生成需要技能目录中的 assets。转台只作观察，不会写入审美结论。
-- 需要区分相似角色时，参考 [Kaito](references/kaito-08.json)、[Nagi](references/nagi-08.json) 和 [Akane](references/akane-08.json)。sculpt 控制面部，physique 控制躯干四肢与站距，mark 选择面部标记。先按人物特征调整 identity 的下颌、下巴、鼻梁、眉眼、嘴宽与肩腰颈。发型和服装可独立换。保留同一人物时沿用设计卡中的 identity、sculpt、physique、mark、construction、头身和眼睛大小。需要比较时固定发色、服装、镜头和表情，查看 face、profile、front 与 proportions.json 中的 traits，复查眼睑闭合和肩膀抬起时的轮廓。
+- 要交付可旋转的白模时，使用带 construction 的卡执行 create，加 --diagnostics 并保留渲染。先看 review.html，再从 viewer.html 隔离基础层、外套裁片、下装和发束，拖动到眨眼、抬臂与回位帧。0.9 的「人体高雕」可切换同拓扑光滑底面与三级雕刻，拖动滑块看局部变化。这里显示静态贴身层，动作页显示一级诊断模型。另查抬臂基础层、肘部、袖口和发梢近景。离线生成需要技能目录中的 assets。转台只作观察，不会写入审美结论。
+- 需要区分相似角色时，参考 [Kaito](references/kaito-09.json)、[Nagi](references/nagi-09.json) 和 [Akane](references/akane-09.json)。sculpt 控制面部，physique 控制躯干四肢与站距，mark 选择面部标记。先按人物特征调整 identity 的下颌、下巴、鼻梁、眉眼、嘴宽与肩腰颈。发型和服装可独立换。保留同一人物时沿用设计卡中的 identity、sculpt、physique、mark、construction、relief、头身和眼睛大小。需要比较时固定发色、服装、镜头和表情，查看 face、profile、front 与 proportions.json 中的 traits，复查眼睑闭合和肩膀抬起时的轮廓。
 - Q 版沿用 style 为 chibi 或未指定风格的卡。按服装复制 [礼裙](references/claude.json)、[飞行员](references/ren.json) 或 [水手装](references/sora.json) 设计卡到任务目录，分别写清需求、可见事实和推断。用 create 生成白模工程和 11 张检查视图。通过 head_scale、width_scale、leg_scale 调整头部、身宽和腿长。检查参考图与实际图的差异，重点看侧脸、发束与肩膀、袖口与手腕、靴底和挥手。需要改变结构时继续调整造型，不能仅替换卡片里的文字或名字。
 - 交付前用 rig-check 配对检查最终 .blend 和 .glb。develop、wardrobe 和 compact 已自动运行这一步。create 加 --diagnostics 只作白模技术往返。换过任何一个文件都要重测。正常头身另查 surfaces.json 的逐帧网格和手指权重，跳过时明确说明。留存 rig-report.json 和两个文件的哈希，说明实测的具体环境。
 - 仅当 outfit 为 gown 或旧版礼裙时才可叠加罩裙。加装时，从最新手改的分件工程用 wardrobe 生成两组独立附件。不要用设计卡重建手改版。检查原件保护、穿插、关掉附件和恢复后的画面。不要把显隐当作物理穿脱。
 - inspect 读工程。finish 只对明确的网格材质槽制作独立粗糙度候选。anime 的三段色材质不适用 finish 和 replay。只在用户已选定局改并确认来源时，用 replay 比较旧基准、旧候选与当前工程，将该值单独带到当前副本。冲突时保留各分支。demo 用 Mio 验证换装与返修。
-- 需要减少对象数量时，最后对可编辑分件版运行 compact，独立保留分件版和 pieces.json。先检查合并前后的网格、姿态与权重，再看渲染。不要承诺体积、面数或帧率改善。
+- 需要减少对象数量时，最后对通过造型验收且已启色的可编辑分件版运行 compact，独立保留分件版和 pieces.json。先检查合并前后的网格、姿态与权重，再看渲染。不要承诺体积、面数或帧率改善。
 
 ## 交付判断
 

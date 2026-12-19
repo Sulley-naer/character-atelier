@@ -18,6 +18,16 @@ LABELS = {
     'nape':('后脑','看发旋、后脑体积和发尾收束，注意发束与衣领的距离。'),
     'foundation':('衣下基础层','和正面切换，查看贴身基础层、肩胯宽度和膝踝走向。头和鞋独立。'),
     'shoulders':('肩背曲面','隐藏头发和外衣，检查颈根、肩胛、腋下和上臂连接。'),
+    'clavicle':('锁骨与躯干','查看颈根、锁骨和肩胸转折，留意腋下与腰腹的衔接。'),
+    'knees':('膝关节','沿股四头肌到髌骨、胫骨检查体积，留意膝盖两侧的高低。'),
+    'calves':('小腿后侧','看腘窝和小腿内外两侧的曲线如何收向脚踝。'),
+    'reach':('抬臂基础层','检查腋下是否有尖折，观察肩峰、上臂和弯曲的肘窝。'),
+    'nails':('指甲与指节','看甲缘、指节和指尖轮廓，指甲与手指共用连续曲面。'),
+    'palm':('掌心','核对掌弓、指腹、虎口和掌纹，观察五指长度。'),
+    'grip':('半握手','检查拇指与食指根部的间距，观察其余四指弯曲时的指节和指腹。'),
+    'elbow':('肘部褶皱','抬臂时留意袖山的拉力方向与肘部挤压。'),
+    'cuff':('袖口','沿前臂检查褶皱、袖口的包边和手腕松量。'),
+    'tips':('发梢分层','只看发束，核对主次、发梢弧线和长短变化。'),
     'panel':('外套裁片','只看前后片、内襟、袖子和袖口，检查开口、接缝和松量。'),
     'jacket':('穿着近景','检查领口、袖窿、前襟和腰间的受力与穿插。'),
     'drape':('下装垂坠','核对腰胯余量、膝部或裙摆的褶皱节奏、布料厚度和靴子衔接。'),
@@ -78,6 +88,10 @@ def entry(folder, base):
         if seams:
             detail.append(f"袖窿最大间隙 {max(seams):.4f} mm")
         detail.append('结构抽查通过' if record['status']=='pass' and status['evidence_ready'] else '结构待复核')
+    if 'relief' in info and info['relief'].get('high'):
+        layer=info['relief']
+        detail.extend([f"人体三级高雕 {layer['high']:,} 点",f"一级动作层 {layer['low']:,} 点",
+                       f"较光滑底面偏移超过 0.03 mm 的点有 {layer['moved']:,} 个"])
     cameras = info.get('views', {})
     frames = {k:framing(v) for k,v in cameras.items()} if isinstance(cameras,dict) else {}
     return dict(name=card.get('name') or folder.name,metrics=metrics,detail=detail,
@@ -140,7 +154,7 @@ dialog img{height:95dvh;max-width:94vw;cursor:zoom-out}#select{display:flex;flex
 @media(max-width:825px){#grid{gap:10px}article{flex:0 1 calc((100% - 10px)/2)}#grid.single article,article:only-child{flex-basis:100%}}
 @media(max-width:690px){main{padding-top:12px}article span{font-size:12px}button{font-size:13px;padding:6px 9px}h2{font-size:22px}.row{gap:4px}article p,footer{font-size:12px}}
 </style>
-<main><header><div><small>CHARACTER ATELIER　 /　 08</small><h1 id="title"></h1></div><div class="row"><div id="select"></div><button id="wipe" aria-pressed="false" hidden>拖动对比</button></div></header>
+<main><header><div><small>CHARACTER ATELIER　 /　 09</small><h1 id="title"></h1></div><div class="row"><div id="select"></div><button id="wipe" aria-pressed="false" hidden>拖动对比</button></div></header>
 <div id="related"></div>
 <nav aria-label="同步切换视角"></nav><p id="tip" aria-live="polite"></p><section id="grid"></section>
 <section id="pair" aria-label="同视角对比" hidden>

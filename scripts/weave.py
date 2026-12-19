@@ -61,11 +61,19 @@ def spine(z):
     return blend('spine_02','spine_03',ease((z-4.79)/.45))
 
 
-def sleeve_bind(d,side):
+def sleeve_bind(d,side,radial=None):
     if d<.38:
         return blend('clavicle'+side,'upper_arm'+side,.30+.70*ease((d+.12)/.48))
     if d>2.15:
         return blend('forearm'+side,'hand'+side,ease((d-2.245)/.14))
+    if radial is not None:
+        # The compression side begins flexing earlier. A quintic profile
+        # joins the rigid shaft without a curvature step at either end.
+        t=min(1.,max(0.,.5+(d-1.20)/(1.34+.147*radial)))
+        weight=t**3*(10+t*(-15+6*t))
+        if weight<.001:weight=0.
+        if weight>.999:weight=1.
+        return blend('upper_arm'+side,'forearm'+side,weight)
     return blend('upper_arm'+side,'forearm'+side,ease((d-.69)/1.02))
 
 
@@ -84,8 +92,11 @@ class Net:
         self.points=[]
         self.weights=[]
         self.faces=[]
+        self.landmarks={}
 
-    def add(self,co,weights):
+    def add(self,co,weights,landmark=None):
+        if landmark is not None:
+            self.landmarks[len(self.points)]=landmark
         self.points.append(tuple(co))
         self.weights.append({weights:1.} if isinstance(weights,str) else weights)
         return len(self.points)-1

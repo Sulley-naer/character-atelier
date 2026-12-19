@@ -1,19 +1,19 @@
-# 本地执行与复核 · v0.8.0
+# 本地执行与复核 · v0.9.0
 
 本版测试组合为 Windows、Python 3.10 以上标准库、Blender 5.3.1 和 Blender 自带的 glTF 导入导出功能。示例使用 Cycles CPU，不需要外部账号。在技能文件夹中调用以下命令。优先传 --blender 指向可执行文件，也可设置进程环境变量 BLENDER_EXE，或从 PATH 查找 Blender。每个 --out 必须指向全新、可写、非技能目录的路径，避免覆盖。
 
 ## 白模先行与分阶段验收
 
-0.8 延续分阶段验收。旧卡继续可用，`create` 现在默认保存白模工程和检查视图。原有的彩图与导出流程移到 `develop`。预设的骨架、基础动作、服装及色板数据用于早期验证，精修前只显示统一灰色。原画仍可按旧卡打包。生成网格与真实的雕刻、布线、材质制作各自验收。
+0.9 延续分阶段验收。旧卡继续可用，`create` 现在默认保存白模工程和检查视图。原有的彩图与导出流程移到 `develop`。预设的骨架、基础动作、服装及色板数据用于早期验证，精修前只显示统一灰色。原画仍可按旧卡打包。生成网格与真实的雕刻、布线、材质制作各自验收。
 
 ```powershell
-python -X utf8 scripts/atelier.py create references/kaito-08.json --out ../review/kaito08 --size 900 --samples 12
-python -X utf8 scripts/atelier.py create references/nagi-08.json --out ../review/nagi08 --diagnostics
-python -X utf8 scripts/gallery.py ../review/kaito08 ../review/nagi08 --out ../review/compare.html
-python -X utf8 scripts/quality.py status ../review/kaito08
+python -X utf8 scripts/atelier.py create references/kaito-09.json --out ../review/kaito09 --size 900 --samples 12
+python -X utf8 scripts/atelier.py create references/nagi-09.json --out ../review/nagi09 --diagnostics
+python -X utf8 scripts/gallery.py ../review/kaito09 ../review/nagi09 --out ../review/compare.html
+python -X utf8 scripts/quality.py status ../review/kaito09
 ```
 
-- 打开 `review.html`。比较同名的不同版本时，gallery.py 可按输入顺序重复给出 `--label "人物 0.7" --label "人物 0.8"`。正面、45°、侧面、背面、正脸、斜侧脸、侧脸、半闭眼、闭眼、抬臂、屈膝转头共 11 张通用图，启用 construction 后另有 8 张。模型朝向 −Y，Z 向上。正交相机按包围盒构图，宽体或长附件会影响画面比例。数值比例请查 proportions.json。典型动作在第 23 帧，半闭眼取第 17.5 帧，闭眼取第 19 帧。半闭和全闭时分别检查双眼各层的 Blink 数值。眼白、眼球、虹膜、瞳孔、睫毛和眼尾都要在场，缺失、禁用或数值不同步时，status 的 blockers 会指出对应对象。屈膝转头由临时 FK 姿势生成，供检查肩、肘、髋、膝及衣物，未写入母版。动作图仍需逐项看穿插。
+- 打开 `review.html`。比较同名的不同版本时，gallery.py 可按输入顺序重复给出 `--label "人物 0.8" --label "人物 0.9"`。正面、45°、侧面、背面、正脸、斜侧脸、侧脸、半闭眼、闭眼、抬臂、屈膝转头共 11 张通用图，启用 construction 后另有 8 张，启用 relief 后再增加 10 张。模型朝向 −Y，Z 向上。正交相机按包围盒构图，宽体或长附件会影响画面比例。数值比例请查 proportions.json。典型动作在第 23 帧，半闭眼取第 17.5 帧，闭眼取第 19 帧。半闭和全闭时分别检查双眼各层的 Blink 数值。眼白、眼球、虹膜、瞳孔、睫毛和眼尾都要在场，缺失、禁用或数值不同步时，status 的 blockers 会指出对应对象。屈膝转头由临时 FK 姿势生成，供检查肩、肘、髋、膝及衣物，未写入母版。动作图仍需逐项看穿插。
 - 多人或多版审阅页可选择「拖动对比」。左右各选一个角色，拖动画面或滑块看差异。数值只比较双方都已测量的静置尺寸，按右图减左图计算。白模页比较正交投影的角度、画面中心、取景范围与帧号。沿正交镜头方向的平移不影响对齐，取景或帧号不同会显示提醒。按 Esc 回到并排模式。
 - `--no-render` 可仅生成模型与网格清单。缺图不能批准。加 `--diagnostics` 可提前导出中性材质 GLB，在 Blender 中检查骨架、蒙皮与动作，正常头身再核对逐帧变形。只作技术诊断，默认不导出。无需测试其他引擎。
 - `clay.json` 记录机位、帧号、图片对比度、可见网格、UV 层数量和几何检查。空网格、无效坐标、孤立点线、非正常多面共边、相邻面绕序冲突、零面积面、模板权重或关节衔接错误均需处理。头脸主网格和连体裤要求闭合。发片、眼层、裙片等的敞边另列，需逐件判断。没有 UV 的纯色资产仍应明确说明范围。无自动审美评分、完整自交检查或任意动作防穿插保证。
@@ -26,7 +26,8 @@ python -X utf8 scripts/quality.py status ../review/kaito08
 
 1. 拖动旋转、滚轮或双指缩放。点击「基础层」对比肩线与髋膝，再分别切到「外套裁片」「下装」「发束」。外套裁片只显示主裁片、内襟、袖子和袖口，细饰请看「完整」。
 2. 「手部」镜头跟随右手。拖动滑块或选择第 19、23、49 帧查看眨眼、举手与回位。屈膝转头为独立压力测试，只见于审阅图。按「复位」回到完整白模。
-3. 转台内嵌诊断 GLB 和本地运行文件。外部链接使用相对路径，移动时保留审阅目录。页面不会写入批准记录。若需另存页面，执行 `python -X utf8 scripts/viewer.py ../review/nagi08 --out ../review/nagi-turn.html`。现有文件、证据变化、无诊断或无渲染时拒绝生成。
+3. 0.9 使用「人体高雕」加载静态三级贴身层。选肩胸、肩背、膝腿、指甲、掌心或全身，拖动滑块比较 0% 光滑底面至 100% 完整位移。滑块只影响网页。切到完整人物后，用肘部、袖口跟随动作，或点发梢查看独立发束。高雕数据按需解压，需支持 DecompressionStream 的现代浏览器。设备内存不足时可直接看静帧或打开 Blender。
+4. 转台内嵌诊断 GLB 和本地运行文件。外部链接使用相对路径，移动时保留审阅目录。页面不会写入批准记录。若需另存页面，执行 `python -X utf8 scripts/viewer.py ../review/nagi09 --out ../review/nagi-turn.html`。现有文件、证据变化、无诊断或无渲染时拒绝生成。
 
 ### 六个阶段的证据
 
@@ -49,7 +50,7 @@ python -X utf8 scripts/quality.py record ../review/trial form --decision rejecte
 - 通过前三项后，在新目录运行下方命令。工具直接读取经复核的白模文件，在副本中启用设计色板，生成彩图和 GLB 候选并实测。该步不会把待审的材质、物理或最终画面记为通过。后面三项在候选目录按序记录。技术测试不能替代审美确认。任一依赖过期都需要复核。只有六项齐全时 `delivery` 才会显示 `review_complete`。
 
 ```powershell
-python -X utf8 scripts/atelier.py develop ../review/kaito08 --out ../review/kaito-color --size 900 --samples 12
+python -X utf8 scripts/atelier.py develop ../review/kaito09 --out ../review/kaito-color --size 900 --samples 12
 python -X utf8 scripts/quality.py status ../review/kaito-color
 ```
 
@@ -60,17 +61,17 @@ python -X utf8 scripts/atelier.py clay ../review/edited.blend --out ../review/cl
 python -X utf8 scripts/atelier.py clay ../review/other.blend --out ../review/clay03 --collection "Character" --face-object "Head" --rest-frame 1 --motion-frame 24
 ```
 
-独立进程禁用自动运行。在内存中换中性灯光和材质，保留原件。优先使用打包完整、没有外链的可信副本。普通工程手工指定面部网格、动作帧和角色集合，避免舞台或其他人物影响构图。常规工程未指定面部时按上方区域估算特写，未指定动作时只出静态图。透明贴片会按实体显示，实例、体积、隐藏件、未打包的外部资源和依赖脚本的变形需要单独核对。普通文件只支持白模审阅。只有 0.7 或 0.8 生成、保留原始色板标记和完整模板结构的白模才支持自动启色。局部集合预览不能代表整个角色。已配色的旧版分件工程可沿用原有局改、换装和合并命令。
+独立进程禁用自动运行。在内存中换中性灯光和材质，保留原件。优先使用打包完整、没有外链的可信副本。普通工程手工指定面部网格、动作帧和角色集合，避免舞台或其他人物影响构图。常规工程未指定面部时按上方区域估算特写，未指定动作时只出静态图。透明贴片会按实体显示，实例、体积、隐藏件、未打包的外部资源和依赖脚本的变形需要单独核对。普通文件只支持白模审阅。只有 0.7 至 0.9 生成、保留原始色板标记和完整模板结构的白模才支持自动启色。局部集合预览不能代表整个角色。已配色的旧版分件工程可沿用原有局改、换装和合并命令。
 
 ## 正常头身的日系角色
 
-从 [Kaito](kaito-08.json)、[Nagi](nagi-08.json)、[Mizuki](mizuki-08.json) 或 [Akane](akane-08.json) 复制新卡。省略 style 的旧卡仍走 Q 版。两类卡共用 name、request、inferred、palette 和 references，格式见下方 Q 版字段表与参考图说明。模板间不能直接互换骨架和手工编辑。
+从 [Kaito](kaito-09.json)、[Nagi](nagi-09.json)、[Mizuki](mizuki-09.json) 或 [Akane](akane-09.json) 复制新卡。省略 style 的旧卡仍走 Q 版。两类卡共用 name、request、inferred、palette 和 references，格式见下方 Q 版字段表与参考图说明。模板间不能直接互换骨架和手工编辑。
 
 ```powershell
-python -X utf8 scripts/atelier.py create references/kaito-08.json --out ../review/kaito --size 900 --samples 8
-python -X utf8 scripts/atelier.py create references/nagi-08.json --out ../review/nagi --size 900 --samples 8
-python -X utf8 scripts/atelier.py create references/mizuki-08.json --out ../review/moon --size 900 --samples 12
-python -X utf8 scripts/atelier.py create references/akane-08.json --out ../review/map --size 900 --samples 12
+python -X utf8 scripts/atelier.py create references/kaito-09.json --out ../review/kaito --size 900 --samples 8
+python -X utf8 scripts/atelier.py create references/nagi-09.json --out ../review/nagi --size 900 --samples 8
+python -X utf8 scripts/atelier.py create references/mizuki-09.json --out ../review/moon --size 900 --samples 12
+python -X utf8 scripts/atelier.py create references/akane-09.json --out ../review/map --size 900 --samples 12
 python -X utf8 scripts/atelier.py create ../review/moon/rebuild.json --out ../review/moon2 --no-render
 ```
 
@@ -85,9 +86,56 @@ python -X utf8 scripts/atelier.py create ../review/moon/rebuild.json --out ../re
 | `earrings`、`blush` | 耳坠 drop、耳钉 stud 或无 none，腮红线 lines 或无 none。默认 drop 和 lines |
 | `identity` | 可选对象，未填字段使用原版比例。仅限 anime |
 
+### 0.9 的三级人体高雕、掌指、肘袖与发束
+
+新建可从 [Kaito](kaito-09.json)、[Nagi](nagi-09.json)、[Mizuki](mizuki-09.json) 或 [Akane](akane-09.json) 复制。旧 anime 设计卡只在副本中加入 `"relief": {}` 即可选用本版，程序会补齐缺少的 construction、physique 和 sculpt。原来填写的参数优先。删去 relief 并保留 construction 可按 0.8 结构重建。以上操作仅用于参数化新建，保留手工修改请从实际工程另存并用 clay 复查。Q 版不接受 relief。
+
+```json
+{
+  "relief": {
+    "torso": 1.04, "arms": 1.02, "legs": 1.03,
+    "hands": 1.08, "nails": 0.96, "sleeve_fit": 1.02,
+    "crease": 0.91, "layering": 1.09, "taper": 1.05
+  }
+}
+```
+
+九项都是相对系数，省略字段默认 1。先用 physique 调整体比例、construction 调基础曲面与衣物松量，再按区域少量修改。每次改动都要用新输出目录复查。
+
+| 参数 | 范围 | 主要作用和复查位置 |
+| --- | --- | --- |
+| torso | 0.60～1.28 | 锁骨、胸廓、肩胛、脊沟、腹部与腰侧过渡 |
+| arms | 0.66～1.22 | 肩峰下方、上臂、肘窝、前臂及腕骨 |
+| legs | 0.65～1.24 | 大腿前侧、髌骨、膝后窝、小腿内外侧和胫骨 |
+| hands | 0.68～1.22 | 掌弓、掌纹、掌骨、指节横纹与指腹。整体手长用 physique.hands |
+| nails | 0.65～1.18 | 连续指尖曲面上的甲床和甲缘，拇指按自身方向转动 |
+| sleeve_fit | 0.85～1.14 | 增大时收紧袖山局部，重点检查大臂后侧与腋下余量 |
+| crease | 0.60～1.32 | 袖山、肘窝斜向压褶和袖口堆褶强度 |
+| layering | 0.72～1.26 | 主次发束分离程度、发脊偏转与扭转 |
+| taper | 0.78～1.22 | 发梢沿弧长渐细的区间与末端厚度。增大时更早收尖 |
+
+#### 从母版继续雕刻
+
+1. 另存 `character.blend`，在大纲中选择 `SM_Body`，保留多分辨率修改器在骨架前。视口一级 34,190 点，雕刻和渲染三级 547,010 点。控制网格 8,611 点。11 个面组为躯干及左右上肢、下肢、掌部、四指和拇指。可在雕刻模式按面组隔离。只看视口一级会省略细节。
+2. 先看整身剪影，再看锁骨、肩胛、肘膝、虎口和甲缘。肩胯、头身和手长有问题时先修大形。程序按解剖位置塑造局部起伏，头和靴子独立，基础层止于鞋内。脸部沿用独立五官与眨眼形态键，脚趾、口腔及人物专属精雕需要另做。
+3. 保留内部位移、面组、对象名、层级和指骨权重。手改后先保存新副本，再运行 `clay`，从整体复查。删除面组、切换层级、应用修改器或改变袖窿索引会使检查失效。更改拓扑应单独重新建立对应关系。
+4. 生成的 `character.glb` 是中性一级动作模型。`sculpt.glb` 是三级静态贴身层，带有指向同级光滑参照的 Smooth 形态键。二者用于诊断，母版保留编辑能力。头发和衣片各自保留网格，未做动态解算。此阶段不生成专用 UV 贴图、烘焙法线或成品材质。
+
+#### 29 张图与分级检查
+
+在 0.8 的 19 张图之外，增加以下十张。打开单人 `review.html` 看全部角度，跨 0.8 与 0.9 对照可看 19 个共有角度。取景提醒出现时结合静置尺寸判断。
+
+- `clavicle`、`knees`、`calves`、`reach` 分别看锁骨与胸腹、正侧膝关节、小腿后侧和抬臂时的肩肘。
+- `nails`、`palm`、`grip` 分别看指甲与指节、掌弓与指腹、半握手里的虎口和拇指位置。双手同时摆姿，特写为角色右手。
+- `elbow` 和 `cuff` 看抬臂的肘窝、袖山和静置时的袖口包边。`tips` 单独检查发束的分层和收尖。
+
+`clay.json` 的 relief 在重新打开母版后，将三级表面与同一控制网格重算的无位移参照按顶点对齐，核对网格顺序和 11 个面组。regions 逐区记录均方根位移、最大位移和超过 0.03 毫米的点数。空位移、分区丢失、层级错误、结构交叉、缺少必需视角或证据不一致均会阻止造型确认。数值只用于核验几何，审美判断需要看图。
+
+一级检查与下方 construction 范围一致，另加双手半握。带 `--diagnostics` 时增加 49 个整数帧的结构检查和 Blender 内 GLB 往返。三级检查静置、挥手、屈膝转头、双手半握四个姿势下的贴身层自交及其与标记衣片和头发的相交。屈膝和半握是临时验收姿势，未添加到挥手片段。检查不覆盖任意姿势、不同发束彼此、饰件与头脸或靴子间的全部接触。技术通过后仍需按各阶段实际复核。
+
 ### 0.8 的衣下基础层、裁片与发束
 
-新建正常头身人物从 [Kaito](kaito-08.json)、[Nagi](nagi-08.json)、[Akane](akane-08.json) 或 [Mizuki](mizuki-08.json) 起步。旧 anime 卡可在副本中添加 `"construction": {}`，默认补齐 sculpt 和 physique，已填数值优先。省略整组就沿用原有几何。Q 版不接受这一组。不要用换卡重建覆盖手工修过的工程。
+需要沿用 0.8 时从 [Kaito](kaito-08.json)、[Nagi](nagi-08.json)、[Akane](akane-08.json) 或 [Mizuki](mizuki-08.json) 起步。旧 anime 卡可在副本中添加 `"construction": {}`，默认补齐 sculpt 和 physique，已填数值优先。同时省略 construction 和 relief 就沿用更早版本的几何。Q 版不接受这一组。不要用换卡重建覆盖手工修过的工程。
 
 ```json
 {
@@ -115,7 +163,7 @@ part 默认 0，其他项默认 1。系数控制模板中的相对形变。先�
 - **下装**　`SM_Trousers` 共用裆缝并保留内外层，褶皱沿髋部、膝弯与靴口变化。`SM_Skirt` 用变化的间距、褶深和前后落差塑造垂坠，另有内摆和饰边。裙摆以髋部和两腿的权重近似跟随。没有布料解算或可裁缝纸样。
 - **发型**　沿引导路径构造带脊线、扭转和渐细发尖的独立网格。发冠、后脑主发束、过渡层和刘海可分件改形。长发部分发尾混合头与上躯干的权重。路径已转成网格，不含可实时重算的发丝系统。
 
-#### 19 张白模图与结构检查
+#### 0.8 的 19 张白模图与结构检查
 
 在通用 11 张视图外，整身新结构增加 8 张。先在 `front` 和 `foundation` 间切换，核对衣下比例。再看 `shoulders` 肩背、`hand` 手部、`panel` 外套裁片、`jacket` 穿着近景、`drape` 下装、`nape` 后脑及 `sleeves` 抬臂。跨版本比较页只展示共有视角。局部集合没有完整结构验收，不能启色。
 

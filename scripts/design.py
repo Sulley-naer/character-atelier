@@ -44,6 +44,15 @@ CONSTRUCTION = {
 }
 
 
+# A relief block opts into multires sculpting and the matching hero details.
+RELIEF = {
+    'torso': (.60, 1.28), 'arms': (.66, 1.22), 'legs': (.65, 1.24),
+    'hands': (.68, 1.22), 'nails': (.65, 1.18),
+    'sleeve_fit': (.85, 1.14), 'crease': (.60, 1.32),
+    'layering': (.72, 1.26), 'taper': (.78, 1.22)
+}
+
+
 def detail(group, data, limits):
     check_fields(data, limits, group)
     result = {}
@@ -108,12 +117,15 @@ def validate(card, folder=Path('.')):
         earrings=('drop','stud','none'),blush=('lines','none'),
         pin=('left','right','none'),expression=CHOICES['expression'])
     scales=SCALES if not anime else dict(heads=(6.8,8.0),height_cm=(150,195),width_scale=(.93,1.10),eye_scale=(.9,1.06))
-    check_fields(card, [*choices,*(['identity','sculpt','physique','mark','construction'] if anime else []),'name','request','inferred','palette',*scales,'references','style'], 'design')
+    check_fields(card, [*choices,*(['identity','sculpt','physique','mark','construction','relief'] if anime else []),'name','request','inferred','palette',*scales,'references','style'], 'design')
     result = {k:note(card.get(k),k) for k in ('name','request','inferred')}
     require(len(result['name'].encode()) <= 36, 'Use a short character name')
     result["style"]=style
     if anime:
         result['identity']=identity(card.get('identity',{}))
+        if 'relief' in card:
+            result['relief']=detail('relief',card['relief'],RELIEF)
+            card={'construction':{},**card}
         if 'construction' in card:
             result['construction']=detail('construction',card['construction'],CONSTRUCTION)
             card={'physique':{},'sculpt':{},**card}

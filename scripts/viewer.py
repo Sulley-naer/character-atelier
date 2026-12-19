@@ -4,6 +4,7 @@ import base64
 import html
 import json
 import re
+import zlib
 from pathlib import Path
 
 import quality
@@ -29,6 +30,12 @@ def build(folder, out=None, links=()):
               frame_count=49,fps=24,verified=state['evidence_ready'])
     for key in ('hair','outfit'):
         meta[key]=card[key]
+    sculpt=''
+    if report.get('relief')=='pass' and state['evidence_ready']:
+        review=quality.read(folder/'clay.json')['relief']
+        meta['sculpt']=dict(vertices=review['high'],low=review['low'],moved=review['moved'],
+                            knee=measurements['traits']['knee_height_cm']/100)
+        sculpt=base64.b64encode(zlib.compress((folder/'sculpt.glb').read_bytes(),3)).decode('ascii')
     def url(p):
         from urllib.parse import quote
         return quote(quality.label(p.resolve(),out.parent.resolve()),safe='/:')
@@ -39,7 +46,7 @@ def build(folder, out=None, links=()):
     runtime=inline((ASSETS/'three-atelier.min.js').read_text('utf8'))
     controls=inline((ASSETS/'turntable.js').read_text('utf8'))
     template=(ASSETS/'turntable.html').read_text('utf8')
-    values=dict(NAV=nav,MODEL=data,CONFIG=config,RUNTIME=runtime,CONTROLS=controls)
+    values=dict(NAV=nav,MODEL=data,SCULPT=sculpt,CONFIG=config,RUNTIME=runtime,CONTROLS=controls)
     rendered=re.sub(r'__([A-Z]+)__',lambda m:values[m[1]],template)
     with out.open('x',encoding='utf8',newline='\n') as stream:
         stream.write(rendered)

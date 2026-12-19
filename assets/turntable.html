@@ -35,6 +35,16 @@ button:focus-visible,a:focus-visible{outline:3px solid #d7874b;outline-offset:2p
 input{accent-color:#155548;min-width:60px;flex:1;cursor:pointer;margin:10px 4px 10px 0}
 output{font:15px monospace;letter-spacing:0}
 #hint{font-size:13px;min-height:2.9em;color:#675543;margin-top:8px}
+#pair{background:#ebe9df;margin:2px 0 6px;padding:12px;border-radius:5px}
+#pair p{font-size:13px;line-height:1.52;margin:6px 0 1px}
+#pair .row{margin-bottom:7px}
+#strip{display:flex;align-items:center;gap:8px;margin:2px 0 8px}
+#strip input{min-width:56px;width:64px}
+#amount{font-size:13px;min-width:4ch;text-align:right}
+#parts button{padding-inline:8px}
+#parts{gap:5px}
+[hidden]{display:none!important}
+#pair button{padding-block:5px}
 #transport{display:flex;align-items:center;gap:10px}
 body:not(.ready) button,body:not(.ready) input{pointer-events:none;opacity:.5}
 @media(max-width:800px){
@@ -48,20 +58,28 @@ body:not(.ready) button,body:not(.ready) input{pointer-events:none;opacity:.5}
 <body><main>
 <div id="stage" aria-label="白模转台"><span id="stamp">拖动旋转　·　滚轮或双指缩放</span><button id="auto" aria-pressed="false">自动旋转</button></div>
 <section>
-<small>CHARACTER ATELIER　/　08　 ·　 白模检查</small>
+<small>CHARACTER ATELIER　/　09　 ·　 白模检查</small>
 <h1 id="title"></h1><p id="details"></p><nav>__NAV__</nav>
 <div class="controls">
 <h2>显示部件</h2>
 <div class="row" id="parts">
-<button data-part="all" aria-pressed="true">完整</button><button data-part="body">基础层</button><button data-part="coat">外套裁片</button><button data-part="bottom">下装</button><button data-part="hair">发束</button>
+<button data-part="sculpt" hidden>人体高雕</button><button data-part="all" aria-pressed="true">完整</button><button data-part="body">基础层</button><button data-part="coat">外套裁片</button><button data-part="bottom">下装</button><button data-part="hair">发束</button>
 </div>
 <p id="hint" aria-live="polite"></p>
 </div>
+<div id="pair" hidden>
+<h2>同网格对照</h2>
+<div id="strip"><button data-mode="smooth" aria-pressed="false">光滑底面</button>
+<input id="strength" type="range" min="0" max="100" value="100" aria-label="雕刻位移预览">
+<output id="amount" for="strength">100%</output><button data-mode="detail" aria-pressed="true">三级高雕</button></div>
+<div class="row"><button data-zone="torso">肩胸</button><button data-zone="back">肩背</button><button data-zone="leg">膝腿</button><button data-zone="nail">指甲</button><button data-zone="palm">掌心</button><button data-zone="all">全身</button></div>
+<p id="measure"></p>
+</div>
 <div class="controls">
 <h2>视角</h2>
-<div class="row"><button data-view="0">正面</button><button data-view="90">侧面</button><button data-view="180">背面</button><button data-focus="face" id="closeup">面部</button><button data-focus="hand">手部</button><button id="reset">复位</button></div>
+<div class="row"><button data-view="0">正面</button><button data-view="90">侧面</button><button data-view="180">背面</button><button data-focus="face" id="closeup">面部</button><button data-focus="hand">手部</button><button data-focus="elbow">肘部</button><button data-focus="cuff">袖口</button><button data-focus="tips">发梢</button><button id="reset">复位</button></div>
 </div>
-<div class="controls"><h2>动作检查</h2>
+<div class="controls" id="motion"><h2>动作检查</h2>
 <div id="transport"><input id="scrub" aria-label="动作帧" type="range" min="0" max="48" value="0"><output id="frame" for="scrub">01 / 49</output></div>
 <div class="row"><button id="play" aria-pressed="false">播放挥手</button><button data-frame="1">站立</button><button data-frame="19">眨眼</button><button data-frame="23">挥手</button><button data-frame="49">回位</button></div>
 </div>
@@ -69,6 +87,7 @@ body:not(.ready) button,body:not(.ready) input{pointer-events:none;opacity:.5}
 </section></main>
 <script type="application/json" id="config">__CONFIG__</script>
 <script type="application/octet-stream" id="asset">__MODEL__</script>
+<script type="application/octet-stream" id="sculpt">__SCULPT__</script>
 <script>__RUNTIME__</script>
 <script>__CONTROLS__</script>
 </body></html>

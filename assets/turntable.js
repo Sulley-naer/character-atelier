@@ -11,7 +11,8 @@ document.title+=' · Character Atelier 白模';
 $('#details').textContent=+(stature*100).toFixed(2)+' cm　·　'+config.heads+' 头身　·　'+
   hairNames[config.hair]+' / '+outfitNames[config.outfit];
 const hints={
-  all:'先看全身的比例和轮廓，再切到基础层比较肩胯与衣物松量。',
+  all:config.sculpt?'当前为一级动作层。点「人体高雕」可查看三级静态表面，切换同角度对照。':'先看全身的比例和轮廓，再切到基础层比较肩胯与衣物松量。',
+  sculpt:'仅显示贴身基础层，头和鞋独立。拖动滑块看起伏变化，镜头保持不动。预览不会改写母版。',
   body:'隐藏外衣和头发。转到背面看肩胛，播放挥手看肩肘、腕部和指根。',
   coat:'显示前后片、内襟、两袖与袖口。切到挥手，观察袖山和腋下的接缝。',
   bottom:config.outfit==='orbit'?'转动查看前后落差、褶深和独立下摆层。':'从腰口、裆缝看到裤脚。留意膝部褶皱和两侧的差异。',
@@ -57,13 +58,14 @@ function init(T){
     action.clampWhenFinished=true;
     action.play();
     const bones=new Set(),meshes=[];
-    let eye,hand,finger,playing=false,t=0,last=0,part='all',focus='',dirty=true;
+    let eye,hand,finger,elbow,playing=false,t=0,last=0,part='all',focus='',dirty=true;
     // Read the original node name. Three.js sanitizes punctuation and may
     // split the two material regions of SM_Body under a common parent.
     g.scene.traverse(o=>{
       if(o.isBone){
         const key=o.name.replaceAll('.','');
         if(key==='handR')hand=o;
+        if(key==='forearmR')elbow=o;
         if(key==='middle_01R')finger=o;
       }
       if(!o.isSkinnedMesh)return;
@@ -77,7 +79,7 @@ function init(T){
           'Mouth','Nose','Lash','Pupil','White','Waterline','BeautySpot','Freckle','Blush','Glint',
           'Halo','Fleck0','Fleck1','Fleck2'].includes(family)||/^SM_Wing\.[LR]$/.test(name))layer='body';
       if(['Crown','BackLock','CrownLayer','Feather','FringeTip','Sweep','Fringe','Temple','TempleFlare',
-          'Veil','Whorl','Sideburn','FrontTress','Tendril'].includes(family))layer='hair';
+          'Veil','Whorl','TempleBase','Sideburn','FrontTress','Tendril'].includes(family))layer='hair';
       if(['Front','Back','Underlap','Sleeve','Cuff'].includes(family))layer='coat';
       if(['Trousers','Skirt','Underhem','HemBinding0','HemBinding1'].includes(family))layer='bottom';
       if(family==='Eye'&&o.morphTargetInfluences)eye=o;
@@ -85,15 +87,64 @@ function init(T){
       o.frustumCulled=false;
       meshes.push({o,name,layer});
     });
-    if(!hand || !finger || !eye || !meshes.length){fail(new Error('Unsupported rig'));return}
+    if(!hand || !elbow || !finger || !eye || !meshes.length){fail(new Error('Unsupported rig'));return}
+    let study,studyMesh,loading,zone='torso',lowStatus;
+    const inspect=$('button[data-part="sculpt"]'),pair=$('#pair');
+    inspect.hidden=!config.sculpt;
+    async function getStudy(){
+      if(study)return;
+      const data=$('#sculpt');
+      const raw=atob(data.textContent.trim());
+      const input=new Uint8Array(raw.length);
+      for(let i=0;i<raw.length;i++)input[i]=raw.charCodeAt(i);
+      const inflate=new Blob([input]).stream().pipeThrough(new DecompressionStream('deflate'));
+      const bytes=await new Response(inflate).arrayBuffer();
+      const model=await new Promise((resolve,reject)=>loader.parse(bytes,'',resolve,reject));
+      const item=model.scene.children[0];
+      if(!item?.isMesh || item.geometry.attributes.position.count!==config.sculpt.vertices ||
+         item.morphTargetDictionary?.Smooth!==0)throw Error('Unexpected comparison mesh');
+      studyMesh=item;
+      studyMesh.material=clay;
+      study=model.scene;
+      study.visible=false;
+      scene.add(study);
+      data.remove();
+    }
+    function surface(percent){
+      if(!studyMesh||part!=='sculpt')return;
+      const mode=percent===0?'smooth':percent===100?'detail':'blend';
+      studyMesh.morphTargetInfluences[0]=1-percent/100;
+      $('#strength').value=percent;
+      $('#amount').textContent=percent+'%';
+      for(const btn of document.querySelectorAll('button[data-mode]'))
+        btn.setAttribute('aria-pressed',btn.dataset.mode===mode);
+      box.dataset.surface=mode;
+      report.textContent='静态对照　·　'+(mode==='smooth'?'同级细分，已去除雕刻位移':
+        mode==='detail'?'三级高雕，原始位移':'雕刻位移预览 '+percent+'%')+
+        '　·　'+config.sculpt.vertices.toLocaleString()+' 点';
+      dirty=true;
+    }
+    function detail(area){
+      if(!study || part!=='sculpt')return;
+      zone=area;
+      box.dataset.zone=zone;
+      for(const btn of document.querySelectorAll('button[data-zone]'))
+        btn.setAttribute('aria-pressed',btn.dataset.zone===area);
+      rotate(false);
+      facing(({torso:22,back:153,leg:22,nail:13,palm:165,all:12})[zone]);
+    }
+    for(const b of document.querySelectorAll('button[data-mode]'))b.onclick=()=>surface(b.dataset.mode==='detail'?100:0);
+    $('#strength').oninput=e=>surface(+e.target.value);
+    for(const b of document.querySelectorAll('button[data-zone]'))b.onclick=()=>detail(b.dataset.zone);
     function rotate(on){
       controls.autoRotate=on;
       auto.setAttribute('aria-pressed',on);
       dirty=true;
     }
     function follow(){
-      if(focus!=='hand')return;
-      const center=finger.getWorldPosition(new T.Vector3());
+      if(!['hand','elbow','cuff'].includes(focus))return;
+      const center=focus==='hand'?finger.getWorldPosition(new T.Vector3()):
+        hand.getWorldPosition(new T.Vector3()).lerp(elbow.getWorldPosition(new T.Vector3()),focus==='elbow'?1:.19);
       camera.position.add(center.clone().sub(controls.target));
       controls.target.copy(center);
     }
@@ -110,15 +161,70 @@ function init(T){
       }
       if(focus==='face'){y=stature-.62*unit;extent=1.81*unit;width=1.45*unit}
       if(focus==='hand'){extent=1.31*unit;width=1.18*unit}
+      if(focus==='elbow'){extent=2.52*unit;width=2.64*unit}
+      if(focus==='cuff'){extent=1.62*unit;width=1.28*unit}
+      if(focus==='tips'){
+        y=stature-(config.hair==='long'?2.66:.69)*unit;
+        extent=(config.hair==='long'?2.73:1.57)*unit;
+        width=(config.hair==='long'?2.32:1.43)*unit;
+      }
+      let mark=new T.Vector3(0,y,0);
+      if(part==='sculpt'){
+        if(zone==='leg'){
+          mark.set(0,config.sculpt.knee-.12*unit,0);extent=3.06*unit;width=2.1*unit;
+        }else if(zone==='nail'||zone==='palm'){
+          mark=finger.getWorldPosition(new T.Vector3());
+          const far=hand.getWorldPosition(new T.Vector3());
+          if(zone==='nail')mark.addScaledVector(mark.clone().sub(far),.42);
+          else mark.addScaledVector(mark.clone().sub(far),.04);
+          extent=(zone==='nail'?.73:1.12)*unit;width=extent*.91;
+        }else if(zone==='all'){
+          mark.y=.478*stature;extent=stature;width=.69*stature;
+        }else{
+          mark.y=stature-2.36*unit;extent=3.48*unit;width=3.08*unit;
+        }
+      }
       const dist=Math.max(extent,width/camera.aspect)*.5/Math.tan(camera.fov*Math.PI/360);
-      controls.target.set(0,y,0);
-      camera.position.set(dist*Math.sin(a),y+.019*dist,dist*Math.cos(a));
+      controls.target.copy(mark);
+      camera.position.set(dist*Math.sin(a),.019*dist,dist*Math.cos(a)).add(mark);
       follow();
       box.dataset.near=(part!=='all'&&part!=='body')||!!focus;
       controls.update();
       dirty=true;
     }
-    function choose(newPart,look=''){
+    async function choose(newPart,look=''){
+      const want=newPart==='sculpt';
+      if(want&&!study){
+        if(!config.sculpt)return;
+        inspect.disabled=true;
+        inspect.textContent='正在读取高雕…';
+        try{
+          loading=getStudy();
+          await loading;
+        }catch(err){
+          if(loading!==null){
+            report.textContent='无法展开三级对照。可以重试或打开多视角审阅，一级动作仍可用。';
+            loading=null;
+          }
+          return;
+        }finally{
+          inspect.disabled=false;
+          inspect.textContent='人体高雕';
+        }
+        if(loading===null)return;
+      }
+      loading=null;
+      if(want){setPlay(false);seek(0)}
+      if(study)study.visible=want;
+      pair.hidden=!want;
+      $('#motion').hidden=want;
+      for(const b of document.querySelectorAll('button[data-focus]'))
+        b.hidden=want||(!config.sculpt&&['elbow','cuff','tips'].includes(b.dataset.focus));
+      if(!want){
+        delete box.dataset.zone;
+        delete box.dataset.surface;
+        if(lowStatus)report.textContent=lowStatus;
+      }
       part=newPart;
       focus=look;
       rotate(false);
@@ -126,11 +232,20 @@ function init(T){
       box.dataset.part=part;
       box.dataset.focus=focus;
       box.dataset.visible=new Set(meshes.filter(m=>m.o.visible).map(m=>m.name)).size;
-      for(const b of document.querySelectorAll('[data-part]'))b.setAttribute('aria-pressed',b.dataset.part===part);
+      for(const b of document.querySelectorAll('button[data-part]'))b.setAttribute('aria-pressed',b.dataset.part===part);
       for(const b of document.querySelectorAll('button[data-focus]'))b.setAttribute('aria-pressed',b.dataset.focus===focus);
       $('#hint').textContent=focus==='hand'?'镜头跟随右手。拖动进度条检查五指、虎口和袖口。':
-        focus==='face'?'切到眨眼，查看眼睑、眼尾和刘海之间的关系。':hints[part];
-      facing(part==='hair'?148:part==='coat'?-24:14);
+        focus==='face'?'切到眨眼，查看眼睑、眼尾和刘海之间的关系。':
+        focus==='elbow'?'镜头跟随右肘。对照站立和挥手，检查肘窝内缘、袖山和斜褶。':
+        focus==='cuff'?'镜头跟随右腕。观察袖口包边、手腕余量和转动时的堆褶。':
+        focus==='tips'?'从背面转到斜侧，检查主发束与细发梢的走势和间距。':hints[part];
+      if(want){
+        box.dataset.visible=1;
+        $('#measure').textContent='与同级光滑底面相比，'+config.sculpt.moved.toLocaleString()+' 个点的位移超过 0.03 毫米。';
+        surface(100);
+        detail(zone);
+      }else facing(focus==='tips'?166:focus==='elbow'?-19:focus==='cuff'?-24:
+          part==='hair'?148:part==='coat'?-24:14);
     }
     function seek(seconds){
       t=seconds;
@@ -161,7 +276,13 @@ function init(T){
     for(const btn of document.querySelectorAll('button[data-part]'))btn.onclick=()=>choose(btn.dataset.part);
     for(const btn of document.querySelectorAll('button[data-focus]'))btn.onclick=()=>{
       const mode=btn.dataset.focus;
-      choose(part==='body'?'body':'all',focus===mode?'':mode);
+      if(focus===mode){choose(part);return}
+      if(mode==='tips'){choose('hair',mode);return}
+      if(mode==='elbow'||mode==='cuff'){
+        choose(part==='coat'?'coat':'all',mode);
+        return;
+      }
+      choose(part==='body'?'body':'all',mode);
     };
     scrub.oninput=()=>{setPlay(false);seek(+scrub.value/config.fps)};
     play.onclick=()=>{if(!playing&&t>=duration-1e-6)seek(0);setPlay(!playing)};
@@ -170,14 +291,14 @@ function init(T){
     };
     $('#reset').onclick=()=>{setPlay(false);seek(0);choose('all')};
     document.addEventListener('keydown',e=>{
-      if(e.code==='Space'&&!e.repeat&&!e.target.closest('button,input,a')){e.preventDefault();play.click()}
+      if(part!=='sculpt'&&e.code==='Space'&&!e.repeat&&!e.target.closest('button,input,a')){e.preventDefault();play.click()}
     });
     seek(0);
     fit();
     choose('all');
     new ResizeObserver(fit).observe(box);
-    report.textContent=bones.size+' 根骨骼　·　'+new Set(meshes.map(m=>m.name)).size+
-      ' 个蒙皮网格　·　'+(config.verified?'中性 GLB 预览':'检查有缺项，请看报告');
+    lowStatus=report.textContent=bones.size+' 根骨骼　·　'+new Set(meshes.map(m=>m.name)).size+
+      ' 个蒙皮网格　·　'+(config.verified?(config.sculpt?'一级动作层 · 人体 '+config.sculpt.low.toLocaleString()+' 点':'中性 GLB 预览'):'检查有缺项，请看报告');
     document.body.classList.add('ready');
     function tick(now){
       const dt=Math.min(.09,(now-last)/1000);

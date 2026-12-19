@@ -21,10 +21,13 @@ def merge():
             continue
         base_suit=(obj.get('atelier_role')=='body' and obj.name=='SM_Body'
                    and len(obj.material_slots)==2 and all(slot.material for slot in obj.material_slots))
+        from sculpt_review import valid_stack
+        sculpt=bool(base_suit and valid_stack(obj))
         if (obj.find_armature()!=rig or not obj.visible_get() or obj.hide_render or
             len(obj.users_collection)!=1 or (len(obj.material_slots)!=1 and not base_suit) or obj.matrix_world!=Matrix.Identity(4)
             or obj.animation_data or obj.constraints or obj.data.users!=1 or obj.parent!=rig
-            or [m.type for m in obj.modifiers] not in (['ARMATURE'],['ARMATURE','SUBSURF'],['SUBSURF','ARMATURE'])):
+            or (not sculpt and [m.type for m in obj.modifiers] not in
+                (['ARMATURE'],['ARMATURE','SUBSURF'],['SUBSURF','ARMATURE']))):
             raise ValueError('Unsupported piece or hidden collection: '+obj.name)
         if obj.name.startswith('SM_Packed_'):
             raise ValueError('Already compacted')
@@ -32,6 +35,9 @@ def merge():
         if (skin.object!=rig or not skin.use_vertex_groups or skin.vertex_group or skin.use_deform_preserve_volume
             or skin.use_bone_envelopes or not skin.show_viewport or not skin.show_render):
             raise ValueError('Unsupported armature settings: '+obj.name)
+        if sculpt:
+            separate[obj.name]=[obj.name]
+            continue
         if len(obj.modifiers)>1:
             mod=next(m for m in obj.modifiers if m.type=='SUBSURF')
             if (not mod.show_viewport or not mod.show_render or mod.levels!=mod.render_levels

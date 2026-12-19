@@ -98,7 +98,7 @@ def create(c):
         portrait.face(c)
     if 'construction' in c:
         import locks,formwork,garments
-        S['atelier_construction']='0.8'
+        S['atelier_construction']='0.9' if 'relief' in c else '0.8'
         locks.hair(c)
         portrait.ornaments(c)
         formwork.body(c)

@@ -81,6 +81,8 @@ def start(folder, source, report, prior=None):
             files.append(folder/'surfaces.json')
     if prior is None:
         files.append(folder/'clay.json')
+        if 'relief' in report and (folder/'sculpt.glb').exists():
+            files.append(folder/'sculpt.glb')
         if (folder/'proportions.json').exists():
             files.append(folder/'proportions.json')
         if (folder/'design.json').exists():
@@ -160,10 +162,24 @@ def construction_blockers(record, diagnostics=False):
     return issues
 
 
-def clay_blockers(info, *, constructed=False, diagnostics=False):
+def clay_blockers(info, *, constructed=False, diagnostics=False, relief=False):
     issues = []
     views = info['views']
     required = REQUIRED | ({'motion','blink','halfblink','bend'} if info['atelier'] else set())
+    if relief or 'relief' in info or info.get('relief_required'):
+        from sculpt_review import VIEWS, issues as sculpt_issues
+        required |= VIEWS
+        constructed=True
+        record=info.get('construction')
+        parts=record.get('parts') if isinstance(record,dict) else None
+        count=(sum(parts.values()) if isinstance(parts,dict)
+               and all(type(i) is int and i>0 for i in parts.values()) else 0)
+        issues.extend(sculpt_issues(info.get('relief'),count,diagnostics))
+        poses=record.get('poses') if isinstance(record,dict) else None
+        if not isinstance(poses,dict) or 'grip' not in poses:
+            issues.append('一级动作层缺少半握手检查')
+        if 'grip' in views and (not isinstance(views['grip'],dict) or views['grip'].get('pose')!='grip'):
+            issues.append('手指特写缺少半握姿势')
     if constructed or 'construction' in info:
         from construction_review import VIEWS
         required |= VIEWS
@@ -238,7 +254,17 @@ def state(folder, *, parent=False):
         design=read(folder/'design.json') if 'design.json' in snap['evidence'] else {}
         constructed=('construction' in report or 'construction' in info
                      or 'construction' in design or info.get('construction_required',False))
-        issues = clay_blockers(info,constructed=constructed,diagnostics=report.get('rig')=='pass')
+        relief=('relief' in report or 'relief' in info or 'relief' in design
+                or info.get('relief_required',False))
+        issues = clay_blockers(info,constructed=constructed,diagnostics=report.get('rig')=='pass',relief=relief)
+        if relief and isinstance(info.get('relief'),dict):
+            require(report.get('relief')==info['relief'].get('status'),'Mismatched sculpt review')
+            if report.get('rig')=='pass' and 'sculpt.glb' not in snap['evidence']:
+                issues.append('缺少三级雕刻参照文件')
+            if report.get('rig')=='pass' and (rig.get('frames')!=49 or rig.get('bones')!=52
+                    or rig.get('surfaces',{}).get('frames')!=49
+                    or rig.get('surfaces',{}).get('weighted_finger_bones')!=30):
+                issues.append('高雕角色缺少一级动作层的 52 骨、49 帧往返或 30 根指骨权重检查')
         if constructed and isinstance(info.get('construction'),dict):
             require(report.get('construction')==info['construction'].get('status'),
                     'Mismatched construction review')

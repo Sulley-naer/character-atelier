@@ -110,14 +110,18 @@ def studio(height, center, size, samples):
     S.collection.objects.link(cam)
     cam.data.type = 'ORTHO'
     cam.data.clip_start, cam.data.clip_end = height*.001, height*30
-    def frame(target, angle, scale):
+    def frame(target, angle, scale, relief=False):
         S.camera = cam
         cam.data.ortho_scale = scale
         a = math.radians(angle)
         q = Quaternion((0,0,1),a)
         cam.location = target+q @ V((0,-6*height,0))
         cam.rotation_euler = (target-cam.location).to_track_quat('-Z','Y').to_euler()
-        for obj, offset in lamps:
+        for i,(obj, offset) in enumerate(lamps):
+            # Side light on new close-ups makes shallow changes easier to
+            # inspect. Keep all older comparison views in the original rig.
+            if relief:
+                offset=V(((-1.43,-.69,1.07),(.94,-1.41,.24),(.62,.92,.72))[i])*height
             obj.location = center + q @ offset
             obj.rotation_euler = (center-obj.location).to_track_quat('-Z','Y').to_euler()
     return frame
@@ -144,6 +148,25 @@ def bend(rig):
         turn('foot'+side, x, -35)
         turn('upper_arm'+side, x, -42)
         turn('forearm'+side, x, -31)
+    bpy.context.view_layer.update()
+
+
+def curl(rig):
+    """A relaxed grip with staggered fingers, evaluated only in the review copy."""
+    rig.animation_data_clear()
+    for p in rig.pose.bones:
+        p.location=(0,0,0)
+        p.scale=(1,1,1)
+        p.rotation_mode='QUATERNION'
+        p.rotation_quaternion=Quaternion()
+    for suffix,side in (('.L',1),('.R',-1)):
+        for index,name in enumerate(('index','middle','ring','little','thumb')):
+            angles=((21,39,20),(24,45,24),(29,47,25),(35,51,27),(28,21,17))[index]
+            for j,angle in enumerate(angles,1):
+                p=rig.pose.bones[f'{name}_{j:02}'+suffix]
+                basis=p.bone.matrix_local.to_quaternion()
+                axis=V((.959,0,side*.276)) if name!='thumb' else V((.9,.11*side,-.76*side) if j==1 else (.74,-.37*side,-.4*side))
+                p.rotation_quaternion=basis.inverted()@Quaternion(axis,math.radians(angle))@basis
     bpy.context.view_layer.update()
 
 
@@ -199,7 +222,7 @@ def review(cfg, folder):
                   notes=['Render review only. No automatic collision or likeness verdict.'])
     from mesh_review import audit, pixels
     report['geometry']=audit(mesh,atelier)
-    inspection=None
+    inspection=sculpt=None
     if atelier and selected is None:
         import json
         card=json.loads(S['design'])
@@ -208,6 +231,12 @@ def review(cfg, folder):
         report['construction_required']=True
         inspection=Inspection(mesh,card)
         report['construction']=inspection.data
+        if 'relief' in card or S.get('atelier_construction')=='0.9':
+            from sculpt_review import Review
+            report['relief_required']=True
+            sculpt=Review(inspection.objects,folder/'sculpt.glb' if cfg.get('check_motion') else None)
+            report['relief']=sculpt.data
+            sculpt.check('rest')
         inspection.check('rest')
         if cfg.get('check_motion'):
             # Test the saved 49-frame greeting separately from the temporary bend.
@@ -231,17 +260,26 @@ def review(cfg, folder):
             if motion is not None:
                 S.frame_set(motion)
                 inspection.check('motion')
+                if sculpt:
+                    sculpt.check('motion')
                 S.frame_set(first)
             rig=S.objects['SM_Face'].find_armature()
             if rig:
                 bend(rig)
                 inspection.check('bend')
+                if sculpt:
+                    sculpt.check('bend')
                 report['stress_pose']=True
+                if sculpt:
+                    curl(rig)
+                    inspection.check('grip')
+                    sculpt.check('grip')
         report['notes'].append('No visual evidence. Approval disabled.')
         return report
     frame = studio(height, center, cfg['size'], cfg['samples'])
     def shot(name, target, angle, framing):
-        frame(target, angle, framing)
+        from sculpt_review import VIEWS as DETAILS
+        frame(target, angle, framing, name in DETAILS)
         S.render.filepath = str(folder/(name+'.png'))
         if bpy.ops.render.render(write_still=True) != {'FINISHED'}:
             raise RuntimeError('Render failed '+name)
@@ -286,6 +324,27 @@ def review(cfg, folder):
         if rig and 'hand.R' in rig.pose.bones:
             hand=rig.matrix_world@rig.pose.bones['hand.R'].tail
             shot('hand',hand,12,unit*1.27)
+            if sculpt:
+                def joint(name):
+                    return rig.matrix_world@rig.pose.bones[name+'.R'].head
+                def covered(o):
+                    return o.name=='SM_Body'
+                neck=joint('upper_arm').z
+                knee=joint('shin').z
+                isolated('clavicle',covered,V((0,0,neck-.548*unit)),19,unit*3.61)
+                isolated('knees',covered,V((0,0,knee+.105*unit)),24,unit*2.57)
+                isolated('calves',covered,V((0,0,knee-.488*unit)),157,unit*2.48)
+                palm_scale=unit*card['physique']['hands']
+                isolated('palm',covered,hand,162,palm_scale*.98)
+                tip=rig.matrix_world@rig.pose.bones['middle_03.R'].tail
+                isolated('nails',covered,hand.lerp(tip,.49),10,palm_scale*.68)
+                isolated('cuff',lambda o:covered(o) or o.get('atelier_role') in ('sleeve','cuff')
+                         or o.name.startswith('SM_Stud'),joint('hand').lerp(joint('forearm'),.22),-24,unit*1.345)
+                long=card['hair']=='long'
+                target=V((0,(.72 if long else .235)*unit,
+                          top-(2.65 if long else .59 if card['hair']=='swept' else .69)*unit))
+                isolated('tips',lambda o:o.get('atelier_role')=='hair',target,166,
+                         unit*(2.85 if long else 1.61))
     if atelier:
         # Record the actual shape keys of every visible blinking layer.
         # A missing, muted or frozen right eye must not pass on the left eye's value.
@@ -309,6 +368,24 @@ def review(cfg, folder):
         shot('motion',mc,-15,max(scale,full_scale(ms)))
         if inspection:
             inspection.check('motion')
+            if sculpt:
+                sculpt.check('motion')
+                elbow=joint('forearm')
+                # Fit the moving hand and shoulder together, including the
+                # longest finger and spread thumb on broad and tall designs.
+                pivots=[joint('upper_arm'),elbow,joint('hand')]
+                pivots.extend(rig.matrix_world@rig.pose.bones[n+'_03.R'].tail
+                              for n in ('thumb','index','middle','ring','little'))
+                lateral=Quaternion((0,0,1),math.radians(-8))@V((1,0,0))
+                xs=[p.dot(lateral) for p in pivots]+[0.]
+                zs=[p.z for p in pivots]
+                origin=lateral*((min(xs)+max(xs))*.5)
+                origin.z=.5*(min(zs)+max(zs))-.079*unit
+                span_x=(max(xs)-min(xs)+.40*unit)*S.render.resolution_y/S.render.resolution_x
+                isolated('reach',covered,origin,-8,max(span_x,max(zs)-min(zs)+.79*unit))
+                isolated('elbow',lambda o:covered(o) or o.get('atelier_role') in (
+                    'sleeve','front','back','insert','cuff') or o.name.startswith('SM_Stud'),
+                    elbow.lerp(joint('upper_arm'),.25),-19,unit*2.31)
             sleeves=[o for o in mesh if o.get('atelier_role') in ('sleeve','front','cuff')]
             if sleeves:
                 sc,ss=bounds(sleeves)
@@ -320,7 +397,16 @@ def review(cfg, folder):
             bend(rig)
             if inspection:
                 inspection.check('bend')
+                if sculpt:
+                    sculpt.check('bend')
             mc, ms = bounds(objs)
             shot('bend',mc,62,max(scale,full_scale(ms)))
             report['stress_pose'] = True
+            if sculpt:
+                curl(rig)
+                inspection.check('grip')
+                sculpt.check('grip')
+                grip=rig.matrix_world@rig.pose.bones['hand.R'].tail
+                isolated('grip',covered,grip+V((0,0,.033*unit)),136,palm_scale*.827)
+                report['views']['grip']['pose']='grip'
     return report
