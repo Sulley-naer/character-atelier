@@ -19,8 +19,10 @@ def merge():
     for obj in list(scene.objects):
         if obj.type!='MESH' or any(c.name.startswith('90 ') for c in obj.users_collection):
             continue
+        base_suit=(obj.get('atelier_role')=='body' and obj.name=='SM_Body'
+                   and len(obj.material_slots)==2 and all(slot.material for slot in obj.material_slots))
         if (obj.find_armature()!=rig or not obj.visible_get() or obj.hide_render or
-            len(obj.users_collection)!=1 or len(obj.material_slots)!=1 or obj.matrix_world!=Matrix.Identity(4)
+            len(obj.users_collection)!=1 or (len(obj.material_slots)!=1 and not base_suit) or obj.matrix_world!=Matrix.Identity(4)
             or obj.animation_data or obj.constraints or obj.data.users!=1 or obj.parent!=rig
             or [m.type for m in obj.modifiers] not in (['ARMATURE'],['ARMATURE','SUBSURF'],['SUBSURF','ARMATURE'])):
             raise ValueError('Unsupported piece or hidden collection: '+obj.name)
@@ -42,7 +44,7 @@ def merge():
         mat=obj.material_slots[0].material
         if not mat:
             raise ValueError('Missing material')
-        if obj.data.shape_keys:
+        if obj.data.shape_keys or base_suit:
             separate[obj.name]=[obj.name]
             continue
         # Resolve material overrides on the disposable copy.

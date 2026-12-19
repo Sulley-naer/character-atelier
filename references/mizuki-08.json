@@ -1,0 +1,56 @@
+{
+  "name": "Mizuki",
+  "request": "成年星图测绘师，深蓝长发，月牙发饰，绿松石领结，象牙白短外套，金线星轨裙与骑士靴。",
+  "inferred": "将星图轨迹做成实体金线装饰，袖口为深色双滚边，发束随头骨。",
+  "style": "anime",
+  "height_cm": 168,
+  "heads": 7.25,
+  "outfit": "orbit",
+  "hair": "long",
+  "pin": "left",
+  "palette": {
+    "hair": "334475",
+    "shadow": "18244D",
+    "highlight": "819CD8",
+    "skin": "FFDDC9",
+    "dress": "FFF2DB",
+    "eyes": "106578",
+    "iris_light": "4BDACA",
+    "ribbon": "222C55",
+    "accent": "098C8D",
+    "gold": "F5C266",
+    "boots": "52364A"
+  },
+  "construction": {
+    "definition": 0.87,
+    "ease": 0.97,
+    "folds": 1.1,
+    "volume": 1.06,
+    "flow": 1.17,
+    "part": 0.08,
+    "flare": 1.13
+  },
+  "identity": {
+    "shoulders": 0.96,
+    "waist": 0.96,
+    "neck": 0.96,
+    "chin": 0.91,
+    "jaw": 0.96,
+    "eye_tilt": 0.004
+  },
+  "physique": {
+    "shoulder_drop": 0.035,
+    "calf": 0.96,
+    "stance": 0.94,
+    "pelvis": 1.04,
+    "inseam": 1.025
+  },
+  "sculpt": {
+    "cheeks": 1.025,
+    "chin_depth": -0.12,
+    "iris": 0.985,
+    "bridge": 0.91,
+    "lid_curve": 0.31
+  },
+  "blush": "none"
+}

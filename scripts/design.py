@@ -37,6 +37,13 @@ PHYSIQUE = {
 }
 
 
+CONSTRUCTION = {
+    'definition': (.65, 1.35), 'ease': (.8, 1.3), 'folds': (.5, 1.4),
+    'volume': (.9, 1.15), 'flow': (.72, 1.28), 'part': (-.21, .21),
+    'flare': (.90, 1.2)
+}
+
+
 def detail(group, data, limits):
     check_fields(data, limits, group)
     result = {}
@@ -101,12 +108,15 @@ def validate(card, folder=Path('.')):
         earrings=('drop','stud','none'),blush=('lines','none'),
         pin=('left','right','none'),expression=CHOICES['expression'])
     scales=SCALES if not anime else dict(heads=(6.8,8.0),height_cm=(150,195),width_scale=(.93,1.10),eye_scale=(.9,1.06))
-    check_fields(card, [*choices,*(['identity','sculpt','physique','mark'] if anime else []),'name','request','inferred','palette',*scales,'references','style'], 'design')
+    check_fields(card, [*choices,*(['identity','sculpt','physique','mark','construction'] if anime else []),'name','request','inferred','palette',*scales,'references','style'], 'design')
     result = {k:note(card.get(k),k) for k in ('name','request','inferred')}
     require(len(result['name'].encode()) <= 36, 'Use a short character name')
     result["style"]=style
     if anime:
         result['identity']=identity(card.get('identity',{}))
+        if 'construction' in card:
+            result['construction']=detail('construction',card['construction'],CONSTRUCTION)
+            card={'physique':{},'sculpt':{},**card}
         for group,limits in [('sculpt',SCULPT),('physique',PHYSIQUE)]:
             if group in card:
                 result[group]=detail(group,card[group],limits)

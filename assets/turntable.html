@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="zh-CN"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; connect-src blob: data:">
+<title>Character Atelier · 旋转白模</title>
+<style>
+*{box-sizing:border-box}
+:root{color:#1b3336;background:#f6f4ed;font:15px/1.55 "Microsoft YaHei",sans-serif}
+body,h1,p{margin:0}
+main{display:grid;grid-template-columns:minmax(0,1.38fr) minmax(386px,1fr);gap:clamp(24px,4vw,64px);max-width:1320px;
+  margin:auto;padding:clamp(16px,3.8vw,54px);min-height:100dvh;align-items:center}
+#stage{height:clamp(560px,85dvh,1030px);background:radial-gradient(ellipse at 50% 38%,#778187,#4d575e 72%,#434e54);
+  position:relative;overflow:hidden;border-radius:6px}
+canvas{display:block;position:absolute;inset:0}
+#stage:before{content:"";position:absolute;bottom:6%;left:24%;width:52%;height:3%;border-radius:50%;background:#171f2e55;filter:blur(9px)}
+#stage[data-near=true]:before{display:none}
+#stage span{position:absolute;pointer-events:none;color:#fffcf4;font-size:12px;letter-spacing:.13em;left:12px;bottom:10px;text-shadow:0 1px 3px #182931}
+#stage button{position:absolute;right:12px;top:12px;background:#1c343575;color:white;border-color:#eee9}
+#stage button[aria-pressed=true]{background:#f6f4ed;color:#1b3336}
+section{max-width:505px}
+small,output{font-size:12px;font-weight:600;letter-spacing:.18em;color:#8c5135}
+h1{font:normal clamp(52px,6.3vw,82px)/1.1 Georgia,serif;letter-spacing:-.045em;margin:9px 0;overflow-wrap:anywhere}
+p{color:#465a5b}
+.controls{padding:13px 0;border-top:1px solid #c4c6bc}
+h2{font-size:13px;font-weight:600;letter-spacing:.17em;margin:0 0 7px}
+nav,.row{display:flex;gap:7px;align-items:center;flex-wrap:wrap}
+a{color:#165c54;text-underline-offset:4px}
+nav{gap:6px 15px;font-size:14px;margin:11px 0 17px}
+#status{font-size:12px;color:#606c6b}
+button{padding:7px 11px;border:1px solid #a7b6ae;border-radius:4px;background:none;cursor:pointer;color:inherit;font:inherit;font-size:14px;white-space:nowrap}
+button:hover{border-color:#235647;background:#dfe8df}
+button[aria-pressed=true],#play{background:#174f47;color:white;border-color:#174f47}
+button:focus-visible,a:focus-visible{outline:3px solid #d7874b;outline-offset:2px}
+input{accent-color:#155548;min-width:60px;flex:1;cursor:pointer;margin:10px 4px 10px 0}
+output{font:15px monospace;letter-spacing:0}
+#hint{font-size:13px;min-height:2.9em;color:#675543;margin-top:8px}
+#transport{display:flex;align-items:center;gap:10px}
+body:not(.ready) button,body:not(.ready) input{pointer-events:none;opacity:.5}
+@media(max-width:800px){
+  main{display:flex;flex-direction:column;gap:14px;max-width:570px;align-items:stretch;padding:12px 14px}
+  section{max-width:none}#stage span{font-size:10px;letter-spacing:0;bottom:5px;left:8px}#stage{height:47dvh;min-height:310px;max-height:590px}
+  h1{font-size:40px;margin:3px 0}nav{margin:5px 0 10px}small{font-size:10px}
+  button{font-size:13px;padding:7px 9px}.row{gap:5px}p{font-size:13px}
+  .controls{padding:10px 0}#hint{min-height:0}h2{margin-bottom:6px}
+}
+</style></head>
+<body><main>
+<div id="stage" aria-label="白模转台"><span id="stamp">拖动旋转　·　滚轮或双指缩放</span><button id="auto" aria-pressed="false">自动旋转</button></div>
+<section>
+<small>CHARACTER ATELIER　/　08　 ·　 白模检查</small>
+<h1 id="title"></h1><p id="details"></p><nav>__NAV__</nav>
+<div class="controls">
+<h2>显示部件</h2>
+<div class="row" id="parts">
+<button data-part="all" aria-pressed="true">完整</button><button data-part="body">基础层</button><button data-part="coat">外套裁片</button><button data-part="bottom">下装</button><button data-part="hair">发束</button>
+</div>
+<p id="hint" aria-live="polite"></p>
+</div>
+<div class="controls">
+<h2>视角</h2>
+<div class="row"><button data-view="0">正面</button><button data-view="90">侧面</button><button data-view="180">背面</button><button data-focus="face" id="closeup">面部</button><button data-focus="hand">手部</button><button id="reset">复位</button></div>
+</div>
+<div class="controls"><h2>动作检查</h2>
+<div id="transport"><input id="scrub" aria-label="动作帧" type="range" min="0" max="48" value="0"><output id="frame" for="scrub">01 / 49</output></div>
+<div class="row"><button id="play" aria-pressed="false">播放挥手</button><button data-frame="1">站立</button><button data-frame="19">眨眼</button><button data-frame="23">挥手</button><button data-frame="49">回位</button></div>
+</div>
+<p id="status" role="status">正在加载本地白模。若设备不支持 WebGL 2，请打开多视角审阅。</p>
+</section></main>
+<script type="application/json" id="config">__CONFIG__</script>
+<script type="application/octet-stream" id="asset">__MODEL__</script>
+<script>__RUNTIME__</script>
+<script>__CONTROLS__</script>
+</body></html>

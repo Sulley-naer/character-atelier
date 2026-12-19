@@ -69,6 +69,8 @@ def fit(c):
         # Match that order in the editable rig, especially at bent elbows.
         if [m.type for m in obj.modifiers]==['ARMATURE','SUBSURF']:
             obj.modifiers.move(1,0)
+        if obj.get('atelier_fitted'):
+            continue
         if H in obj.vertex_groups:
             obj.data.transform(tr,shape_keys=True)
         else:
@@ -94,9 +96,12 @@ def palm(s,u,v,d):
     return a+axis*(WRIST+d)+side*u+Y*v
 
 
-def digits(s):
+def digits(s,constructed=False):
     for i,n in enumerate(FINGERS):
-        if i==4:
+        if i==4 and constructed:
+            yield n,[palm(s,u,v,d) for u,v,d in [(-.082,-.005,.119),(-.188,-.031,.184),
+                    (-.226,-.077,.273),(-.233,-.096,.344)]]
+        elif i==4:
             yield n,[palm(s,u,v,d) for u,v,d in [(-.089,-.004,.118),(-.165,-.035,.204),
                                                  (-.197,-.083,.276),(-.203,-.103,.329)]]
         else:
@@ -135,7 +140,7 @@ def rig(c):
         bone('upper_arm'+t,a,a+v*ELBOW,'clavicle'+t)
         bone('forearm'+t,a+v*ELBOW,a+v*WRIST,'upper_arm'+t)
         bone('hand'+t,a+v*WRIST,palm(s,0,0,PALM),'forearm'+t)
-        for name,pts in digits(s):
+        for name,pts in digits(s,'construction' in c):
             parent='hand'+t
             for i in range(3):
                 n=f'{name}_{i+1:02}'+t

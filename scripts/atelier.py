@@ -168,6 +168,7 @@ def clay_job(src, design=None):
     import quality
     before=sha(src)
     launch('clay',src,size=args.size,samples=args.samples,no_render=args.no_render,
+           check_motion=getattr(args,'diagnostics',False),
            rest_frame=getattr(args,'rest_frame',None),motion_frame=getattr(args,'motion_frame',None),
            collection=getattr(args,'collection',None),face_object=getattr(args,'face_object',None))
     info=read(root/'clay.json')
@@ -178,6 +179,8 @@ def clay_job(src, design=None):
     report=dict(views=views,measurements=measure,blend_sha256=before,
                 scope='clay review only',art_review='pending',rig='untested',delivery='pending',
                 geometry=info['geometry']['status'])
+    if 'construction' in info:
+        report['construction']=info['construction']['status']
     if getattr(args,'diagnostics',False):
         launch('portraits',src,views=[],export=True,diagnostics=True)
         validate_export(src,design)
@@ -187,6 +190,9 @@ def clay_job(src, design=None):
     write(root/'report.json',report)
     quality.start(root,src,report)
     if views:
+        if report.get('rig')=='pass' and 'construction' in report:
+            import viewer
+            viewer.build(root)
         import gallery
         gallery.build([root],root/'review.html')
     print('Clay only. Review pending:',root/'quality.json')

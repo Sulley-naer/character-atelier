@@ -1,6 +1,6 @@
 # Character Atelier · 角色制作工坊
 
-在本地 Blender 中制作和返修日系角色的 Codex Skill。v0.7.0 增加 10 个面部和 11 个身体参数、连续长裤拓扑、白模审阅页和六阶段验收。正常头身保留 52 骨骨架与独立指骨，Q 版保留 22 骨骨架。
+在本地 Blender 中制作和返修日系角色的 Codex Skill。v0.8.0 把衣下基础层连到指尖和脚踝，增加双层服装裁片、分层发束、袖窿接缝和穿插检查。正常头身保留 52 骨骨架与独立指骨，Q 版保留 22 骨骨架。
 
 **升级提醒**　create 默认先出白模。旧卡继续支持，原有彩图和材质版 GLB 移到 develop。确认基础白模并复核精修形体、拓扑分件之后才可启色。--diagnostics 允许提前用中性材质测试 GLB 往返。旧项目的 inspect、finish、wardrobe、compact 和 replay 仍可单独使用。
 
@@ -8,31 +8,41 @@
 
 | 示例卡 | 造型 |
 | --- | --- |
-| [Kaito](references/kaito-07.json) | 183 cm · 7.7 头身，宽肩、方下颌、浓眉与狭长眼 |
-| [Nagi](references/nagi-07.json) | 183 cm · 7.7 头身，同款夜航制服，窄肩、尖下巴、细眉与圆眼 |
-| [Mizuki](references/mizuki.json) | 168 cm · 7.25 头身，深蓝长发、月牙发饰与星轨裙 |
-| [Akane](references/akane-07.json) | 175 cm · 7.65 头身，栗红短发、短外套与长裤 |
+| [Kaito](references/kaito-08.json) | 183 cm · 7.7 头身，宽肩、方下颌、浓眉与狭长眼 |
+| [Nagi](references/nagi-08.json) | 183 cm · 7.7 头身，同款夜航制服，窄肩、尖下巴、细眉与圆眼 |
+| [Mizuki](references/mizuki-08.json) | 168 cm · 7.25 头身，深蓝长发、月牙发饰与星轨裙 |
+| [Akane](references/akane-08.json) | 175 cm · 7.65 头身，栗红短发、短外套与长裤 |
 | [Claude](references/claude.json) | 长卷发、礼裙、花饰 |
 | [Ren](references/ren.json) | 碎短发、护目镜、飞行夹克、长裤 |
 | [Sora](references/sora.json) | 双丸子头、水手领、百褶裙 |
 
-正常比例用 `style: anime`，三种发型和三套服装可以交叉组合。Kaito 和 Nagi 的身高、服装、发型、颜色、表情和相机相同。分别生成两张卡，比较 face、profile 和 front 图，以及 proportions.json 中的 traits。可复用 identity、sculpt、physique 和 mark 保留体貌特征。具体数值范围见[设计说明](references/run.md)。
+正常比例用 `style: anime`，三种发型和三套服装可以交叉组合。Kaito 和 Nagi 身高、头身、制服款式与配色相同，肩宽、腿长、发缝、发量和衣物松量各有区别。分别生成两张卡，比较 face、profile 和 front 图，以及 proportions.json 中的 traits。复用 identity、sculpt、physique、mark 和 construction 可保留体貌与造型设置。具体数值范围见[设计说明](references/run.md)。
 
 ```sh
-python -X utf8 scripts/atelier.py create references/kaito-07.json --out ../kaito --size 900 --samples 8
-python -X utf8 scripts/atelier.py create references/nagi-07.json --out ../nagi --size 900 --samples 8
-python -X utf8 scripts/atelier.py create references/mizuki.json --out ../mizuki --size 900 --samples 12
-python -X utf8 scripts/atelier.py create references/akane-07.json --out ../akane --size 900 --samples 12
+python -X utf8 scripts/atelier.py create references/kaito-08.json --out ../kaito --size 900 --samples 8
+python -X utf8 scripts/atelier.py create references/nagi-08.json --out ../nagi --size 900 --samples 8
+python -X utf8 scripts/atelier.py create references/mizuki-08.json --out ../mizuki --size 900 --samples 12 --diagnostics
+python -X utf8 scripts/atelier.py create references/akane-08.json --out ../akane --size 900 --samples 12
 ```
 
-打开每个输出目录的 review.html 查看 11 张白模图。也可以同时切换多个角色的角度，用「拖动对比」叠看两版的轮廓和实测尺寸差值。proportions.json 记录身高、含发高度、肩距、髋高、臂长等实测值。
+正常头身新卡带有 `construction`，打开 `review.html` 可看 19 张白模图。用正面与衣下基础层检查肩胯轮廓，再看肩背、手部、独立外套、穿着近景、下装、后脑和抬臂。旧卡和 Q 版保留 11 张视图。也可以同时切换多个角色的角度，用「拖动对比」叠看两版的轮廓和实测尺寸差值。proportions.json 记录身高、含发高度、肩距、髋高、臂长等实测值。
 
 ```sh
-python -X utf8 scripts/gallery.py ../kaito ../nagi ../akane --out ../compare.html
+python -X utf8 scripts/gallery.py ../kaito ../nagi ../akane ../mizuki --out ../compare.html
 python -X utf8 scripts/quality.py status ../kaito
 ```
 
-按[验收说明](references/run.md)记录实际选择和证据。基础白模、形体精修、拓扑分件齐全后用 develop 产生上色候选，再核对 UV 与材质、骨骼与物理、最终呈现。缺图、双眼眨眼不同步、退回、漏项或输入文件改变时会阻止进入上色。手改形体后可用 `clay` 复查，启色时沿用验收过的实际比例。模板只提供穿衣草稿和动作探针，服装下没有完整人体。交付级高雕、UV 纹理、口型与物理需按目标另做。
+上面的 Mizuki 示例会同时生成 `viewer.html`。直接打开即可离线旋转、缩放和逐帧播放。用「基础层」「外套裁片」「下装」「发束」分开检查形体，点「手部」跟随右手。需要支持 WebGL 2 的浏览器，设备不支持时打开 `review.html` 逐张看图。
+
+按[验收说明](references/run.md)记录实际选择和证据。基础白模、形体精修、拓扑分件齐全后用 develop 产生上色候选，再核对 UV 与材质、骨骼与物理、最终呈现。缺图、双眼眨眼不同步、退回、漏项或输入文件改变时会阻止进入上色。手改形体后可用 `clay` 复查，启色时沿用验收过的实际比例。新结构提供连续的贴身基础层和独立外衣，头和靴子独立。旧卡可在副本中加 `"construction": {}` 启用，重建无法保留手工编辑。交付级高雕、UV 纹理、口型与物理需按目标另做。
+
+### 白模的三项复查
+
+- **身体**　用 `definition` 调局部起伏。对照正面与肩背、指根和屈膝姿态，观察关节和轮廓。
+- **衣装**　用 `ease`、`folds` 和 `flare` 调整松量、褶皱和裙幅。前后片、内襟、袖口和下装可独立编辑。每侧袖窿检查 38 对外沿点，超过 0.1 毫米会阻止确认。
+- **头发**　用 `volume`、`flow` 和 `part` 调整发量、走势和分缝。斜侧看发根和刘海，背面看发尾与衣领。
+
+`clay.json` 记录静置、挥手、屈膝转头的结构抽查。`create --diagnostics` 另查 49 帧和中性 GLB 往返。发束间叠放、脸、靴子和细小装饰仍要逐项看图。结构检查和往返通过不会自动替用户确认造型。
 
 ## 沿用 Q 版设计卡
 
@@ -84,7 +94,7 @@ Mio 的左右袖口、腰带和内搭共用材质。这个示例展示了如何�
 
 ## 试用
 
-可从仓库直接使用当前代码，或从 [Releases](https://github.com/Sulley-naer/character-atelier/releases/latest) 下载对应版本的安装包。解压后将 `character-atelier` 文件夹放进你的 Codex 技能目录，确保 `SKILL.md` 在该文件夹第一层。也可直接在仓库根目录运行下方命令。
+可从仓库直接使用当前代码，或从 [Releases](https://github.com/Sulley-naer/character-atelier/releases/latest) 下载对应版本的安装包。解压后将 `character-atelier` 文件夹放进你的 Codex 技能目录，确保 `SKILL.md` 在该文件夹第一层，并完整保留 `scripts`、`references`、`agents` 和 `assets`。也可直接在仓库根目录运行下方命令。
 
 可以这样请 Codex 帮忙
 
@@ -114,6 +124,7 @@ python -X utf8 scripts/atelier.py finish ../mio-demo/V1.blend --target SM_Cuff.L
 | `brief.py` | 检索 158 条制作规则与 64 个设计用例，支持创建任务草稿 |
 | `create` | 从新旧设计卡生成可编辑白模、重建卡、审阅页与检查报告，可选中性 GLB 诊断 |
 | `clay` | 在独立进程对已有可信工程出无贴图多视角和几何报告 |
+| `viewer.py` | 从已渲染且完成诊断的新版白模生成内嵌 GLB 的离线转台 |
 | `gallery.py` | 同步比较同一角色的不同版本或多个角色的共同视角 |
 | `quality.py` | 查询进度，按阶段保存带版本和证据摘要的复核记录 |
 | `develop` | 由已复核的白模副本产生上色候选、6 至 10 张彩图和 GLB，实测本机往返 |
@@ -124,6 +135,12 @@ python -X utf8 scripts/atelier.py finish ../mio-demo/V1.blend --target SM_Cuff.L
 | `inspect` | 读取当前场景的对象、骨架、形态键、动作、材质及外部依赖清单 |
 | `finish` | 在指定网格对象的材质槽上独立修改粗糙度，另存并重开检查 |
 | `demo` | 从零生成固定的原创样例、三版可编辑工程、GLB 和检查报告，包含未改与误改两组反例 |
+
+### 开发与复测
+
+仓库已带浏览器运行文件。使用技能与查看转台均无需 Node.js 或联网。开发时运行 `python -B -X utf8 -m unittest discover -s scripts -p test_atelier.py`。装好 Blender 后运行 `python -B -X utf8 tools/check-construction.py ../test-nine`，在新目录逐一生成九种发型与服装组合，抽查三种姿势，并确认跳过渲染时无法通过白模验收。
+
+仅在更新浏览器依赖时重建运行文件。在独立目录安装 three 0.180.0 和 esbuild 0.25.9 后执行 `node tools/build-viewer.cjs ../viewer-deps/node_modules`，最后一个参数指向该目录中的 node_modules。生成的 `assets/three-atelier.min.js` 含 Three.js、OrbitControls、GLTFLoader 和 MIT 许可，随转台内嵌。
 
 ### 使用边界
 

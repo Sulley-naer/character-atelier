@@ -120,10 +120,54 @@ CORE_BLINK = {'SM_'+part+'.'+side for side in ('L','R')
               for part in ('White','Eye','Iris','Pupil','Lash','Wing')}
 
 
-def clay_blockers(info):
+def construction_blockers(record, diagnostics=False):
+    """Validate the samples independently of the worker's summary verdict."""
+    from math import isfinite
+    from construction_review import CORE,LOWER,SEAM_LIMIT_MM,seams_ok
+    if not isinstance(record,dict):
+        return ['缺少白模结构检查记录']
+    issues=[]
+    if record.get('status')!='pass' or record.get('blockers')!=[]:
+        issues.append('结构检查失败，请检查 clay.json 中的 construction.blockers 和各姿势的 hits')
+    parts=record.get('parts')
+    spans=record.get('paired_span_mm')
+    def span_ok(span):
+        return (isinstance(span,list) and len(span)==2
+                and all(type(x) in (int,float) and isfinite(x) for x in span)
+                and 0<span[0]<=span[1])
+    if (not isinstance(parts,dict) or not all(type(n) is int and n>0 for n in parts.values())
+            or parts.get('body')!=1 or len(LOWER & parts.keys())!=1
+            or any(parts.get(k,0)<n for k,n in CORE.items())):
+        issues.append('缺少连续基础层、发束或服装分件')
+        parts={}
+    if (not isinstance(spans,dict) or not spans
+            or len(spans)!=sum(n for k,n in parts.items() if k not in ('body','hair'))
+            or not all(map(span_ok,spans.values()))):
+        issues.append('缺少有效的双层衣片间距记录')
+    poses=record.get('poses')
+    if not isinstance(poses,dict):
+        poses={}
+    if not {'rest','motion','bend'}<=poses.keys() or any(
+            not isinstance(row,dict) or row.get('hits')!=[]
+            or type(row.get('pairs')) is not int or row['pairs']<=0
+            or row.get('meshes')!=sum(parts.values()) for row in poses.values()):
+        issues.append('缺少结构检查姿势或存在穿插')
+    if record.get('seam_limit_mm')!=SEAM_LIMIT_MM or any(
+            not isinstance(row,dict) or not seams_ok(row.get('armholes')) for row in poses.values()):
+        issues.append('缺少左右袖窿记录或外侧接缝超出容差')
+    if diagnostics and not set(map(str,range(1,50)))<=poses.keys():
+        issues.append('缺少 49 帧的服装和发束结构检查')
+    return issues
+
+
+def clay_blockers(info, *, constructed=False, diagnostics=False):
     issues = []
     views = info['views']
     required = REQUIRED | ({'motion','blink','halfblink','bend'} if info['atelier'] else set())
+    if constructed or 'construction' in info:
+        from construction_review import VIEWS
+        required |= VIEWS
+        issues.extend(construction_blockers(info.get('construction'), diagnostics))
     missing = required - set(views)
     if missing:
         issues.append('缺少检查视图 ' + ', '.join(sorted(missing)))
@@ -191,7 +235,13 @@ def state(folder, *, parent=False):
         info = read(folder/'clay.json')
         require(set(info['views'])==set(report['views']),'Wrong clay views')
         require(report.get('blend_sha256')==snap['evidence'][snap['source']],'Wrong clay master')
-        issues = clay_blockers(info)
+        design=read(folder/'design.json') if 'design.json' in snap['evidence'] else {}
+        constructed=('construction' in report or 'construction' in info
+                     or 'construction' in design or info.get('construction_required',False))
+        issues = clay_blockers(info,constructed=constructed,diagnostics=report.get('rig')=='pass')
+        if constructed and isinstance(info.get('construction'),dict):
+            require(report.get('construction')==info['construction'].get('status'),
+                    'Mismatched construction review')
         ready = not issues
         can_develop = info['deferred'] and info['atelier'] and not info.get('collection')
         reviews = {}

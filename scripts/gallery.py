@@ -15,6 +15,14 @@ LABELS = {
     'face':('正脸','核对眼距、眉弓、鼻翼、唇线、脸宽和标志性特征。'),
     'cheek':('斜侧脸','看远侧眼睛的遮挡，核对鬓发与下颌。'),
     'profile':('侧脸','沿鼻梁、嘴唇到下巴检查轮廓，注意眼睑和刘海。'),
+    'nape':('后脑','看发旋、后脑体积和发尾收束，注意发束与衣领的距离。'),
+    'foundation':('衣下基础层','和正面切换，查看贴身基础层、肩胯宽度和膝踝走向。头和鞋独立。'),
+    'shoulders':('肩背曲面','隐藏头发和外衣，检查颈根、肩胛、腋下和上臂连接。'),
+    'panel':('外套裁片','只看前后片、内襟、袖子和袖口，检查开口、接缝和松量。'),
+    'jacket':('穿着近景','检查领口、袖窿、前襟和腰间的受力与穿插。'),
+    'drape':('下装垂坠','核对腰胯余量、膝部或裙摆的褶皱节奏、布料厚度和靴子衔接。'),
+    'hand':('手部近景','观察虎口、指根和指节轮廓，切到抬臂近景查看手腕。'),
+    'sleeves':('抬臂近景','看肘窝是否折穿，袖山是否拉断，袖口是否贴合手腕。'),
     'halfblink':('半闭眼','检查虹膜、睫毛与眼白是否同时收拢。'),
     'blink':('闭眼','看上下眼睑是否闭合，有没有露出眼白或断线。'),
     'motion':('动作','检查抬臂时肩袖、手腕和头发的间隙。'),
@@ -61,6 +69,15 @@ def entry(folder, base):
     if info and 'meshes' in info:
         detail=[f"{info['meshes']} 个网格",f"{info['vertices']:,} 个编辑顶点",
                 f"{info['with_uv']} 个网格带 UV"]
+    if 'construction' in info:
+        record=info['construction']
+        pieces=record['parts']
+        detail.extend([f"{pieces.get('hair',0)} 个头发部件",f"{len(record['paired_span_mm'])} 件双层衣片"])
+        seams=[item['max_mm'] for pose in record.get('poses',{}).values()
+               for item in pose.get('armholes',{}).values()]
+        if seams:
+            detail.append(f"袖窿最大间隙 {max(seams):.4f} mm")
+        detail.append('结构抽查通过' if record['status']=='pass' and status['evidence_ready'] else '结构待复核')
     cameras = info.get('views', {})
     frames = {k:framing(v) for k,v in cameras.items()} if isinstance(cameras,dict) else {}
     return dict(name=card.get('name') or folder.name,metrics=metrics,detail=detail,
@@ -72,7 +89,7 @@ def entry(folder, base):
                 viewer=link('viewer.html') if (folder/'viewer.html').is_file() else None)
 
 
-def build(folders,out,labels=None):
+def build(folders,out,labels=None,*,links=()):
     entries=[entry(d,out.parent.resolve()) for d in folders]
     if labels:
         if len(labels)!=len(entries):raise ValueError('One label per folder required')
@@ -83,7 +100,8 @@ def build(folders,out,labels=None):
     if len({item['clay'] for item in entries})!=1:
         raise ValueError('Compare clay to clay or color to color')
     # Model names can contain arbitrary markup. Keep them in JSON and textContent.
-    payload=json.dumps(dict(entries=entries,views=shared,stages=[x[0] for x in quality.STAGES.values()]),
+    related=[(quote(quality.label(p.resolve(),out.parent.resolve()),safe='/:'),text) for p,text in links]
+    payload=json.dumps(dict(entries=entries,views=shared,related=related,stages=[x[0] for x in quality.STAGES.values()]),
                        ensure_ascii=False).replace('<',r'\u003c')
     with out.open('x',encoding='utf8') as f:
         f.write(PAGE.replace('__DATA__',payload))
@@ -100,6 +118,7 @@ h1,h2,p{margin:0}h1{font:600 clamp(21px,2.7vw,35px)/1.4 'Songti SC',SimSun,serif
 nav{justify-content:start;gap:5px;padding:13px 0 8px}button,a{color:inherit;font:inherit;cursor:pointer}a{color:#195b57;text-underline-offset:4px}
 button{border:1px solid #c4c5bc;padding:6px 12px;background:none;border-radius:4px}
 button:hover{border-color:#125e56}button[aria-pressed=true]{background:#164b46;color:#fff;border-color:#164b46}
+#related{display:flex;gap:8px 20px;flex-wrap:wrap;font-size:13px}#related:not(:empty){margin-top:10px}
 #tip{color:#675445;font-size:14px;margin:0 0 12px}
 #grid{display:flex;justify-content:center;align-items:flex-start;flex-wrap:wrap;gap:15px}
 article{flex:1 1 245px;max-width:min(100%,58vh);min-width:0}article[hidden]{display:none}
@@ -117,10 +136,12 @@ dialog img{height:95dvh;max-width:94vw;cursor:zoom-out}#select{display:flex;flex
 #split:after{content:"";position:absolute;inset:0 auto 0 var(--cut);width:2px;background:#fff9dd;box-shadow:0 0 3px #253333}
 #position{display:block;margin:6px auto;width:min(100%,53vh);accent-color:#164b46}
 #framing,#difference{font-size:14px;text-align:center}#framing{color:#805234}#difference{font-variant-numeric:tabular-nums}
+@media(min-width:826px){#grid.four:not(.single) article{flex:0 1 calc((100% - 45px)/4)}}
 @media(max-width:825px){#grid{gap:10px}article{flex:0 1 calc((100% - 10px)/2)}#grid.single article,article:only-child{flex-basis:100%}}
 @media(max-width:690px){main{padding-top:12px}article span{font-size:12px}button{font-size:13px;padding:6px 9px}h2{font-size:22px}.row{gap:4px}article p,footer{font-size:12px}}
 </style>
-<main><header><div><small>CHARACTER ATELIER　 /　 07</small><h1 id="title"></h1></div><div class="row"><div id="select"></div><button id="wipe" aria-pressed="false" hidden>拖动对比</button></div></header>
+<main><header><div><small>CHARACTER ATELIER　 /　 08</small><h1 id="title"></h1></div><div class="row"><div id="select"></div><button id="wipe" aria-pressed="false" hidden>拖动对比</button></div></header>
+<div id="related"></div>
 <nav aria-label="同步切换视角"></nav><p id="tip" aria-live="polite"></p><section id="grid"></section>
 <section id="pair" aria-label="同视角对比" hidden>
 <div class="row">左<select id="a" aria-label="左侧版本"></select><button id="swap">互换</button>右<select id="b" aria-label="右侧版本"></select></div>
@@ -134,14 +155,16 @@ const data=__DATA__, $=s=>document.querySelector(s), keys=Object.keys(data.views
 const add=(parent,tag,txt='')=>{const e=document.createElement(tag);e.textContent=txt;parent.append(e);return e};
 $('#title').textContent=data.entries[0].clay?'白模审阅':'材质候选审阅';
 $('#flow').textContent=data.stages.join('　/　');
-let view=keys[0], zoom=0;
+for(const [url,title] of data.related)add($('#related'),'a',title).href=url;
+if(data.entries.length===4)$('#grid').classList.add('four');
+let view=keys.includes(location.hash.slice(1))?location.hash.slice(1):keys[0], zoom=0;
 const dlg=$('dialog'), large=$('dialog img');
 dlg.onclick=()=>dlg.close();
 const cards=data.entries.map((rec,i)=>{
  const el=add($('#grid'),'article'),img=add(el,'img'),row=add(el,'div');row.className='row';
  img.tabIndex=0;img.setAttribute('role','button');
  function open(){zoom=i;large.src=img.src;large.alt=img.alt;dlg.showModal()}
- img.onclick=open;img.onkeydown=e=>{if(e.key==='Enter')open()};
+ img.onclick=open;img.onkeydown=e=>{if(['Enter',' '].includes(e.key)){e.preventDefault();open()}};
  add(row,'h2',rec.name);add(row,'span',rec.review);
  for(const arr of [rec.metrics,rec.detail])if(arr.length){
   const line=add(el,'p');arr.forEach(txt=>add(line,'em',txt).className='datum')
@@ -164,7 +187,7 @@ function overlay(){
  const match=f&&g&&f[0]===g[0]&&f[1]===g[1]&&f.slice(2).every((v,i)=>Math.abs(v-g[i+2])<=f[2]*1e-5);
  $('#framing').textContent=match?'正交取景与帧号一致。可直接拖动画面。':
   (f&&g?'取景或帧号不同，请按实测尺寸比较。':'缺少机位记录，画面可能未对齐。');
- const labels=['face','cheek','profile','halfblink','blink'].includes(view)?
+ const labels=['face','cheek','profile','halfblink','blink','nape'].includes(view)?
     {jaw_cm:'下颌宽',eye_height_cm:'眼白高',mouth_width_cm:'嘴宽'}:
     {shoulder_joints_cm:'肩距',hip_height_cm:'髋高',arm_length_cm:'臂长',ankle_span_cm:'踝距'};
  const diff=[];

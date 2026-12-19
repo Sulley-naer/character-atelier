@@ -199,6 +199,27 @@ def review(cfg, folder):
                   notes=['Render review only. No automatic collision or likeness verdict.'])
     from mesh_review import audit, pixels
     report['geometry']=audit(mesh,atelier)
+    inspection=None
+    if atelier and selected is None:
+        import json
+        card=json.loads(S['design'])
+    if atelier and selected is None and (S.get('atelier_construction') or 'construction' in card):
+        from construction_review import Inspection
+        report['construction_required']=True
+        inspection=Inspection(mesh,card)
+        report['construction']=inspection.data
+        inspection.check('rest')
+        if cfg.get('check_motion'):
+            # Test the saved 49-frame greeting separately from the temporary bend.
+            for f in range(1,50):
+                S.frame_set(f)
+                if f!=first:
+                    inspection.check(str(f))
+                else:
+                    inspection.data['poses'][str(f)]=inspection.data['poses']['rest']
+            S.frame_set(first)
+        report['notes']=['See construction for evaluated intersections and exclusions. '
+                         'Human approval of form and movement is still required.']
     if selected is not None:
         report['notes'].append('Partial selection. Review the whole asset before developing it.')
     if not face:
@@ -206,6 +227,16 @@ def review(cfg, folder):
     if motion is None:
         report['notes'].append('No motion sample specified.')
     if cfg.get('no_render'):
+        if inspection:
+            if motion is not None:
+                S.frame_set(motion)
+                inspection.check('motion')
+                S.frame_set(first)
+            rig=S.objects['SM_Face'].find_armature()
+            if rig:
+                bend(rig)
+                inspection.check('bend')
+                report['stress_pose']=True
         report['notes'].append('No visual evidence. Approval disabled.')
         return report
     frame = studio(height, center, cfg['size'], cfg['samples'])
@@ -221,6 +252,40 @@ def review(cfg, folder):
         shot(name,center,angle,scale)
     for name, angle in [('face',0),('cheek',45),('profile',90)]:
         shot(name,fc,angle,face_scale)
+    if inspection:
+        unit=fs.z
+        top=fc.z+.54*unit
+        bust=V((0,0,top-2.22*unit))
+        lower=V((0,0,top*.314))
+        # Use the same framing for dressed and foundation silhouettes. All
+        # masks live in this disposable process, never in the saved master.
+        def isolated(name,include,target,angle,framing):
+            hidden=[]
+            try:
+                for o in objs:
+                    if not include(o):
+                        o.hide_render=True
+                        hidden.append(o)
+                shot(name,target,angle,framing)
+                report['views'][name]['excluded_meshes']=len(hidden)
+            finally:
+                for o in hidden:
+                    o.hide_render=False
+        def foundation(o):
+            return (o.get('atelier_role')=='body'
+                    or o.name.startswith(('SM_Digit_','SM_Palm','SM_Sole','SM_Shoe','SM_Heel'))
+                    or any(c.name.startswith(('02 ','03 ','04 ')) for c in o.users_collection))
+        isolated('foundation',foundation,center,0,scale)
+        isolated('shoulders',lambda o:o.get('atelier_role')=='body',bust,146,unit*3.55)
+        isolated('panel',lambda o:o.get('atelier_role') in ('front','back','insert','sleeve','cuff'),
+                 bust,-28,max(unit*3.66,span.x*1.22))
+        shot('jacket',bust,22,unit*3.62)
+        shot('drape',lower,29,top*.65)
+        shot('nape',fc,144,face_scale*1.16)
+        rig=S.objects['SM_Face'].find_armature()
+        if rig and 'hand.R' in rig.pose.bones:
+            hand=rig.matrix_world@rig.pose.bones['hand.R'].tail
+            shot('hand',hand,12,unit*1.27)
     if atelier:
         # Record the actual shape keys of every visible blinking layer.
         # A missing, muted or frozen right eye must not pass on the left eye's value.
@@ -242,11 +307,19 @@ def review(cfg, folder):
         S.frame_set(motion)
         mc, ms = bounds(objs)
         shot('motion',mc,-15,max(scale,full_scale(ms)))
+        if inspection:
+            inspection.check('motion')
+            sleeves=[o for o in mesh if o.get('atelier_role') in ('sleeve','front','cuff')]
+            if sleeves:
+                sc,ss=bounds(sleeves)
+                shot('sleeves',sc,-18,max(ss.z*1.13,1.36*math.hypot(ss.x,ss.y)))
     if atelier:
         S.frame_set(first)
         rig = S.objects['SM_Face'].find_armature()
         if rig and all(k in rig.pose.bones for k in ('thigh.L','shin.L','head','forearm.R')):
             bend(rig)
+            if inspection:
+                inspection.check('bend')
             mc, ms = bounds(objs)
             shot('bend',mc,62,max(scale,full_scale(ms)))
             report['stress_pose'] = True

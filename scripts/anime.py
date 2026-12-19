@@ -96,9 +96,17 @@ def create(c):
         portrait_mesh(c)
     else:
         portrait.face(c)
-    portrait.hair(c)
-    portrait.ornaments(c)
-    uniform.outfit(c)
+    if 'construction' in c:
+        import locks,formwork,garments
+        S['atelier_construction']='0.8'
+        locks.hair(c)
+        portrait.ornaments(c)
+        formwork.body(c)
+        garments.outfit(c)
+    else:
+        portrait.hair(c)
+        portrait.ornaments(c)
+        uniform.outfit(c)
     figure.fit(c)
     collection('90   STUDIO  |  Parchment')
     core.band('Base',-.017,.369,.369,.034,'Porcelain',None)

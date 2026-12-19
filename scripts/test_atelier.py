@@ -325,6 +325,124 @@ class RefinedTest(unittest.TestCase):
                     self.assertAlmostEqual(weights['thigh.L'],weights['thigh.R'])
 
 
+class ConstructionTest(unittest.TestCase):
+    card = dict(name='Fixture',request='白模',inferred='按卡片生成',style='anime')
+
+    def test_upgrade_is_opt_in(self):
+        old=validate(self.card)
+        self.assertTrue({'construction','sculpt','physique'}.isdisjoint(old))
+        parsed=validate(dict(self.card,construction={}))
+        self.assertEqual(parsed['construction'],dict(definition=1,ease=1,folds=1,volume=1,flow=1,part=0,flare=1))
+        self.assertEqual(len(parsed['sculpt']),10)
+        self.assertEqual(len(parsed['physique']),11)
+        self.assertEqual(parsed,rebuild_card(parsed))
+        for k in old:
+            self.assertEqual(parsed[k],old[k])
+        with self.assertRaises(ValueError):
+            validate(dict(self.card,style='chibi',construction={}))
+
+    def test_construction_limits(self):
+        from design import CONSTRUCTION
+        for k,(lo,hi) in CONSTRUCTION.items():
+            for v in (lo,hi):
+                c=validate(dict(self.card,construction={k:v}))
+                self.assertEqual(c['construction'][k],v)
+                self.assertEqual(c,rebuild_card(c))
+            for v in (lo-.0001,hi+.0001,None,True,'1',float('inf'),float('nan')):
+                with self.subTest(key=k,value=v),self.assertRaises(ValueError):
+                    validate(dict(self.card,construction={k:v}))
+        for bad in ([],{'typo':1},None,1,False):
+            with self.assertRaises(ValueError):
+                validate(dict(self.card,construction=bad))
+
+    def test_constructed_examples_preserve_identities(self):
+        folder=Path(__file__).resolve().parent.parent/'references'
+        def card(n):
+            return validate(json.loads((folder/(n+'.json')).read_text('utf8')))
+        new=[]
+        for name in ('kaito','nagi','akane','mizuki'):
+            c=card(name+'-08')
+            new.append(c)
+            self.assertEqual(c,rebuild_card(c))
+            self.assertIn('construction',c)
+            if name!='mizuki':
+                old=card(name+'-07')
+                self.assertNotIn('construction',old)
+                for key in ('identity','sculpt','physique','height_cm','heads','mark','outfit','hair'):
+                    self.assertEqual(old[key],c[key])
+        self.assertEqual({c['hair'] for c in new},{'swept','bob','long'})
+        self.assertEqual({c['outfit'] for c in new},{'courier','trousers','orbit'})
+        self.assertNotEqual(new[0]['construction'],new[1]['construction'])
+
+    def test_influences(self):
+        from weave import influences
+        self.assertEqual(influences({'arm':.9999,'hand':.0001}),{'arm':1})
+        a=influences({'a':.51,'b':.48994,'c':.00006})
+        self.assertEqual(set(a),{'a','b'})
+        self.assertAlmostEqual(sum(a.values()),1)
+        self.assertAlmostEqual(a['a']/a['b'],.51/.48994)
+        self.assertIn('c',influences({'a':.9998,'c':.0002}))
+        for bad in [{},{'a':1.1,'b':-.1},{'a':.8},{'a':float('nan')},dict.fromkeys('abcde',.2)]:
+            with self.assertRaises(ValueError):
+                influences(bad)
+
+    def test_topology_components_and_shell(self):
+        from construction_review import components
+        from weave import Net,shell
+        from unittest.mock import patch
+        from collections import Counter
+        self.assertEqual(components(0,[]),0)
+        self.assertEqual(components(5,[(3,1),(1,0),(4,2)]),2)
+        self.assertEqual(components(3,[(0,1),(1,2)]),1)
+        with self.assertRaises(ValueError):
+            Net().bridge([0,1],[2])
+        for loop in (False,True):
+            class Grid(dict):
+                pass
+            def finish(mesh,*args):
+                g=Grid()
+                g.surface=mesh
+                return g
+            with patch.object(Net,'finish',finish):
+                row=[((j,0,0),(j,1,0),'arm') for j in range(6)]
+                grid=shell('fixture',[row]*4,'dress','sleeve',loop)
+                net=grid.surface
+                edges=Counter(tuple(sorted((a,b))) for face in net.faces
+                              for a,b in zip(face,face[1:]+face[:1]))
+                self.assertEqual(set(edges.values()),{2})
+                self.assertEqual(components(len(net.points),edges),1)
+                self.assertEqual(len(net.points)-len(edges)+len(net.faces),0 if loop else 2)
+                self.assertEqual(grid,dict(atelier_rows=4,atelier_cols=6,atelier_layers=2))
+
+    def test_intersection_scope(self):
+        from construction_review import check_pair
+        for a,b in [('body','front'),('hair','body'),('hair','sleeve'),('trousers','back'),
+                    ('skirt','front'),('hair','collar')]:
+            self.assertTrue(check_pair(a,b) and check_pair(b,a))
+        for a,b in [('hair','hair'),('back','front'),('sleeve','front'),('cuff','sleeve')]:
+            self.assertFalse(check_pair(a,b) or check_pair(b,a))
+
+    def test_seam_indexing_and_limits(self):
+        from construction_review import seams_ok,armhole_indices,SEAM_LIMIT_MM
+        for side in 'LR':
+            indices=list(armhole_indices(19,41,25,36,side))
+            self.assertEqual(len(indices),38)
+            self.assertEqual({k for _,_,k in indices},set(range(0,72,2)))
+            self.assertTrue(all(i%2==0 and j%2==0 for tag,i,j in indices))
+            self.assertEqual(indices[0],('front',2*(25*19+18),0))
+            self.assertEqual(indices[1],('back',2*(25*41+(40 if side=='R' else 0)),0))
+        for args in [(0,2,1,6,'L'),(2,2,1,5,'L'),(2,2,-1,8,'R')]:
+            with self.assertRaises(ValueError):
+                list(armhole_indices(*args))
+        a=dict(samples=38,max_mm=SEAM_LIMIT_MM)
+        self.assertTrue(seams_ok(dict(L=a,R=a)))
+        self.assertFalse(seams_ok(dict(L=a)))
+        for count in [6,37,39,38.,True]:
+            self.assertFalse(seams_ok(dict(L=a,R=dict(a,samples=count))))
+        for v in [None,'0',False,-.01,float('nan'),SEAM_LIMIT_MM+.001]:
+            self.assertFalse(seams_ok(dict(L=a,R=dict(a,max_mm=v))))
+
+
 class ReviewTest(unittest.TestCase):
     def setUp(self):
         import quality as q
@@ -456,6 +574,149 @@ class ReviewTest(unittest.TestCase):
         manifest.write_text(json.dumps(d),'utf8')
         self.shape()
         self.assertFalse(self.q.state(self.folder)['ready_to_develop'])
+
+    def construction_sample(self):
+        from construction_review import VIEWS,CORE,SEAM_LIMIT_MM
+        info=self.q.read(self.folder/'clay.json')
+        info['views'].update({k:{} for k in VIEWS})
+        parts=dict(CORE,skirt=1,lapel=2)
+        pose=dict(hits=[],meshes=sum(parts.values()),pairs=25,
+                  armholes={side:dict(samples=38,max_mm=.0002) for side in 'LR'})
+        spans={str(i):[1.,2.] for i in range(sum(parts.values())-parts['body']-parts['hair'])}
+        info['construction']=dict(parts=parts,paired_span_mm=spans,status='pass',
+            blockers=[],seam_limit_mm=SEAM_LIMIT_MM,
+            poses={k:copy.deepcopy(pose) for k in ('rest','motion','bend')})
+        return info
+
+    def test_no_legacy_fallback_for_new_design(self):
+        self.assertEqual(len(self.views),11)
+        self.assertTrue(self.q.state(self.folder)['evidence_ready'])
+        folder=self.folder
+        self.q.write(folder/'design.json',dict(construction={}))
+        path=folder/'quality.json'
+        manifest=self.q.read(path)
+        manifest['evidence']['design.json']=self.q.digest(folder/'design.json')
+        path.write_text(json.dumps(manifest),'utf8')
+        problems=self.q.state(folder)['blockers']
+        self.assertTrue(any('结构检查记录' in s for s in problems))
+        with self.assertRaises(ValueError):
+            self.decide('form','confirmed')
+
+    def test_structural_evidence(self):
+        from construction_review import VIEWS
+        info=self.construction_sample()
+        self.assertEqual(len(info['views']),19)
+        self.assertFalse(self.q.clay_blockers(info))
+        for view in VIEWS:
+            bad=copy.deepcopy(info)
+            del bad['views'][view]
+            self.assertIn(view,self.q.clay_blockers(bad)[0])
+        for mutate in (lambda r:r.update(status='fail'),lambda r:r.update(blockers=['fail']),
+                       lambda r:r['poses'].pop('motion'),lambda r:r['parts'].pop('hair'),
+                       lambda r:r['parts'].update(body=2),lambda r:r.update(poses=None),
+                       lambda r:r['paired_span_mm'].pop('0'),
+                       lambda r:r['paired_span_mm'].update({'0':[0,1]}),
+                       lambda r:r['paired_span_mm'].update({'0':[.5,float('inf')]}),
+                       lambda r:r['poses']['bend'].update(hits=[['coat','body',8]]),
+                       lambda r:r['poses']['motion'].update(pairs=0),
+                       lambda r:r['poses']['rest'].update(meshes=1),
+                       lambda r:r['poses']['motion']['armholes']['R'].update(max_mm=.11),
+                       lambda r:r['poses']['rest'].pop('armholes')):
+            bad=copy.deepcopy(info)
+            mutate(bad['construction'])
+            self.assertTrue(self.q.clay_blockers(bad))
+        del info['construction']
+        self.assertTrue(self.q.clay_blockers(info,constructed=True))
+
+    def test_motion_evidence(self):
+        info=self.construction_sample()
+        check=lambda:self.q.clay_blockers(info,diagnostics=True)
+        self.assertIn('49',check()[0])
+        poses=info['construction']['poses']
+        poses.update({str(i):copy.deepcopy(poses['rest']) for i in range(1,50)})
+        self.assertEqual(check(),[])
+        poses['33']['hits'].append(['hair','collar',1])
+        self.assertIn('穿插',check()[0])
+        del poses['33']
+        self.assertIn('49',check()[0])
+
+    def make_viewer_fixture(self,render=True,rig='pass',constructed=True):
+        folder=self.root/'带 空格的工程'
+        folder.mkdir()
+        info=self.construction_sample()
+        if constructed:
+            poses=info['construction']['poses']
+            poses.update({str(i):poses['rest'] for i in range(1,50)})
+        else:
+            del info['construction']
+        if not render:
+            info['views']={}
+        model=folder/'character.blend'
+        model.write_bytes(b'master')
+        measurements=dict(height_cm=178,heads=7.5)
+        report=dict(views=list(info['views']),rig=rig,blend_sha256=self.q.digest(model),
+                    measurements=measurements)
+        card=dict(name='测试</script>__MODEL__',outfit='orbit',hair='long')
+        if constructed:
+            report['construction']='pass'
+            card['construction']={}
+        for name in report['views']:
+            (folder/(name+'.png')).write_bytes(name.encode())
+        if rig=='pass':
+            glb=folder/'character.glb'
+            glb.write_bytes(b'glTF\0\1\2')
+            self.q.write(folder/'rig-report.json',dict(status='pass',blend_sha256=self.q.digest(model),
+                                                        glb_sha256=self.q.digest(glb)))
+        for name,content in [('design',card),('rebuild',card),('proportions',measurements),
+                             ('report',report),('clay',info)]:
+            self.q.write(folder/(name+'.json'),content)
+        self.q.start(folder,model,report)
+        return folder
+
+    def test_viewer_and_sheet_links(self):
+        import viewer,gallery,re,base64
+        from urllib.parse import unquote
+        folder=self.make_viewer_fixture()
+        home=self.root/'多人 #1.html'
+        viewer.build(folder,links=[(home,'<总览>')])
+        html=(folder/'viewer.html').read_text('utf8')
+        self.assertIn('&lt;总览&gt;',html)
+        self.assertIn('../多人 #1.html',unquote(html))
+        self.assertNotIn('测试</script>',html)
+        config=json.loads(re.search(r'id="config">(.*?)</script>',html).group(1))
+        self.assertEqual(config['name'],'测试</script>__MODEL__')
+        self.assertTrue(config['verified'])
+        self.assertEqual(config['frame_count'],49)
+        self.assertIn('Three.js r180',html)
+        payload=re.search(r'id="asset">(.*?)</script>',html).group(1)
+        self.assertEqual(base64.b64decode(payload,validate=True),(folder/'character.glb').read_bytes())
+        gallery.build([folder],home,links=[(folder/'review.html','<切换>')])
+        sheet=unquote(home.read_text('utf8'))
+        self.assertIn('带 空格的工程/viewer.html',sheet)
+        self.assertIn('带 空格的工程/review.html',sheet)
+        self.assertNotIn('<切换>',sheet)
+        self.assertFalse(self.q.state(folder)['ready_to_develop'])
+        with self.assertRaises(FileExistsError):
+            viewer.build(folder)
+        self.assertEqual((folder/'viewer.html').read_text('utf8'),html)
+
+    def test_viewer_requires_rendered_construction(self):
+        import viewer
+        for kwargs in (dict(render=False),dict(constructed=False),dict(rig='untested')):
+            with self.subTest(**kwargs),tempfile.TemporaryDirectory() as tmp:
+                self.root=Path(tmp)
+                folder=self.make_viewer_fixture(**kwargs)
+                with self.assertRaisesRegex(ValueError,'diagnostics'):
+                    viewer.build(folder)
+                self.assertFalse((folder/'viewer.html').exists())
+
+    def test_viewer_blocks_changed_glb(self):
+        import viewer
+        folder=self.make_viewer_fixture()
+        (folder/'character.glb').write_bytes(b'changed')
+        with self.assertRaisesRegex(ValueError,'Evidence changed'):
+            viewer.build(folder)
+        self.assertFalse((folder/'viewer.html').exists())
 
     def test_orthographic_target_depth(self):
         from gallery import framing
