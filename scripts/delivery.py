@@ -1,0 +1,319 @@
+"""Package reviewed local characters, preserving portable files and a verifiable source history."""
+import stat
+import re
+import shutil
+import tempfile
+from datetime import datetime, timezone
+from pathlib import Path
+
+import blink_review
+import design
+import gallery
+import layers
+import motion_review
+import quality as q
+import selection
+import viewer
+from quality import digest, read, require, write
+
+SCHEMA='atelier-delivery-1'
+VERSION='1.0.0'
+REQUIRED={'index.html','viewer.html','character.blend','character.glb','recovery/clay.blend',
+          'records/reviews.json','records/rig-report.json','records/reopened.json','design.json'}
+
+
+def signature(row):
+    return {k:row[k] for k in ('decision','basis','checks','utc')}
+
+
+def reviews(src):
+    decisions={}
+    for stage in q.ORDER:
+        folder=src.clay if stage in q.ORDER[:3] else src.paint
+        decisions[stage]=signature(read(folder/q.filename(stage)))
+    edits=[]
+    current=src.folder
+    while current!=src.paint:
+        record=read(current/'selection.json')
+        edits.append(signature(record))
+        current=(current/record['parent']).resolve()
+    return dict(history=src.entries,stages=decisions,variations=edits[::-1],product=binding(src))
+
+
+def view_sets(src):
+    groups={'white':src.clay,'colour':src.paint}
+    if src.folder!=src.paint:
+        groups['final']=src.folder
+    return groups
+
+
+def binding(src):
+    """Keep only local product data, including checksums of the selected images."""
+    clay=read(src.clay/'clay.json')
+    views={}
+    for key,d in view_sets(src).items():
+        info=read(d/('variant.json' if key=='final' else 'quality.json'))
+        views[key]={v:info['evidence'][v+'.png'] for v in read(d/'report.json')['views']}
+    face=clay['views']['face']
+    framing=dict(span=clay['span'],views=dict(face={k:face[k] for k in ('target','ortho_scale')}))
+    return dict(design=design.rebuild_card(src.card),framing=framing,
+                measurements=read(src.paint/'report.json').get('measurements'),views=views,
+                eyes='blink_geometry' in clay,sculpt=clay.get('relief',{}).get('high'))
+
+
+def check_binding(meta,data,summary,card):
+    record=data['product']
+    require(record['design']==card and record['measurements']==meta['measurements']
+            and (not record['eyes'] or 'eyes' in summary)
+            and record['sculpt']==summary.get('high',{}).get('vertices'),'Different reviewed product')
+    groups=meta['views']
+    require({key:list(rows) for key,rows in record['views'].items()}==groups,
+            'Views or order differ from reviewed product')
+    for key,rows in record['views'].items():
+        for view,expected in rows.items():
+            require(meta['files']['views/'+key+'/'+view+'.png']==expected,'Wrong reviewed image')
+    require(('recovery' in summary)==('final' in groups),'Wrong recovery inventory')
+    if 'recovery' in summary:
+        backup=summary['recovery']
+        motion_review.high_check(backup['high'])
+        require(backup['blend_sha256']==meta['files']['recovery/paint.blend']
+                and backup['high']['vertices']==record['sculpt'] and backup['actions']>0
+                and backup['meshes']==summary['meshes']
+                and len(backup['images'])==backup['packed']==summary['packed']>0
+                and re.fullmatch('[0-9a-f]{64}',backup['master']),'Missing paint recovery evidence')
+    if 'final' in groups:
+        last=data['history'][-1]
+        views=motion_review.VIEWS.get(last['operation'],motion_review.VIEWS['edit'])
+        extra=['flutter'] if last['operation']=='perform' else []
+        require(groups['final'] in (views,views+extra),'Wrong final view set')
+    allowed=REQUIRED|{'views/'+g+'/'+k+'.png' for g,views in groups.items() for k in views}
+    if 'final' in groups:
+        allowed.add('recovery/paint.blend')
+    if 'paint' in summary:
+        allowed.add('records/painted.json')
+    require(meta['files'].keys()==allowed,'Wrong set of delivered files')
+
+
+def check_preview(folder,meta,data,rig,summary,painted):
+    import handoff
+    expected=viewer.delivery_config(folder,data['product']['design'],data['product']['framing'],rig,painted)
+    page=viewer.render(folder,folder/'viewer.html',(),expected,'',home='index.html')
+    require((folder/'viewer.html').read_text('utf8')==page,'Viewer differs from delivered model or runtime')
+    require((folder/'index.html').read_text('utf8')==handoff.render(meta,data,rig,summary),
+            'Book differs from reviewed evidence')
+
+
+def validate_reviews(data):
+    chain,stages,changes=data['history'],data['stages'],data['variations']
+    require(stages.keys()==q.STAGES.keys() and len(chain)==len(changes)+2,'Incomplete history')
+    for key in q.ORDER:
+        row=stages[key]
+        q.validate_decision(key,row['decision'],row['basis'],row['checks'])
+        require(row['decision']!='rejected','Rejected stage '+key)
+    require([r['operation'] for r in chain[:2]]==['clay','develop']
+            and stages['form']['decision']==chain[0]['decision']
+            and stages['final']['decision']==chain[1]['decision'],'Wrong source decisions')
+    for row,change in zip(chain[2:],changes):
+        selection.decision(dict(change,schema=selection.SCHEMA))
+        require(row['operation'] in selection.EDIT|{'perform','jacket'} and
+                change['decision']==row['decision'],'Inconsistent variant decision')
+    for i,record in enumerate(chain):
+        require(record['decision'] in selection.ACCEPTED and all(
+            re.fullmatch('[0-9a-f]{64}',record[k] or '') for k in
+            (('head','blend_sha256','glb_sha256') if i else ('head','blend_sha256'))),
+            'Unselected model or missing fingerprint')
+    require(len({s['head'] for s in chain})==len(chain),'Circular review history')
+    require(chain[1]['surface'] in ('plum','satin','palette'),'Unexpected surface version')
+    previous='on'
+    for i,step in enumerate(chain[2:],2):
+        op=step['operation']
+        require(motion_review.positive(step['visible']) and motion_review.positive(step['morphs'])
+                and step['jacket'] in ('on','off') and (step['jacket']!=previous)==(op=='jacket')
+                and (op!='perform' or i==2),'Wrong operation sequence')
+        if i>2:
+            require(step['morphs']==chain[i-1]['morphs'] and
+                    (op=='jacket' or step['visible']==chain[i-1]['visible']),'Unexpected motion or visibility')
+        if op in selection.EDIT:
+            require(isinstance(step['target'],str) and step['target'] and type(step['slot']) is int
+                    and step['slot']>=0 and motion_review.number(step['roughness'])
+                    and 0<=step['roughness']<=1,'Bad material change')
+        if op in ('replay','undo-finish'):
+            require(re.fullmatch('[0-9a-f]{64}',step['change_head'])
+                    and step['change_head'] not in {x['head'] for x in chain[i:]},'Bad change reference')
+        previous=step['jacket']
+    return chain
+
+
+def validate_reopen(summary,rig,card):
+    motion_review.audit_rig(rig,card['style']=='anime')
+    require(summary['blender']==rig['blender'] and summary['actions']>0
+            and summary['meshes']>=rig['skinned_meshes'], 'Missing actual Blender inspection')
+    if 'eyes' in summary or 'sculpt' in card:
+        eyes=summary['eyes']
+        require(eyes['schema']=='atelier-aperture-2' and eyes['status']=='pass'
+                and not eyes['blockers'] and not blink_review.issues(eyes),'Eye closure failed on reopen')
+    if 'relief' in card:
+        motion_review.high_check(summary['high'])
+
+
+def audit_files(folder,manifest):
+    files=manifest['files']
+    require(REQUIRED<=files.keys(),'Incomplete portable files')
+    found=set()
+    pending=[folder]
+    while pending:
+        for p in pending.pop().iterdir():
+            redirected=getattr(p.lstat(),'st_file_attributes',0) & stat.FILE_ATTRIBUTE_REPARSE_POINT
+            require(not redirected and not p.is_symlink() and p.resolve().is_relative_to(folder),
+                    'Unexpected redirected item')
+            if p.is_dir():
+                pending.append(p)
+            elif p!=folder/'manifest.json':
+                require(p.is_file() and p.stat().st_size>0,'Wrong file type or empty delivery file')
+                found.add(p.relative_to(folder).as_posix())
+    require(found==files.keys(),'Delivery file set changed: '+', '.join(sorted(found^files.keys())[:5]))
+    q.verify(folder,files)
+
+
+def verify(folder,*,source=None,reopen=None,expected=None):
+    """Portable checks never follow a path from a receipt back into another project."""
+    folder=folder.resolve(strict=True)
+    receipt=folder/'manifest.json'
+    require(receipt.is_file() and not receipt.is_symlink(),'Missing manifest')
+    manifest_hash=digest(receipt)
+    if expected is not None:
+        require(expected.lower()==manifest_hash,'Wrong manifest fingerprint')
+    meta=read(receipt)
+    require(meta['schema']==SCHEMA and meta['version']==VERSION,'Unexpected delivery format or version')
+    audit_files(folder,meta)
+    files=meta['files']
+    data=read(folder/'records/reviews.json')
+    chain=validate_reviews(data)
+    last=chain[-1]
+    rig=read(folder/'records/rig-report.json')
+    summary=read(folder/'records/reopened.json')
+    card=read(folder/'design.json')
+    require(design.rebuild_card(card)==card and card['name']==meta['name']
+            and chain[0]['blend_sha256']==files['recovery/clay.blend']
+            and last['head']==meta['head'] and last['blend_sha256']==rig['blend_sha256']==files['character.blend']
+            and last['glb_sha256']==rig['glb_sha256']==files['character.glb'],'Model or provenance changed')
+    if len(chain)>2:
+        require(files['recovery/paint.blend']==chain[1]['blend_sha256'],'Wrong painted recovery point')
+    groups=meta['views']
+    require(set(groups)==({'white','colour','final'} if len(chain)>2 else {'white','colour'})
+            and q.REQUIRED <= set(groups['white'])
+            and {'hero','front','side','back','wave','blink'} <= set(groups['colour']),
+            'Incomplete visual evidence')
+    for key,views in groups.items():
+        require(views and len(views)==len(set(views)) and all(
+            k in gallery.LABELS and 'views/'+key+'/'+k+'.png' in files for k in views),
+            'Missing or invalid view in '+key)
+    check_binding(meta,data,summary,card)
+    validate_reopen(summary,rig,card)
+    if len(chain)>2:
+        require(last['visible']==rig['skinned_meshes'] and last['morphs']==rig['morph_channels'],
+                'Final movement or visible meshes changed')
+    tracks=motion_review.clip(folder/'character.glb',rig)
+    painted=None
+    if 'paint' in summary or chain[1].get('surface') in ('satin','plum') and 'relief' in card:
+        painted=read(folder/'records/painted.json')
+        motion_review.outfit(painted['outfit'])
+        require(layers.exchange(folder/'character.glb',painted)==summary['paint']
+                and painted['outfit']['state']==last.get('jacket','on'),'Wrong visible materials')
+    check_preview(folder,meta,data,rig,summary,painted)
+    if source is not None:
+        history=selection.trace(source)
+        require(reviews(history)==data and design.rebuild_card(history.card)==card
+                and history.tracks==tracks, 'Source history no longer matches this delivery')
+        for key,p in view_sets(history).items():
+            require(read(p/'report.json')['views']==groups[key] and all(
+                digest(p/(k+'.png'))==files['views/'+key+'/'+k+'.png'] for k in groups[key]),
+                'Changed source views')
+    if reopen is not None:
+        fresh=reopen(folder)
+        validate_reopen(fresh['summary'],fresh['rig'],card)
+        require(design.rebuild_card(fresh['card'])==card and all(fresh['rig'][k]==rig[k] for k in
+                ('blend_sha256','glb_sha256','bones','frames','fps','skinned_meshes','morph_channels'))
+                and fresh['summary'].get('paint')==summary.get('paint') and fresh['painted']==painted
+                and fresh['summary'].get('recovery')==summary.get('recovery')
+                and all(fresh['summary'][k]==summary[k] for k in ('meshes','packed','source_packed','actions'))
+                and ('eyes' in fresh['summary'])==('eyes' in summary),'Reopened files differ from receipt')
+        audit_files(folder,meta)
+    require(digest(receipt)==manifest_hash,'Manifest changed during verification')
+    return dict(status='pass',name=meta['name'],folder=str(folder),files=len(files),
+                decision=last['decision'],operation=last['operation'],blender=rig['blender'],
+                bones=rig['bones'],frames=rig['frames'],morph_channels=len(tracks),
+                linked_source=source is not None,reopened_now=reopen is not None,
+                manifest_sha256=manifest_hash,expected_checked=expected is not None)
+
+
+def copy_model(origin,folder,target,expected):
+    dest=folder/target
+    require(not dest.exists(),'Existing delivery file')
+    dest.parent.mkdir(exist_ok=True,parents=True)
+    shutil.copyfile(origin,dest)
+    require(digest(dest)==expected,'File changed while copying '+target)
+
+
+def assemble(src,folder,reopen):
+    import handoff
+    chain=src.entries
+    copy_model(src.model,folder,'character.blend',chain[-1]['blend_sha256'])
+    copy_model(src.folder/'character.glb',folder,'character.glb',chain[-1]['glb_sha256'])
+    copy_model(Path(q.state(src.clay)['source']),folder,'recovery/clay.blend',chain[0]['blend_sha256'])
+    if len(chain)>2:
+        copy_model(src.paint/'character.blend',folder,'recovery/paint.blend',chain[1]['blend_sha256'])
+    (folder/'records').mkdir()
+    write(folder/'design.json',design.rebuild_card(src.card))
+    evidence=reviews(src)
+    validate_reviews(evidence)
+    write(folder/'records/reviews.json',evidence)
+    views={}
+    for key,p in view_sets(src).items():
+        views[key]=read(p/'report.json')['views']
+        review=read(p/('variant.json' if key=='final' else 'quality.json'))
+        for view in views[key]:
+            require(view in gallery.LABELS,'Unknown camera '+view)
+            name=view+'.png'
+            copy_model(p/name,folder,'views/'+key+'/'+name,review['evidence'][name])
+    fresh=reopen(folder)
+    summary,rig=fresh['summary'],fresh['rig']
+    validate_reopen(summary,rig,src.card)
+    require(src.card==fresh['card'],'Design card differs from reopened master')
+    if chain[1]['surface'] in ('plum','satin'):
+        reference=read(src.paint/'paint.json')
+        require({v['sha256'] for v in reference['textures'].values()}<=set(fresh['images'].values()),
+                'Lost embedded paint images')
+    if fresh['painted']:
+        if len(chain)>2:
+            require(read(src.folder/'painted.json')==fresh['painted'],'Changed material or jacket inventory')
+        write(folder/'records/painted.json',fresh['painted'])
+    write(folder/'records/rig-report.json',rig)
+    write(folder/'records/reopened.json',summary)
+    clay=read(src.clay/'clay.json')
+    viewer.delivery(folder,src.card,clay,rig,fresh['painted'])
+    meta=dict(schema=SCHEMA,version=VERSION,name=src.card['name'],head=src.head,views=views,
+              measurements=read(src.paint/'report.json').get('measurements'),
+              utc=datetime.now(timezone.utc).isoformat())
+    handoff.build(folder,meta,evidence,rig,summary)
+    meta['files']=q.fingerprint(folder,sorted(p for p in folder.rglob('*') if p.is_file()))
+    write(folder/'manifest.json',meta)
+    return verify(folder,source=src.folder)
+
+
+def deliver(source,out,reopen):
+    source=source.resolve(strict=True)
+    out=out.resolve()
+    require(not out.exists() and not out.is_relative_to(Path(__file__).resolve().parents[1]),
+            'Use a new delivery directory outside the skill')
+    src=selection.trace(source)
+    require(not any(out.is_relative_to(p) for p in selection.directories(src)),
+            'Keep the package outside the reviewed source folders')
+    out.parent.mkdir(exist_ok=True,parents=True)
+    with tempfile.TemporaryDirectory(dir=out.parent,prefix='.atelier-build-') as tmp:
+        folder=Path(tmp)/'package'
+        folder.mkdir()
+        result=assemble(src,folder,reopen)
+        require(not out.exists(),'Output path has been taken')
+        folder.rename(out)
+    return dict(result,folder=str(out),index=str(out/'index.html'),reopened_now=True)

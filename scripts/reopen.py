@@ -1,0 +1,34 @@
+"""Final re-open inspection, run only by the isolated Blender worker."""
+import json
+
+from quality import require
+
+
+def inspect(scene, source, snapshot, master_state):
+    import bpy
+    import blink_review
+    import layers
+
+    scene.frame_set(1)
+    card=json.loads(scene['design'])
+    require(bool(scene.get('atelier_clay'))==source,'Wrong white/colour state')
+    inv=snapshot()
+    require(not inv['libraries'] and all(v['packed'] for v in inv['images'].values()),
+            'External library or unpacked image in handoff')
+    require(not bpy.data.movieclips and not bpy.data.cache_files
+            and all(s.packed_file for s in bpy.data.sounds)
+            and all(f.filepath=='<builtin>' or f.packed_file for f in bpy.data.fonts),
+            'External clip, cache, sound or font in handoff')
+    result=dict(card=card,blender=inv['blender'],packed=len(inv['images']),
+                images={name:item['sha256'] for name,item in inv['images'].items()},
+                actions=len(inv['actions']),meshes=sum(ob['type']=='MESH' for ob in inv['objects'].values()))
+    if 'relief' in card:
+        result['master']=master_state(capture=source)
+    if source:
+        return result
+    if scene.get('atelier_eyes') or 'sculpt' in card:
+        result['eyes']=blink_review.measure(scene)
+        require(result['eyes']['status']=='pass','Incomplete eye closure on delivery')
+    if scene.get('atelier_surface') and 'relief' in card:
+        result['painted']=layers.painted(scene)
+    return result

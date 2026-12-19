@@ -82,8 +82,13 @@ def variant_entry(folder,base):
              f"{data['paint']['images']} 张内嵌贴图"]
     if key=='perform':
         details.append('49 帧双层穿插检查通过')
+    outcome='副本 · 外观待复核'
+    if (folder/'selection.json').exists():
+        import selection
+        verdict=selection.status(folder)['art_review']
+        outcome={'delegated':'副本 · 授权代选','confirmed':'副本 · 本人确认','rejected':'副本 · 已退回'}[verdict]
     return dict(name=card['name']+' · '+kind,metrics=[str(card['height_cm'])+' cm',str(card['heads'])+' 头身'],
-                detail=details,traits={},frames={},review='副本 · 外观待复核',rig='骨骼往返通过',
+                detail=details,traits={},frames={},review=outcome,rig='骨骼往返通过',
                 report=link('report.json'),clay=False,checklist=['检查同角度细节与回位，保留上个版本。'],
                 geometry=link('rig-report.json'),views={k:link(k+'.png') for k in data['views'] if k in LABELS},
                 viewer=link('viewer.html') if (folder/'viewer.html').is_file() else None)
@@ -196,7 +201,7 @@ dialog img{height:95dvh;max-width:94vw;cursor:zoom-out}#select{display:flex;flex
 @media(max-width:825px){#grid{gap:10px}article{flex:0 1 calc((100% - 10px)/2)}#grid.single article,article:only-child{flex-basis:100%}}
 @media(max-width:690px){main{padding-top:12px}article span{font-size:12px}button{font-size:13px;padding:6px 9px}h2{font-size:22px}.row{gap:4px}article p,footer{font-size:12px}}
 </style>
-<main><header><div><small>CHARACTER ATELIER　 /　 09</small><h1 id="title"></h1></div><div class="row"><div id="select"></div><button id="wipe" aria-pressed="false" hidden>拖动对比</button></div></header>
+<main><header><div><small>CHARACTER ATELIER　 /　 REVIEW</small><h1 id="title"></h1></div><div class="row"><div id="select"></div><button id="wipe" aria-pressed="false" hidden>拖动对比</button></div></header>
 <div id="related"></div>
 <nav aria-label="同步切换视角"></nav><p id="tip" aria-live="polite"></p><section id="grid"></section>
 <section id="pair" aria-label="同视角对比" hidden>

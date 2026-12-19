@@ -1,4 +1,4 @@
-# 本地执行与复核 · v0.14.0
+# 本地执行与复核 · v1.0.0
 
 本版测试组合为 Windows、Python 3.10 以上标准库、Blender 5.3.1 和 Blender 自带的 glTF 导入导出功能。示例使用 Cycles CPU，不需要外部账号。在技能文件夹中调用以下命令。优先传 --blender 指向可执行文件，也可设置进程环境变量 BLENDER_EXE，或从 PATH 查找 Blender。每个 --out 必须指向全新、可写、非技能目录的路径，避免覆盖。
 
@@ -329,6 +329,36 @@ python -X utf8 scripts/atelier.py undo-finish ../ruri-mixed/candidate.blend --ch
 `SM_Sleeve.L` 在正面图的右侧，指人物本人的左袖。粗糙度影响反射。要改花纹、色彩或发光需选择相应材质层。先看 `review.json` 和同一镜头的局部、转面、全身。只在选定局改后使用 `replay`。它仅携带已经核对的粗糙度，保留当前版其他对象和动作。`undo-finish` 读取指定局改文件夹中的候选和清单，在当前工程的新副本中恢复原始网格材质链接。要求原材质仍在、局改只被目标槽占用、该对象和材质没有后续冲突。已有对象级覆盖、连续多次覆盖或材质被其他部件复用时应另行审查。
 
 `--proof` 用于可见的已上色三级分件版，另做贴图、UV、粗糙度、双文件动作往返和三组图。检查 `difference.json` 中的解码像素差异。像素有变化只能说明画面不同，实际反射范围和美术意图仍需核对。省略此参数沿用局部字段检查。保留 `candidate.blend`、`inventory.json`、`reopened.json`、`review.json` 和输入版本。
+
+## 1.0 的副本选择与可迁移交付
+
+仅在需要交付完整角色时使用。白模预览、指定局改、旧版换装和合并可停在相应范围。暂存目录、技术检查和图册都不会替人做审美决定。保留来源、允许修改的范围、测试环境和不能保证的部分。
+
+### 选择待交付副本
+
+六项已审的上色版能直接进入交付。后续的表情、外套与带 `--proof` 的粗糙度候选各有 `variant.json`。生成副本后查 `status`，按实际画面检查变化区域、受保护的对象和原动作。比较眼睛开合、表情、动作回位、左右袖、头发及衣摆。先沿来源顺序完成选择。一个副本只记录一次，退回后另建新目录。旧副本若缺少材料对照、动作检查、原版或外部佐证，先保留它，再从完好的来源做一次完整复测。
+
+```powershell
+python -X utf8 scripts/quality.py status ../ruri-motion
+python -X utf8 scripts/quality.py select ../ruri-motion --decision delegated --basis "$授权依据" --check "match=$画面观察" --check "protected=$保留项与限制"
+```
+
+例中的三个变量需要填真实的授权与观察。只有用户明确选中该版才可写 `confirmed`。受托代选写 `delegated`，没有选择就保留待审。退回时填写 `--decision rejected --basis "具体原因"`。新版会记录来源目录，旧版可以给 `--parent` 指明上一版审阅目录。复用或撤销时还要保留已选的局改目录，必要时用 `--change` 指明。仅复核原始可控属性，不能把整份过时工程写回现版。选择依据保存在 `selection.json`，再次查询用 `quality.py status`。先前生成的图册只反映生成时的选择。
+
+### 打包、移动和复验
+
+```powershell
+python -X utf8 scripts/atelier.py deliver ../ruri-motion --out "../handoff/Ruri 01"
+python -X utf8 scripts/atelier.py verify "../handoff/Ruri 01"
+python -X utf8 scripts/atelier.py verify "../handoff/Ruri 01" --source ../ruri-motion --reopen --expected "$单独留存的清单指纹"
+```
+
+- 多份独立交付包可用 `python -X utf8 scripts/collection.py ../handoff/Kohaku ../handoff/Ruri --out ../handoff/index.html` 生成上一级角色图鉴。只链接通过校验的下级目录。可切换共同视角。移动时带上整套目录并保留相对位置。
+- 交付时给出新目录，保留命令输出的 `manifest_sha256` 到交付包以外。支持六项已审的本工具上色版及上述接续副本。未通过验收、缺帧、来源错位、图像缺失或恢复版重开失败时不生成成品目录。命令在目的盘暂存、另址重开、检查通过后再改名。预留多份工程和逐帧网格缓存空间。
+- 整个文件夹可以一起移动。双击 `index.html` 看白模和上色图，在「并排对照」中独立选两张图。缩略图、方向键和全屏原图可用。点「旋转查看 3D」会打开内嵌实际 GLB 的 `viewer.html`，可看第 17.5 帧半闭眼、挥手与回位。WebGL 2 预览颜色和光照为近似效果。Q 版保留原来的 22 骨、眨眼与挥手。
+- 改模型请另存 `character.blend`。回到白模用 `recovery/clay.blend`。若交付后续副本，还保留初次上色的 `recovery/paint.blend`。动画与 GLB 使用动作层，三级雕刻保留在 Blender 母版。设计卡移除了图片读取指令，供新建参考。手改、局改和动作要从工程继续。完整审阅工作区另留，方便后续复用中间版本、追溯变化。分享前留意工程内嵌素材、卡片和审阅文字中的私人内容与授权范围。
+- 普通 `verify` 使用对应版本的 Skill 和 Python 即可。它比对清单与文件、恢复点、选择顺序、检查数值、GLB 形态通道、适用的材质记录与离线页面。新增、改写或缺失文件会失败，工作副本请放包外。加 `--expected` 可与外部留存的清单指纹核对。指纹不能证明审美意见的作者身份。
+- `--source` 指向原审阅目录，可复核整条来源、所有前序决策及局改分支。`--reopen` 需 Blender，会重新打开恢复点与成品，用实际 GLB 检查骨架、权重、形态与 49 帧动作，正常头身还检查每帧形变和 30 根指骨权重。高雕卡逐点核对三级贴身层。可分别或组合使用这些选项。核对输出中的 `linked_source`、`reopened_now`、`expected_checked` 确认本次实测范围。已烘焙跟随只覆盖当前动作，未测其他软件、实时物理和对白口型。
 
 ## 用设计卡制作 Q 版角色
 

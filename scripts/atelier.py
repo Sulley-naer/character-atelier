@@ -131,14 +131,19 @@ def rig_check(src,glb):
     print(json.dumps(report,indent=2))
     need(report['status']=='pass','Review rig-report.json')
 
-def validate_export(src,design):
-    rig_check(src,root/'character.glb')
-    frames=read(root/'rig-source.json')['frames']
+def check_greeting(frames):
+    need(set(frames)=={str(f) for f in range(1,50)},'Expected an intact 49-frame greeting')
     need(frames['1']==frames['49'],'Rest pose not restored')
     need(frames['1']['pose']['hand.R']!=frames['23']['pose']['hand.R'],'Wave missing')
     for side in ['L','R']:
         k='SM_Eye.'+side+'/Blink'
         need([frames[str(f)]['morph'][k] for f in [1,19,49]]==[0,1,0],'Blink missing')
+
+
+def validate_export(src,design):
+    rig_check(src,root/'character.glb')
+    frames=read(root/'rig-source.json')['frames']
+    check_greeting(frames)
     if design['style']=='anime':
         audit=read(root/'rig-report.json')
         need(audit['bones']==52 and audit['surfaces']['status']=='pass','Anime surface check incomplete')
@@ -527,7 +532,8 @@ def stage(src,folder=None,head=None):
     else:
         switch=read(root/'switch.json')
         need(before==after and switch['after']==painted['outfit'],'Jacket changed protected data')
-        details=dict(state=args.state,jacket=len(switch['after']['jacket']))
+        details=dict(state=args.state,jacket=len(switch['after']['jacket']),
+                     source_folder=quality.label(src.parent,root))
     result=stage_export(dst,[] if args.no_render else views)
     if performing:
         launch('source-action',src)
@@ -557,6 +563,7 @@ def variant_pages(folder,result):
 
 
 def finish_proof(src,dst,target,slot):
+    import quality
     views=['hero','local','turn']
     opts=dict(views=views,target=target,size=args.size,samples=args.samples)
     launch('stage-preview',src,prefix='before-',**opts)
@@ -565,11 +572,76 @@ def finish_proof(src,dst,target,slot):
         need((root/('before-'+view+'.png')).stat().st_size>3000,'Missing source image '+view)
     delta=read(root/'difference.json')
     need(delta['local']['above_002']>0,'No visible pixel change in the detail')
+    result['source_folder']=quality.label(src.parent,root)
+    if args.cmd in ('undo-finish','replay'):
+        change=args.change if args.cmd=='undo-finish' else args.edit.parent
+        result['change_folder']=quality.label(change.resolve(),root)
     result.update(schema='atelier-variant-1',views=['before-hero','hero','before-local','local','before-turn','turn'],
                   source_sha256=sha(src),operation=args.cmd,target=target,slot=slot,
                   scope='Local Blender copy and visible GLB')
     write(root/'report.json',result)
     variant_pages(root,result)
+
+
+def package_check(folder):
+    """Reopen the actual copied files. Intermediate audit data stays in a fresh temporary folder."""
+    import tempfile
+    import motion_review
+    global root
+    src=folder/'character.blend'
+    clay=folder/'recovery'/'clay.blend'
+    glb=folder/'character.glb'
+    paint=folder/'recovery'/'paint.blend'
+    previous=root
+    try:
+        with tempfile.TemporaryDirectory(prefix='atelier-verify-',dir=folder.parent) as tmp:
+            root=Path(tmp)
+            launch('delivery-clay',clay)
+            initial=read(root/'delivery-clay.json')
+            recovery=None
+            if paint.exists():
+                need('relief' in initial['card'],'Unexpected painted backup for this card')
+                reference=root/'high-reference.npy'
+                shutil.copyfile(reference,root/'white.npy')
+                launch('delivery-paint',paint)
+                check=read(root/'delivery-paint.json')
+                need(check['card']==initial['card'] and check['master']==initial['master']
+                     and check.get('painted') and check['actions']>0,'Paint recovery differs from the approved clay')
+                recovery=dict(packed=check['packed'],actions=check['actions'],meshes=check['meshes'],
+                              master=check['master'],high=read(root/'high-error.json'),
+                              images=sorted(check['images'].values()),blend_sha256=sha(paint))
+                motion_review.high_check(recovery['high'])
+                (root/'high-error.json').rename(root/'paint-error.json')
+                (root/'white.npy').rename(reference)
+            launch('delivery-final',src)
+            final=read(root/'delivery-final.json')
+            need(initial['card']==final['card'],'Different character design after reopening')
+            rig_check(src,glb)
+            frames=read(root/'rig-source.json')['frames']
+            check_greeting(frames)
+            rig=read(root/'rig-report.json')
+            motion_review.audit_rig(rig,final['card']['style']=='anime')
+            tracks=motion_review.clip(glb,rig)
+            need(all(set(row['morph'])==tracks.keys() and all(abs(row['morph'][key]-curve[int(f)-1])<=.000002
+                     for key,curve in tracks.items()) for f,row in frames.items()),
+                 'Reopened action differs from GLB')
+            summary=dict(blender=final['blender'],packed=final['packed'],actions=final['actions'],
+                         meshes=final['meshes'],source_packed=initial['packed'])
+            if recovery:
+                need(recovery['images']==sorted(final['images'].values()),'Packed recovery images changed')
+                summary['recovery']=recovery
+            if 'eyes' in final:
+                summary['eyes']=final['eyes']
+            if 'relief' in final['card']:
+                summary['high']=read(root/'high-error.json')
+                motion_review.high_check(summary['high'])
+            if 'painted' in final:
+                import layers
+                summary['paint']=layers.exchange(glb,final['painted'])
+            return dict(summary=summary,rig=rig,card=final['card'],
+                        painted=final.get('painted'),images=final['images'])
+    finally:
+        root=previous
 
 
 def main():
@@ -606,7 +678,36 @@ def main():
         if cmd in ('demo','create','wardrobe','clay','develop','perform','jacket','finish','replay','undo-finish'):
             p.add_argument('--size',type=int,default=512);p.add_argument('--samples',type=int,default=8)
             if cmd not in ('develop','finish','replay','undo-finish'):p.add_argument('--no-render',action='store_true')
+    p=sub.add_parser('deliver',help='Build and reopen a portable reviewed model in a new directory')
+    p.add_argument('source',type=Path)
+    p.add_argument('--out',type=Path,required=True)
+    p=sub.add_parser('verify',help='Check a delivery offline, optionally against its source or Blender')
+    p.add_argument('folder',type=Path)
+    p.add_argument('--source',type=Path)
+    p.add_argument('--expected',help='Original manifest SHA-256')
+    p.add_argument('--reopen',action='store_true')
     args=ap.parse_args()
+    if args.cmd in ('deliver','verify'):
+        import contextlib
+        import delivery
+        import struct
+        root=None
+        try:
+            if args.cmd=='deliver' or args.reopen:
+                need(args.blender,'Set BLENDER_EXE or provide --blender to reopen the package')
+                exe=str(Path(args.blender).expanduser().resolve())
+                need(Path(exe).is_file(),'Invalid Blender executable')
+            with contextlib.redirect_stdout(sys.stderr):
+                if args.cmd=='deliver':
+                    result=delivery.deliver(args.source,args.out,package_check)
+                else:
+                    result=delivery.verify(args.folder,source=args.source,expected=args.expected,
+                                           reopen=package_check if args.reopen else None)
+        except (OSError,TypeError,KeyError,IndexError,RuntimeError,ValueError,AttributeError,
+                OverflowError,struct.error,subprocess.SubprocessError) as exc:
+            ap.error(str(exc))
+        print(json.dumps(result,ensure_ascii=False,indent=2))
+        return
     if not args.blender:ap.error('Provide --blender, set BLENDER_EXE or add Blender to PATH')
     exe=str(Path(args.blender).expanduser().resolve())
     need(Path(exe).is_file(),'Set --blender to a Blender executable')

@@ -51,19 +51,45 @@ def variant(folder, out=None, links=()):
     emit(folder,out or folder/'viewer.html',links,meta,'')
 
 
-def emit(folder,out,links,meta,sculpt):
+def delivery_config(folder, card, clay, rig, painted):
+    """Preview the exact portable GLB without linking outside its delivery directory."""
+    from surface_review import read_glb
+    doc,_=read_glb(folder/'character.glb')
+    names=[node['name'].removeprefix('Geo_') for node in doc['nodes'] if 'mesh' in node]
+    q=card['style']=='chibi'
+    face=clay['views']['face']
+    height=clay['span'][2] if q else card['height_cm']/100
+    meta=dict(name=card['name'],height=height,heads=height/(face['ortho_scale']/1.75) if q else card['heads'],
+              frame_count=rig['frames'],fps=rig['fps'],verified=True,hair=card['hair'],outfit=card['outfit'],
+              painted=True,expressions=rig['morph_channels']>28,expected=names,coat=[],
+              simple=not painted,chibi=q,faceCenter=face['target'][2],faceScale=face['ortho_scale'])
+    if painted and painted['outfit']['state']=='on':
+        meta['coat']=painted['outfit']['jacket']
+    return meta
+
+
+def delivery(folder,card,clay,rig,painted):
+    meta=delivery_config(folder,card,clay,rig,painted)
+    emit(folder,folder/'viewer.html',(),meta,'',home='index.html')
+
+
+def render(folder,out,links,meta,sculpt,home='review.html'):
     def url(p):
         from urllib.parse import quote
         return quote(quality.label(p.resolve(),out.parent.resolve()),safe='/:')
     nav=''.join(f'<a href="{url(file)}">{html.escape(title)}</a>' for file,title in
-                [(folder/'review.html','多视角审阅'),*links])
+                [(folder/home,'多视角审阅' if home=='review.html' else '返回交付页'),*links])
     data=base64.b64encode((folder/'character.glb').read_bytes()).decode('ascii')
     config=json.dumps(meta,ensure_ascii=False).replace('<',r'\u003c')
     runtime=inline((ASSETS/'three-atelier.min.js').read_text('utf8'))
     controls=inline((ASSETS/'turntable.js').read_text('utf8'))
     template=(ASSETS/'turntable.html').read_text('utf8')
     values=dict(NAV=nav,MODEL=data,SCULPT=sculpt,CONFIG=config,RUNTIME=runtime,CONTROLS=controls)
-    rendered=re.sub(r'__([A-Z]+)__',lambda m:values[m[1]],template)
+    return re.sub(r'__([A-Z]+)__',lambda m:values[m[1]],template)
+
+
+def emit(folder,out,links,meta,sculpt,home='review.html'):
+    rendered=render(folder,out,links,meta,sculpt,home)
     with out.open('x',encoding='utf8',newline='\n') as stream:
         stream.write(rendered)
 

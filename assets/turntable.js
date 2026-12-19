@@ -4,8 +4,8 @@ const config=JSON.parse($('#config').textContent);
 const box=$('#stage'), scrub=$('#scrub'), report=$('#status');
 const play=$('#play'), auto=$('#auto');
 const stature=config.height, unit=stature/config.heads;
-const hairNames={swept:'偏分短发',bob:'齐颈短发',long:'长发',pony:'高马尾',chignon:'插簪盘发'};
-const outfitNames={orbit:'星轨裙',courier:'邮差制服',trousers:'翻领外套与长裤',haori:'交领重裙',gi:'交领袴装'};
+const hairNames={cascade:'长卷发',crop:'蓬松短发',buns:'双丸子',swept:'偏分短发',bob:'齐颈短发',long:'长发',pony:'高马尾',chignon:'插簪盘发'};
+const outfitNames={gown:'礼裙',pilot:'飞行夹克',sailor:'水手服',orbit:'星轨裙',courier:'邮差制服',trousers:'翻领外套与长裤',haori:'交领重裙',gi:'交领袴装'};
 document.title=$('#title').textContent=config.name;
 document.title+=config.painted?' · Character Atelier 动作':' · Character Atelier 白模';
 const coatNames=new Set(config.coat||[]);
@@ -19,8 +19,12 @@ if(config.painted){
   $('button[data-part="coat"]').hidden=!coatNames.size;
   for(const b of document.querySelectorAll('.expression'))b.hidden=!config.expressions;
 }
-$('#details').textContent=+(stature*100).toFixed(2)+' cm　·　'+config.heads+' 头身　·　'+
-  hairNames[config.hair]+' / '+outfitNames[config.outfit];
+$('#details').textContent=(config.chibi?'Q 版　·　':+(stature*100).toFixed(2)+' cm　·　'+config.heads+' 头身　·　')+
+  (hairNames[config.hair]||config.hair)+' / '+(outfitNames[config.outfit]||config.outfit);
+if(config.simple){
+  for(const b of document.querySelectorAll('button[data-part]'))b.hidden=b.dataset.part!=='all';
+}
+if(config.chibi)box.dataset.style='chibi';
 const hints={
   all:config.painted?'默认近似 Blender 分色。点「GLB 原色」查看交换材质，精确渲染请看多视角审阅。':config.sculpt?'当前为一级动作层。点「人体高雕」可查看三级静态表面，切换同角度对照。':'先看全身的比例和轮廓，再切到基础层比较肩胯与衣物松量。',
   sculpt:'仅显示贴身基础层，头和鞋独立。拖动滑块看起伏变化，镜头保持不动。预览不会改写母版。',
@@ -137,6 +141,7 @@ function init(T){
       o.frustumCulled=false;
       meshes.push({o,name,layer,material,paint:preview(material)});
     });
+    if(config.chibi)finger=hand;
     if(!hand || !elbow || !finger || !eye || !meshes.length){fail(new Error('Unsupported rig'));return}
     const present=new Set(meshes.map(m=>m.name));
     if(config.painted&&(present.size!==config.expected.length||config.expected.some(k=>!present.has(k))||
@@ -247,6 +252,11 @@ function init(T){
         extent=(['long','pony'].includes(config.hair)?2.73:1.57)*unit;
         width=(['long','pony'].includes(config.hair)?2.32:1.43)*unit;
       }
+      if(config.chibi){
+        width=stature*.91;
+        if(focus==='face'){y=config.faceCenter;extent=config.faceScale;width=config.faceScale*.84}
+        if(focus==='hand'){extent=unit*.66;width=unit*.61}
+      }
       let mark=new T.Vector3(0,y,0);
       if(part==='sculpt'){
         if(zone==='leg'){
@@ -298,7 +308,7 @@ function init(T){
       pair.hidden=!want;
       $('#motion').hidden=want;
       for(const b of document.querySelectorAll('button[data-focus]'))
-        b.hidden=want||(!config.painted&&!config.sculpt&&['elbow','cuff','tips'].includes(b.dataset.focus))||(config.painted&&!coatNames.size&&b.dataset.focus==='cuff');
+        b.hidden=want||(config.simple&&!['hand','face'].includes(b.dataset.focus))||(!config.painted&&!config.sculpt&&['elbow','cuff','tips'].includes(b.dataset.focus))||(config.painted&&!coatNames.size&&b.dataset.focus==='cuff');
       if(!want){
         delete box.dataset.zone;
         delete box.dataset.surface;
@@ -313,7 +323,7 @@ function init(T){
       box.dataset.focus=focus;
       for(const b of document.querySelectorAll('button[data-part]'))b.setAttribute('aria-pressed',b.dataset.part===part);
       for(const b of document.querySelectorAll('button[data-focus]'))b.setAttribute('aria-pressed',b.dataset.focus===focus);
-      $('#hint').textContent=focus==='hand'?'镜头跟随右手。拖动进度条检查五指、虎口和袖口。':
+      $('#hint').textContent=focus==='hand'?(config.chibi?'镜头跟随右手。检查手掌和袖口，Q 版保持固定手型。':'镜头跟随右手。拖动进度条检查五指、虎口和袖口。'):
         focus==='face'?'切到眨眼，查看眼睑、眼尾和刘海之间的关系。':
         focus==='elbow'?'镜头跟随右肘。对照站立和挥手，检查肘窝内缘、袖山和斜褶。':
         focus==='cuff'?'镜头跟随右腕。观察袖口包边、手腕余量和转动时的堆褶。':
@@ -330,7 +340,7 @@ function init(T){
       t=seconds;
       action.paused=false;
       mixer.setTime(Math.fround(start+t));
-      scrub.value=Math.round(t*config.fps);
+      scrub.value=Math.round(t*config.fps*2)/2;
       $('#frame').textContent=String(+scrub.value+1).padStart(2,'0')+' / '+config.frame_count;
       g.scene.updateMatrixWorld(true);
       follow();
@@ -367,7 +377,7 @@ function init(T){
     play.onclick=()=>{if(!playing&&t>=duration-1e-6)seek(0);setPlay(!playing)};
     for(const btn of document.querySelectorAll('[data-frame]'))btn.onclick=()=>{
       setPlay(false);seek((+btn.dataset.frame-1)/config.fps);
-      if(btn.classList.contains('expression')&&(focus!=='face'||part!=='all'))choose('all','face');
+      if((btn.classList.contains('expression')||btn.dataset.frame==='17.5')&&(focus!=='face'||part!=='all'))choose('all','face');
     };
     $('#reset').onclick=()=>{pbr=neutral=coatOff=false;setPlay(false);seek(0);choose('all')};
     document.addEventListener('keydown',e=>{

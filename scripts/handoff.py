@@ -1,0 +1,53 @@
+"""Generate the local delivery page from the final manifest and structured review notes."""
+import json
+from pathlib import Path
+
+import gallery
+import quality
+
+TEMPLATE=Path(__file__).resolve().parents[1]/'assets'/'handoff.html'
+ACTIONS={'perform':'表情与跟随','jacket':'切换外套','finish':'局部反射',
+         'replay':'复用调整','undo-finish':'撤回调整'}
+DECISIONS={'confirmed':'本人确认','delegated':'授权代选','checked':'制作复核'}
+
+
+def payload(meta,evidence,rig,summary):
+    history=evidence['history']
+    names=set(k for group in meta['views'].values() for k in group)
+    labels={k:v for k,v in gallery.LABELS.items() if k in names}
+    rows=[]
+    for key in quality.ORDER:
+        record=evidence['stages'][key]
+        rows.append([quality.STAGES[key][0],record])
+    for step,record in zip(history[2:],evidence['variations']):
+        name=ACTIONS[step['operation']]
+        if step['operation']=='jacket':
+            name+=' · '+('穿上' if step['jacket']=='on' else '脱下')
+        if 'target' in step:
+            name+=' · '+step['target']
+        rows.append([name,record])
+    stats=[]
+    if meta['measurements']:
+        m=meta['measurements']
+        stats.extend([['身高',f"{m['height_cm']:g} cm"],['头身比',f"{m['heads']:.2f}"]])
+    stats.extend([['骨骼',rig['bones']],['动作帧',rig['frames']],['形态通道',rig['morph_channels']],
+                  ['蒙皮网格',rig['skinned_meshes']]])
+    if summary['packed']:
+        stats.append(['内嵌图像',summary['packed']])
+    if 'high' in summary:
+        stats.append(['三级人体顶点',format(summary['high']['vertices'],',')])
+    return dict(name=meta['name'],version=meta['version'],blender=rig['blender'],views=meta['views'],
+                labels=labels,stats=stats,rows=rows,decisions=DECISIONS,mode=history[-1]['operation'],
+                painted='paint' in summary,eyes='eyes' in summary,high='high' in summary,
+                surfaces=bool(rig.get('surfaces')),fps=rig['fps'])
+
+
+def render(meta,evidence,rig,summary):
+    data=json.dumps(payload(meta,evidence,rig,summary),ensure_ascii=False,allow_nan=False,
+                    separators=(',',':')).replace('<',r'\u003c')
+    return TEMPLATE.read_text('utf8').replace('__CATALOG__',data)
+
+
+def build(folder,meta,evidence,rig,summary):
+    with (folder/'index.html').open('x',encoding='utf8',newline='\n') as out:
+        out.write(render(meta,evidence,rig,summary))

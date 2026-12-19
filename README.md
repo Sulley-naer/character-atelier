@@ -1,6 +1,6 @@
 # Character Atelier · 角色制作工坊
 
-在本地 Blender 中制作和返修日系角色的 Codex Skill。v0.14.0 更新 Q 版眼片与闭眼弧线，检查实际眨眼幅度。支持眉眼鼻唇近景、短发内扣和贴合发束的月牙发夹，支持表情、发束和裙摆跟随、独立外套显隐与局部材质撤回。可在白模验收后分件展开 UV，生成脸、眼、头发与衣饰的基础色贴图。支持五种发型与五套衣装自由搭配，可以按正面图标定比例。连续贴身基础层保留可编辑的三级多分辨率雕刻。用离线转台固定镜头，比较雕刻前后的起伏。正常头身保留 52 骨骨架与独立指骨，Q 版保留 22 骨骨架。
+在本地 Blender 中制作和返修日系角色的 Codex Skill。v1.0.0 可以把已经复核的角色交付到独立文件夹，带可编辑母版、GLB、离线图册、3D 转台和恢复点。支持 Q 版眼片与闭眼弧线，检查实际眨眼幅度。支持眉眼鼻唇近景、短发内扣和贴合发束的月牙发夹，支持表情、发束和裙摆跟随、独立外套显隐与局部材质撤回。可在白模验收后分件展开 UV，生成脸、眼、头发与衣饰的基础色贴图。支持五种发型与五套衣装自由搭配，可以按正面图标定比例。连续贴身基础层保留可编辑的三级多分辨率雕刻。用离线转台固定镜头，比较雕刻前后的起伏。正常头身保留 52 骨骨架与独立指骨，Q 版保留 22 骨骨架。
 
 **升级提醒**　create 默认先出白模。旧卡继续支持，原有彩图和材质版 GLB 移到 develop。确认基础白模并复核精修形体、拓扑分件之后才可启色。--diagnostics 允许提前用中性材质测试 GLB 往返。旧项目的 inspect、finish、wardrobe、compact 和 replay 仍可单独使用。
 
@@ -164,6 +164,17 @@ python -X utf8 scripts/atelier.py finish ../mio-demo/V1.blend --target SM_Cuff.L
 
 打开 `V2.blend` 后按空格播放。第 19 帧眨眼，第 25 帧抬手。切换名称以 `06 COAT` 开头的集合可以在视口中显示或隐藏雨衣。按 F12 查看灯光下的效果。
 
+## 交付可继续编辑的角色
+
+完成六项复核后，对选定的上色目录运行以下命令。带表情、换装或材质调整的副本要单独审阅。具体见[交付与复验](references/run.md#10-的副本选择与可迁移交付)。
+
+```sh
+python -X utf8 scripts/atelier.py deliver ../ruri-paint --out "../handoff/Ruri 01"
+python -X utf8 scripts/atelier.py verify "../handoff/Ruri 01" --source ../ruri-paint --reopen
+```
+
+打开 `index.html` 对照白模和上色图，进入 `viewer.html` 转动及播放。继续编辑时从 `character.blend` 另存，恢复白模用 `recovery/clay.blend`。保存原审阅工作区，交付包可以独立移动。清单指纹单独留存，移动后用 `--expected` 比对。
+
 ## 当前能力
 
 | 命令 | 结果 |
@@ -173,7 +184,10 @@ python -X utf8 scripts/atelier.py finish ../mio-demo/V1.blend --target SM_Cuff.L
 | `clay` | 在独立进程对已有可信工程出无贴图多视角和几何报告 |
 | `viewer.py` | 从完成诊断的白模或通过技术检查的上色变体生成内嵌 GLB 的离线转台 |
 | `gallery.py` | 同步比较同一角色的不同版本或多个角色的共同视角 |
-| `quality.py` | 查询进度，按阶段保存带版本和证据摘要的复核记录 |
+| `quality.py` | 查询进度，按阶段保存带版本及证据摘要的复核记录，单独选定后续副本 |
+| `deliver` | 核对已选来源，另址重开白模、上色恢复点和最终模型，再制作可迁移交付包 |
+| `verify` | 离线校验交付包，可选核对原审阅记录、外部留存指纹和重新运行 Blender |
+| `collection.py` | 校验多份交付包，生成同步切换白模、上色和定稿视图的角色图鉴 |
 | `develop` | 由已复核的白模副本产生上色候选、6 至 14 张彩图和 GLB，实测本机往返 |
 | `wardrobe` | 从兼容的分件工程加装罩裙和配饰，检查旧对象、可见状态、旧骨架与导出文件 |
 | `replay` | 对照三份工程，单独复用一次粗糙度调整，目标已变时停止 |
@@ -187,6 +201,8 @@ python -X utf8 scripts/atelier.py finish ../mio-demo/V1.blend --target SM_Cuff.L
 | `demo` | 从零生成固定的原创样例、三版可编辑工程、GLB 和检查报告，包含未改与误改两组反例 |
 
 ### 开发与复测
+
+对两份不同的已交付模型运行 `python -B -X utf8 tools/check-delivery.py ../package-a ../package-b --source ../a-motion`，在临时副本中检查文件错配、过时预览、异常恢复点及未确认的副本。需要同版 Skill、原始审阅记录和可用临时空间。
 
 仓库已带浏览器运行文件。使用技能与查看转台均无需 Node.js 或联网。开发时运行 `python -B -X utf8 -m unittest discover -s scripts`。装好 Blender 后运行 `python -B -X utf8 tools/check-construction.py ../test-nine --relief`，逐一生成九种发型与服装组合，核对两个层级的四种姿势，并确认跳过渲染时无法通过白模验收。去掉 `--relief` 检查 0.8 的三种姿势。
 

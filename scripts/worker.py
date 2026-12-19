@@ -315,7 +315,10 @@ def wardrobe_review():
     state(True,True)
     export('character.glb')
 
-if op=='clay':
+if op in ('delivery-clay','delivery-paint','delivery-final'):
+    import reopen
+    write(op+'.json',reopen.inspect(S,op=='delivery-clay',snapshot,master_state))
+elif op=='clay':
     import clay
     if S.get('atelier_anime') and 'SM_Face' in S.objects and 'SM_Sole.L' in S.objects and not cfg.get('diagnostics'):
         import figure

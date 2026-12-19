@@ -1,0 +1,164 @@
+"""Exercise actual exported files in disposable directories, without modifying a source or package."""
+import argparse
+import json
+import shutil
+import sys
+import tempfile
+from contextlib import contextmanager
+from pathlib import Path
+
+sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'scripts'))
+import delivery
+import quality
+import selection
+
+
+@contextmanager
+def replace(path,content):
+    old=path.read_bytes() if path.exists() else None
+    try:
+        if content is None:
+            path.unlink()
+        else:
+            path.write_bytes(content)
+        yield
+    finally:
+        if old is not None:
+            path.write_bytes(old)
+        elif path.exists():
+            path.unlink()
+
+
+def changed(path,keys,value):
+    data=quality.read(path)
+    row=data
+    for k in keys[:-1]:
+        row=row[k]
+    row[keys[-1]]=value
+    return json.dumps(data,ensure_ascii=False,indent=2).encode('utf8')
+
+
+def reject(cases,name,action,match=None):
+    try:
+        action()
+    except (OSError,ValueError,KeyError,RuntimeError) as exc:
+        if match and match not in str(exc):
+            raise AssertionError(f'{name} failed for the wrong reason: {exc}') from exc
+        cases[name]=str(exc)[:150]
+    else:
+        raise AssertionError('Undetected change: '+name)
+
+
+def portable(folder,other):
+    cases={}
+    original=folder/'manifest.json'
+    expected=quality.digest(original)
+    with tempfile.TemporaryDirectory(prefix='atelier-copy-') as tmp:
+        clone=Path(tmp)/'移交 01'
+        shutil.copytree(folder,clone)
+        receipt=clone/'manifest.json'
+        meta=quality.read(receipt)
+        def verify():
+            delivery.verify(clone)
+        result=delivery.verify(clone,expected=expected)
+        if result['linked_source'] or result['reopened_now'] or not result['expected_checked']:
+            raise AssertionError('Wrong level of verification')
+        reject(cases,'wrong fingerprint',lambda:delivery.verify(clone,expected='e'*64),'fingerprint')
+        reject(cases,'output occupied',lambda:delivery.deliver(folder,clone,None),'new delivery')
+        with replace(clone/'extra.glb',b'old'):
+            reject(cases,'unlisted file',verify,'file set')
+        with replace(clone/'views/white/face.png',None):
+            reject(cases,'missing face',verify,'file set')
+        for key,field,value in [('head',['head'],'e'*64),('name',['name'],'mismatch'),
+                               ('path',['files','../external.txt'],'e'*64),('measurements',['measurements'],{}),
+                               ('version',['version'],'other')]:
+            with replace(receipt,changed(receipt,field,value)):
+                reject(cases,key,verify)
+        def stale(name,filename,content):
+            with replace(clone/filename,content):
+                with replace(receipt,changed(receipt,['files',filename],quality.digest(clone/filename))):
+                    reject(cases,name,verify)
+        stale('truncated GLB','character.glb',b'glTF')
+        stale('swapped GLB','character.glb',(other/'character.glb').read_bytes())
+        stale('different master','character.blend',(other/'character.blend').read_bytes())
+        stale('white recovery','recovery/clay.blend',(clone/'character.blend').read_bytes())
+        if 'recovery/paint.blend' in meta['files']:
+            stale('paint recovery','recovery/paint.blend',(clone/'recovery/clay.blend').read_bytes())
+        stale('stale viewer','viewer.html',(other/'viewer.html').read_bytes())
+        stale('stale index','index.html',(other/'index.html').read_bytes())
+        stale('stale view','views/white/face.png',(clone/'views/white/side.png').read_bytes())
+        for case,file,keys,new in [
+            ('changed card','design.json',['request'],'Changed requirement'),
+            ('bad skeleton','records/rig-report.json',['bones'],42),
+            ('flag only','records/rig-report.json',['max_abs_delta','pose','error'],.02),
+            ('unreviewed','records/reviews.json',['stages','form','decision'],'pending'),
+            ('rewritten decision','records/reviews.json',['stages','final','basis'],'Unrelated approval'),
+            ('broken evidence','records/reviews.json',['stages','rig','checks'],{}),
+            ('wrong provenance','records/reviews.json',['history',0,'blend_sha256'],'f'*64),
+            ('missing actions','records/reopened.json',['actions'],0)]:
+            stale(case,file,changed(clone/file,keys,new))
+        if 'final' in meta['views']:
+            for case,file,keys,new in [
+                ('rejected','records/reviews.json',['variations',-1,'decision'],'rejected'),
+                ('visibility','records/reviews.json',['history',-1,'visible'],1),
+                ('failed recovery','records/reopened.json',['recovery','high','max_mm'],90),
+                ('omitted image','records/reopened.json',['recovery','images'],[]),
+                ('wrong mapping','records/painted.json',['expected','SM_Face'],[])]:
+                stale(case,file,changed(clone/file,keys,new))
+        delivery.verify(clone,expected=expected)
+    if quality.digest(original)!=expected:
+        raise AssertionError('Original manifest changed')
+    return cases
+
+
+def source_cases(source):
+    cases={}
+    history=selection.trace(source)
+    if history.folder==history.paint:
+        return cases
+    receipt=source/'selection.json'
+    original=quality.digest(receipt)
+    with tempfile.TemporaryDirectory(dir=source.parent,prefix='atelier-variant-') as tmp:
+        clone=Path(tmp)
+        names=set(quality.read(source/'variant.json')['evidence'])|set(quality.read(receipt)['proof'])
+        for filename in sorted(names|{'selection.json','variant.json'}):
+            if not (source/filename).resolve().is_relative_to(source):
+                raise AssertionError('Local evidence expected')
+            shutil.copyfile(source/filename,clone/filename)
+        choice=clone/'selection.json'
+        def trace():
+            return selection.trace(clone)
+        if trace().head!=history.head:
+            raise AssertionError('Copy changed')
+        with replace(choice,None):
+            reject(cases,'pending',trace,'Review this variant')
+        for field,value in [('decision','rejected'),('basis',''),('previous','f'*64),
+                            ('manifest','f'*64),('parent','.'),('proof',{}),('checks',{})]:
+            with replace(choice,changed(choice,[field],value)):
+                reject(cases,field,trace)
+        with replace(clone/'design.json',changed(clone/'design.json',['name'],'different')):
+            reject(cases,'mixed character',trace,'Evidence changed')
+        p=clone/next(iter(quality.read(choice)['proof']))
+        with replace(p,b'{}'):
+            reject(cases,'altered proof',trace,'Evidence changed')
+        if 'change' in quality.read(choice):
+            for k,v in [('change','.'),('change_head','e'*64)]:
+                with replace(choice,changed(choice,[k],v)):
+                    reject(cases,k,trace)
+        if trace().head!=history.head:
+            raise AssertionError('Transient edits persisted')
+    if quality.digest(receipt)!=original:
+        raise AssertionError('Original selection changed')
+    return cases
+
+
+if __name__=='__main__':
+    ap=argparse.ArgumentParser(description=__doc__)
+    ap.add_argument('folder',type=Path)
+    ap.add_argument('other',type=Path)
+    ap.add_argument('--source',type=Path)
+    args=ap.parse_args()
+    result={'portable':portable(args.folder.resolve(),args.other.resolve())}
+    if args.source:
+        result['source']=source_cases(args.source.resolve())
+    print(json.dumps(result,ensure_ascii=False,indent=2))

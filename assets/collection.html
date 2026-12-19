@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none';style-src 'unsafe-inline';script-src 'unsafe-inline';img-src 'self' file:;base-uri 'none'">
+<title>Character Atelier · 角色图鉴</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#183330;background:#f7f5ee;font:14px/1.65 "Microsoft YaHei UI","PingFang SC",sans-serif}
+main{width:min(92%,1540px);margin:auto;padding:26px 0}
+header,nav,footer,.row,#controls{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+header,footer,.row,#controls{justify-content:space-between}header{border-bottom:1px solid #b9c4b9;padding:0 0 14px}
+h1,h2,p{margin:0}h1,h2,.brand{font-family:Georgia,'Songti SC',SimSun,serif;font-weight:normal}
+h1{font-size:clamp(34px,4.2vw,66px);line-height:1.27;letter-spacing:-.035em}
+h2{font-size:clamp(26px,2.4vw,40px);overflow-wrap:anywhere}.brand{color:#944b2b;letter-spacing:.17em;font-size:12px}
+a{color:#105952;text-decoration:none}a:hover{text-decoration:underline;text-underline-offset:4px}
+#controls{padding:18px 0}nav{gap:6px}button{color:inherit;background:none;font:inherit;border-radius:5px;border:1px solid #c9cec4;padding:6px 13px;cursor:pointer}
+button:hover{border-color:#165950}button[aria-pressed=true],.go{background:#145751;color:#fff;border-color:#145751}
+#grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:32px 18px}
+article{min-width:0}article img{width:100%;height:auto;aspect-ratio:5/6;object-fit:contain;background:#e6e4dc;display:block;border-radius:5px;cursor:zoom-in}
+article .row{padding-top:7px;gap:4px}article p span:before{content:'　·　'}article .row span{color:#904824}article p,footer,header aside{color:#56635e}
+article nav{border-top:1px solid #c9cec4;margin-top:12px;padding-top:13px;gap:17px}
+.go{border-radius:4px;padding:5px 12px}footer{margin-top:30px;padding:15px 0;border-top:1px solid #b9c4b9;font-size:13px}
+:focus-visible{outline:3px solid #c4783d;outline-offset:2px}dialog{max-width:98vw;max-height:98dvh;padding:0;background:#12211f;color:#fff;border:none}dialog::backdrop{background:#0a1815e8}dialog img{max-height:85dvh;max-width:95vw;display:block;margin:auto;cursor:zoom-out}dialog .row{padding:10px 14px}
+@media(max-width:1150px){#grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:860px){#grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:20px 12px}header aside{font-size:13px}#controls{gap:10px}main{padding:16px 0}}
+@media(max-width:560px){body{font-size:13px}article nav{gap:6px 10px}article p{font-size:12px}button{padding:5px 9px}.go{padding:4px 9px}#controls{padding:12px 0}article nav{margin-top:7px;padding-top:7px}article h2{font-size:25px}article .row span{font-size:12px}article .row{display:block}article nav{display:grid;grid-template-columns:1fr 1fr;text-align:center;gap:5px}article nav a{padding:5px;border:1px solid #c9cec4;border-radius:4px}article p span{display:block}article p span:before{content:none}header aside{font-size:12px}}
+</style></head>
+<body><main><header><div><span class="brand">✧　CHARACTER ATELIER　/　<span id="version"></span></span>
+<h1>角色图鉴</h1></div><aside><p id="summary"></p><p>切换阶段可同步比较，选择图片可放大。</p></aside></header>
+<div id="controls"><nav aria-label="阶段" id="groups"></nav><nav aria-label="视角" id="angles"></nav></div>
+<section id="grid"></section>
+<footer><span>工程与 GLB 已在 Blender 中重开复验。浏览器着色仅作预览。</span><span>选择依据、恢复点和测试范围见各自图册。</span></footer></main>
+<dialog aria-label="放大查看"><img alt=""><div class="row"><span></span><button>关闭</button></div></dialog>
+<script type="application/json" id="collection">__COLLECTION__</script>
+<script>
+const $=s=>document.querySelector(s), data=JSON.parse($('#collection').textContent), dlg=$('dialog');
+const add=(p,t,v='')=>{const el=document.createElement(t);el.textContent=v;p.append(el);return el};
+const nav=(p,t,v,f)=>{const b=add(p,'button',t);b.dataset.id=v;b.onclick=f};
+const highlight=(p,value)=>{for(const b of p.children)b.setAttribute('aria-pressed',b.dataset.id===value)};
+const link=(nav,href,title)=>{const a=add(nav,'a',title);a.href=href;return a};
+$('#version').textContent='V '+data.version;
+$('#summary').textContent=new Set(data.rows.map(r=>r.name)).size+' 个角色　/　'+data.rows.length+' 份工程　/　离线图册';
+let group,view,active;
+const cards=data.rows.map((r,i)=>{
+ const art=add($('#grid'),'article'),img=add(art,'img'),row=add(art,'div');
+ row.className='row';img.tabIndex=0;img.setAttribute('role','button');img.onclick=()=>zoom(i);
+ img.onkeydown=e=>{if(['Enter',' '].includes(e.key)){e.preventDefault();zoom(i)}};
+ add(row,'h2',r.name);add(row,'span',r.operation);
+ add(add(art,'p',r.sizes),'span',r.selection);
+ add(add(art,'p',r.bones+' 骨　·　'+r.frames+' 帧'),'span',r.morphs+' 条形态通道');
+ const files=add(art,'nav');
+ link(files,r.url+'index.html','图册 ↗').className='go';
+ link(files,r.url+'viewer.html','3D 转台');
+ link(files,r.url+'character.blend','工程').download='';
+ link(files,r.url+'character.glb','GLB').download='';
+ return {r,img};
+});
+function zoom(i){active=i;const el=cards[i].img;$('dialog img').src=el.src;
+ $('dialog img').alt=$('dialog span').textContent=el.alt;if(!dlg.open)dlg.showModal()}
+$('dialog button').onclick=$('dialog img').onclick=()=>dlg.close();
+function show(k){
+ view=k;highlight($('#angles'),view);
+ for(const {r,img} of cards){const g=group==='final'?r.final:group;
+  img.src=r.url+'views/'+g+'/'+k+'.png';img.alt=r.name+' · '+r.operation+' · '+data.sections[group].title+' · '+data.sections[group].views[k]}
+ if(dlg.open)zoom(active);
+}
+function switchGroup(k){
+ group=k;highlight($('#groups'),k);const views=data.sections[k].views;
+ $('#angles').replaceChildren();
+ for(const [key,label] of Object.entries(views))nav($('#angles'),label,key,()=>show(key));
+ show(Object.hasOwn(views,view)?view:Object.keys(views)[0]);
+}
+for(const [k,v] of Object.entries(data.sections))nav($('#groups'),v.title,k,()=>switchGroup(k));
+document.onkeydown=e=>{
+ if(!['ArrowLeft','ArrowRight'].includes(e.key)||e.altKey||e.ctrlKey||e.metaKey)return;
+ e.preventDefault();const keys=Object.keys(data.sections[group].views);
+ show(keys[(keys.indexOf(view)+(e.key==='ArrowLeft'?-1:1)+keys.length)%keys.length]);
+};
+switchGroup(Object.keys(data.sections)[0]);
+</script></body></html>

@@ -80,8 +80,8 @@ body:not(.ready) button,body:not(.ready) input{pointer-events:none;opacity:.5}
 <div class="row"><button data-view="0">正面</button><button data-view="90">侧面</button><button data-view="180">背面</button><button data-focus="face" id="closeup">面部</button><button data-focus="hand">手部</button><button data-focus="elbow">肘部</button><button data-focus="cuff">袖口</button><button data-focus="tips">发梢</button><button id="reset">复位</button></div>
 </div>
 <div class="controls" id="motion"><h2>动作检查</h2>
-<div id="transport"><input id="scrub" aria-label="动作帧" type="range" min="0" max="48" value="0"><output id="frame" for="scrub">01 / 49</output></div>
-<div class="row"><button id="play" aria-pressed="false">播放挥手</button><button data-frame="1">站立</button><button class="expression" hidden data-frame="8">好奇</button><button data-frame="19">眨眼</button><button data-frame="23">挥手</button><button class="expression" hidden data-frame="24">微笑</button><button class="expression" hidden data-frame="40">专注</button><button data-frame="49">回位</button></div>
+<div id="transport"><input id="scrub" aria-label="动作帧" type="range" min="0" max="48" step="0.5" value="0"><output id="frame" for="scrub">01 / 49</output></div>
+<div class="row"><button id="play" aria-pressed="false">播放挥手</button><button data-frame="1">站立</button><button class="expression" hidden data-frame="8">好奇</button><button data-frame="17.5">半闭眼</button><button data-frame="19">眨眼</button><button data-frame="23">挥手</button><button class="expression" hidden data-frame="24">微笑</button><button class="expression" hidden data-frame="40">专注</button><button data-frame="49">回位</button></div>
 </div>
 <p id="status" role="status">正在加载本地白模。若设备不支持 WebGL 2，请打开多视角审阅。</p>
 </section></main>

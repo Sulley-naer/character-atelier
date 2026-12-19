@@ -388,12 +388,17 @@ def verified_variant(folder):
 def cli():
     ap=argparse.ArgumentParser(description=__doc__)
     commands=ap.add_subparsers(dest='op',required=True)
-    for name in ('status','record'):
+    for name in ('status','record','select'):
         p=commands.add_parser(name)
         p.add_argument('folder',type=Path)
+        if name=='select':
+            p.add_argument('--parent',type=Path,help='Reviewed parent folder (needed for older edits)')
+            p.add_argument('--change',type=Path,help='Selected edit for replay or rollback')
         if name=='record':
             p.add_argument('stage',choices=ORDER)
-            p.add_argument('--decision',choices=DECISIONS,required=True)
+        if name!='status':
+            choices=DECISIONS if name=='record' else ('confirmed','delegated','rejected')
+            p.add_argument('--decision',choices=choices,required=True)
             p.add_argument('--basis',required=True)
             p.add_argument('--check',action='append',default=[],metavar='KEY=OBSERVATION')
             p.add_argument('--evidence',action='append',default=[],type=Path)
@@ -401,12 +406,8 @@ def cli():
     try:
         if args.op=='status':
             if (args.folder/'variant.json').is_file():
-                report,look=verified_variant(args.folder)
-                result=dict(technical='pass',operation=report['operation'],art_review='pending',
-                            rig=report['rig'],morph_channels=report['morph_channels'],
-                            jacket=look['state'],visible=report['visible'],views=report['views'],
-                            source_sha256=report['source_sha256'],blend_sha256=report['blend_sha256'],
-                            glb_sha256=report['glb_sha256'])
+                import selection
+                result=selection.status(args.folder)
             else:
                 result=state(args.folder)
         else:
@@ -415,8 +416,13 @@ def cli():
                 k,sep,v=item.partition('=')
                 require(sep and k not in checks,'Expected a unique key=observation')
                 checks[k]=v
-            result=record(args.folder,args.stage,args.decision,args.basis,checks,args.evidence)
-    except (OSError,TypeError,KeyError,ValueError) as exc:
+            if args.op=='select':
+                import selection
+                result=selection.select(args.folder,args.decision,args.basis,checks,
+                                        parent=args.parent,change=args.change,attachments=args.evidence)
+            else:
+                result=record(args.folder,args.stage,args.decision,args.basis,checks,args.evidence)
+    except (OSError,TypeError,KeyError,ValueError,IndexError,RuntimeError) as exc:
         ap.error(str(exc))
     print(json.dumps(result,ensure_ascii=False,indent=2))
 
