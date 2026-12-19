@@ -57,6 +57,7 @@ def animate(o, close, visible=False):
 def portrait_mesh(c):
     collection('02   FACE  |  Sculpt')
     a,f=c['identity'],c['sculpt']
+    detail=c.get('portrait')
     ring=sections(a,f)
     levels=[p[0] for p in ring]
     eye_z=.438+f['eye_level']
@@ -72,6 +73,19 @@ def portrait_mesh(c):
         mouth=bell(x/.093)*(.008*bell((z-lip_z)/.054)
             +.005*bell((z-lip_z-.012)/.016)+.006*bell((z-lip_z+.014)/.016)
             -.004*bell((z-lip_z+.047)/.024))
+        if detail:
+            # Round the nasal tip into the bridge and model the alae and
+            # the shallow space below the septum in the same editable skin.
+            t=detail['nose_tip']
+            tip=.038*a['nose']*bell(x/(.05*t))*bell((z-.299)/(.049*t))
+            tip+=.009*t*bell((abs(x)-.039)/.023)*bell((z-.281)/.021)
+            tip-=.005*bell(x/.054)*bell((z-.248)/.022)
+            plane=detail['cheek_plane']
+            cheekbone=.011*cheek*bell((z-.324)/.074)-.004*bell((abs(x)-.229)/.063)*bell((z-.242)/.058)
+            orbit+=eye*.006*bell((z-eye_z)/.046)-.003*eye*bell((z-eye_z+.055)/.021)
+            mouth+=.004*bell(x/.069)*bell((z-lip_z+.017)/.015)
+            mouth-=.002*bell(x/.017)*bell((z-lip_z-.042)/.033)
+            return tip+bridge+orbit+mouth*detail['lip_volume']+cheekbone*plane
         return tip+bridge+orbit+mouth+.007*cheek*bell((z-.326)/.085)
     def front(x,z):
         i=max(0,min(len(ring)-2,bisect_right(levels,z)-1))
@@ -92,7 +106,11 @@ def portrait_mesh(c):
         return path(name,[(x,front(x,z)-depth,C+z,k) for x,z,k in points],
                     r,mat,H,.55,N=8,steps=3)
     def mark(n,x,z,r,m):
-        oval(n,(x,front(x,z)-.002,C+z),(r,r*.64,r*.90),m,N=12)
+        oval(n,(x,front(x,z)-(.0007 if detail else .002),C+z),
+             (r,r*(.26 if detail else .64),r*.90),m,N=12)
+    # Keep the ink close to the cheek. A shallow common lens gives the
+    # stacked, independently editable eye patches less side-view parallax.
+    separation=.48*detail['eye_depth'] if detail else 1.
     for s,suffix in SIDES:
         oval('Ear'+suffix,(s*.348,.017,C+.375),(.057,.051,.092),'skin',angle=-s*.16)
         oval('InnerEar'+suffix,(s*.367,-.015,C+.37),(.032,.022,.061),'rose')
@@ -114,9 +132,9 @@ def portrait_mesh(c):
             h=eye_z+slope*u-.46*opening*(1-u*u)
             if visible:
                 h+=.58*(z-lid(u,True))
-                return h,front(x,h)-.021
+                return h,front(x,h)-.021*separation
             # Keep the layers in depth order until they meet the lash.
-            depth=max(.002,min(.019,front(x,z)-y))
+            depth=max(.002*separation,min(.019*separation,front(x,z)-y))
             return h,front(x,h)-depth
         def lens(n,centre,rx,rz,d,m,white=False):
             # Each column is clipped against both lids. The iris keeps its
@@ -136,7 +154,7 @@ def portrait_mesh(c):
                     if high<=low:
                         low=high-.00001
                     z=low+(high-low)*j/10
-                    depth=d+.005*(1-v*v)
+                    depth=(d+.005*(1-v*v))*separation
                     row.append((s*x,front(x,z)-depth,C+z))
                 rows.append(row if s>0 else row[::-1])
             # Open rectangular patch facing the camera (-Y), no wrapped seam.
@@ -167,7 +185,7 @@ def portrait_mesh(c):
                 u=u0+(u1-u0)*t
                 k=.045+sin(pi*t)**.7*(.65+.65*t)
                 pts.append((s*(gap+width*u),lid(u,upper)+offset,k))
-            o=line(n+suffix,pts,r,material,.022 if not offset else .004)
+            o=line(n+suffix,pts,r,material,.022*separation if not offset else .004)
             if not offset:
                 animate(o,close,visible)
             else:
@@ -181,7 +199,7 @@ def portrait_mesh(c):
         arc('Lid',-.68,.77,True,.0025,'Lip',.018)
         wing=[(s*(gap+width*u),lid(u,True)+dz,k) for u,dz,k in
               [(.70,0,.43),(.91,.003,1), (1.12,.021,.035)]]
-        animate(line('Wing'+suffix,wing,.008,'Ink',.021),close,True)
+        animate(line('Wing'+suffix,wing,.008,'Ink',.021*separation),close,True)
         brow=[]
         for u,delta,k in [(-.85,-.009,.3),(-.54,.004,.93),(.15,.017,1),
                            (.57,.014,.66),(.95,-.003,.03)]:

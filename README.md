@@ -1,6 +1,6 @@
 # Character Atelier · 角色制作工坊
 
-在本地 Blender 中制作和返修日系角色的 Codex Skill。v0.12.0 支持表情、发束和裙摆跟随、独立外套显隐与局部材质撤回。可在白模验收后分件展开 UV，生成脸、眼、头发与衣饰的基础色贴图。支持五种发型与五套衣装自由搭配，可以按正面图标定比例。连续贴身基础层保留可编辑的三级多分辨率雕刻。用离线转台固定镜头，比较雕刻前后的起伏。正常头身保留 52 骨骨架与独立指骨，Q 版保留 22 骨骨架。
+在本地 Blender 中制作和返修日系角色的 Codex Skill。v0.13.0 增加眉眼鼻唇近景、短发内扣和贴合发束的月牙发夹，支持表情、发束和裙摆跟随、独立外套显隐与局部材质撤回。可在白模验收后分件展开 UV，生成脸、眼、头发与衣饰的基础色贴图。支持五种发型与五套衣装自由搭配，可以按正面图标定比例。连续贴身基础层保留可编辑的三级多分辨率雕刻。用离线转台固定镜头，比较雕刻前后的起伏。正常头身保留 52 骨骨架与独立指骨，Q 版保留 22 骨骨架。
 
 **升级提醒**　create 默认先出白模。旧卡继续支持，原有彩图和材质版 GLB 移到 develop。确认基础白模并复核精修形体、拓扑分件之后才可启色。--diagnostics 允许提前用中性材质测试 GLB 往返。旧项目的 inspect、finish、wardrobe、compact 和 replay 仍可单独使用。
 
@@ -14,6 +14,7 @@
 
 | 示例卡 | 造型 |
 | --- | --- |
+| [Kohaku](references/kohaku-13.json) | 171 cm · 约 7.38 头身，短发、雀斑、月牙发夹和星轨裙 |
 | [Ruri](references/ruri-10.json) | 164 cm · 7.08 头身，高马尾与垂铃、宽袖交领、后长裙摆 |
 | [Itsuki](references/itsuki-10.json) | 187 cm · 7.84 头身，发髻与簪、平眉、交领短衣与长裤 |
 | [Kaito](references/kaito-09.json) | 183 cm · 7.7 头身，宽肩、方下颌、浓眉与狭长眼 |
@@ -33,7 +34,9 @@ python -X utf8 scripts/atelier.py create references/mizuki-09.json --out ../mizu
 python -X utf8 scripts/atelier.py create references/akane-09.json --out ../akane --size 900 --samples 12
 ```
 
-正常头身新卡带有 `relief`，打开 `review.html` 可看 29 张白模图。用正面与衣下基础层检查肩胯轮廓，再看肩背、手部、独立外套、穿着近景、下装、后脑和抬臂。0.8 卡只带 `construction` 时保留 19 张，更早的卡和 Q 版保留 11 张。也可以同时切换多个角色的角度，用「拖动对比」叠看两版的轮廓和实测尺寸差值。proportions.json 记录身高、含发高度、肩距、髋高、臂长等实测值。
+[琥珀](references/kohaku-13.json) 的设计卡带有 `portrait`，输出 31 张白模图。新增的鬓角和五官近景用来核对发饰、眼线错层与鼻唇轮廓。正面检查眼片相对脸部的距离、月牙固定和刘海遮挡。动作中仍要复看侧脸和链坠。
+
+其他带有 `relief` 的正常头身设计卡，打开 `review.html` 可看 29 张白模图。用正面与衣下基础层检查肩胯轮廓，再看肩背、手部、独立外套、穿着近景、下装、后脑和抬臂。0.8 卡只带 `construction` 时保留 19 张，更早的卡和 Q 版保留 11 张。也可以同时切换多个角色的角度，用「拖动对比」叠看两版的轮廓和实测尺寸差值。proportions.json 记录身高、含发高度、肩距、髋高、臂长等实测值。
 
 ```sh
 python -X utf8 scripts/gallery.py ../kaito ../nagi ../akane ../mizuki --out ../compare.html

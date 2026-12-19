@@ -58,11 +58,14 @@ def sample(mask,u,v):
     return ((1-q)*(mask[j,i]*(1-p)+mask[j,k]*p)+q*(mask[l,i]*(1-p)+mask[l,k]*p)).astype('f')
 
 
-def bake(zone,base,size,window,colors,card,mask):
+def bake(zone,base,size,window,colors,card,mask,latitude=None):
     u,v=coordinates(size,window)
     rgb=np.empty((size,size,3),dtype='f')
     rgb[:]=base
     if zone=='Portrait':
+        # Albedo marks use normalized head height, not raw texture latitude.
+        if latitude is not None:
+            v=np.interp(v,*latitude).astype('f')
         x=u-.5
         eye=.438+card['sculpt']['eye_level']
         lip=.16+card['sculpt']['lip_height']
@@ -184,7 +187,7 @@ def assign(root,profile):
     charts={}
     mapping={}
     for o in pieces:
-        charts[o.name]=uvmap.build(o)
+        charts[o.name]=uvmap.build(o,fit_face='portrait' in card)
         zone=zone_for(o)
         if not zone:continue
         old=o.data.materials[0]
@@ -193,7 +196,10 @@ def assign(root,profile):
             if zone in ('Lock','Shade'):
                 window=(0.,.09,1.,.89)
             size=2048 if zone=='Skirt' else (1024 if zone in ('Portrait','SleeveL','SleeveR','Sash') else 512)
-            rgb=bake(zone,colors[old.name],size,window,colors,card,mask)
+            latitude=None
+            if charts[o.name]['layout']=='portrait':
+                latitude=(o['atelier_face_v'],o['atelier_face_z'])
+            rgb=bake(zone,colors[old.name],size,window,colors,card,mask,latitude)
             image,record=texture(zone,rgb,folder)
             mat=old.copy()
             mat.name='AT_'+zone

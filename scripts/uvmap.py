@@ -106,7 +106,7 @@ def fraction(x):
     return np.r_[0.,np.cumsum(x/total)]
 
 
-def sweep(obj,xyz,ids):
+def sweep(obj,xyz,ids,*,fit_face=False):
     """Map regularly swept grids in row order, then detach caps and selvedges."""
     mesh=obj.data
     shell=bool(obj.get('atelier_rows'))
@@ -192,6 +192,18 @@ def sweep(obj,xyz,ids):
         u=np.linspace(0,1,cols+1)
         taper=1.
         du,dv=.96,.49
+        if fit_face:
+            # Approximate conformal latitude. A lower bound on local girth
+            # keeps the forehead from consuming all the painting resolution.
+            girth=lengths.sum(1)
+            strips=heights/np.maximum(.36*full,.5*(girth[1:]+girth[:-1]))
+            if not np.isfinite(strips).all() or not (strips>0).all():
+                raise ValueError('Cannot map the face rings')
+            dv=min(.885,.96*strips.sum())
+            du=dv/strips.sum()
+            obj['atelier_face_z']=v.tolist()
+            v=fraction(strips)
+            obj['atelier_face_v']=v.tolist()
     else:
         du,dv=min(.96,.89*full/height),min(.89,.96*height/full)
         taper=np.maximum(.032,(lengths.sum(1)/full))**.72
@@ -204,7 +216,7 @@ def sweep(obj,xyz,ids):
         angle=2*pi*j[idx]/cols
         uv[idx,0]=.052+k*.09+.033*np.cos(angle)
         uv[idx,1]=.045+.033*np.sin(angle)
-    return uv,'swept',3
+    return uv,('portrait' if obj.name=='SM_Face' and fit_face else 'swept'),3
 
 def complex_charts(mesh,xyz,ids):
     """Split the branching torso, fingers and lined trousers at strong changes of normal."""
@@ -290,7 +302,7 @@ def seams(mesh,uv,ids):
     return result
 
 
-def build(obj):
+def build(obj,*,fit_face=False):
     mesh=obj.data
     if mesh.uv_layers or any(e.use_seam for e in mesh.edges):
         raise ValueError('Manual seams or UVs on '+obj.name+'. Preserve them with --surface palette.')
@@ -300,7 +312,7 @@ def build(obj):
     if obj.get('atelier_role') in ('body','trousers'):
         uv,kind,islands=complex_charts(mesh,xyz,ids)
     else:
-        uv,kind,islands=sweep(obj,xyz,ids)
+        uv,kind,islands=sweep(obj,xyz,ids,fit_face=fit_face)
     if len(uv)!=len(mesh.loops):
         raise ValueError('Loop mismatch '+obj.name)
     layer=mesh.uv_layers.new(name=LAYER,do_init=False)

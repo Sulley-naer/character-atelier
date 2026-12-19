@@ -230,6 +230,10 @@ def review(cfg, folder):
         from construction_review import Inspection
         report['construction_required']=True
         report['crown_required']=True
+        if 'portrait' in card:
+            import portrait_review
+            report['portrait_required']=card['pin']
+            report['portrait']=portrait_review.check(mesh,card)
         inspection=Inspection(mesh,card)
         report['construction']=inspection.data
         if 'relief' in card or S.get('atelier_construction') in ('0.9','0.10'):
@@ -294,6 +298,10 @@ def review(cfg, folder):
     if inspection:
         unit=fs.z
         top=fc.z+.54*unit
+        if 'portrait' in card:
+            sign=-1 if card['pin']=='right' else 1
+            shot('temple',fc+V((sign*.21,-.14,.077))*unit,sign*48,unit*1.15)
+            shot('features',fc+V((0,-.29,-.114))*unit,-sign*19,unit*.92)
         bust=V((0,0,top-2.22*unit))
         lower=V((0,0,top*.314))
         # Use the same framing for dressed and foundation silhouettes. All

@@ -275,6 +275,25 @@ def hair(card):
                     px,py,pz,r=main[-1]
                     main[-2]=(s*(x*1.065+.023*wave+.36*fan),y-.006,turn,.69)
                     main[-1]=(px-.021*s,py-.012,pz+.019*(1+wave),.02)
+                    # A continuous arc from parietal bone to jaw. The old
+                    # penultimate guide sometimes rose above the preceding
+                    # one, creating a fold and an inward-pointing kink.
+                    if 'portrait' in card:
+                        turn=card['portrait']['bob_turn']
+                        curl=.5+.5*sin(2.19*i-.6*s)
+                        tip=-.108+.058*sin(a)**2+.05*wave+.023*s
+                        if card['outfit']=='courier':
+                            tip+=.097
+                        lean=(.032+.041*curl)*turn*flow
+                        drift=.025*sin(i*1.33-.3*s)*flow
+                        def around(scale,shift,offset,z,weight):
+                            radius=x*scale+shift*sin(a)
+                            return (s*(radius+offset*cos(a)),y+shift*cos(a)-offset*sin(a),z,weight)
+                        main[3:]=[around(1.016,.018+.012*wave,-.022,.537+.03*wave,1.02),
+                            around(1.038,.043+.014*wave,drift*.18,.363+.033*wave,.986),
+                            around(1.045,.05+.015*wave-.17*lean,.58*drift,.204+tip*.25,.86),
+                            around(1.032,.036+.017*wave-.53*lean,drift,.092+tip*.63,.60),
+                            around(.994,.024+.021*wave-lean,1.39*drift+.029*turn,tip,.018)]
             lock('BackLock'+t,main,width,.57,.31*wave,'shadow' if i%3==0 else 'hair')
             if i in ((1,4,6) if short else (1,3,5,7)):
                 if short:
@@ -382,6 +401,17 @@ def hair(card):
                         (s*.627*size*sin(a-.21),.774+.167*cos(a),-.752+u,.55),
                         (s*.582*size*sin(a-.337),.813+.162*cos(a),-1.002+u,.018)],
                         .075+.009*j,.45,-.74*s)
+                    continue
+                if 'portrait' in card:
+                    # Overlapping sections continue down the same radius.
+                    # Keep the wisps close to the main bob in the lower third.
+                    a+=.034*s+.047*sin(2*j)
+                    def tuft(radius,angle,z,r):
+                        return (s*radius*size*sin(angle),.058+1.12*radius*size*cos(angle),z,r)
+                    lock('Veil'+t,[(s*.11,.104,1.01,.2),tuft(.296,a+.25,.941,.87),
+                        tuft(.444,a+.174,.74+tilt*.63,.99),tuft(.481,a+.102,.546+tilt*.51,.94),
+                        tuft(.485,a+.034,.377+tilt,.8),tuft(.468,a-.051,.208+tilt,.58),
+                        tuft(.437,a-.113,.065+tilt,.02)],.069+.004*j,.46,-.55*s)
                     continue
                 lock('Veil'+t,[(s*.116,.134,1.027,.22),
                     (s*.30*sin(a+.23),.056+.324*cos(a+.23),.925,.93),

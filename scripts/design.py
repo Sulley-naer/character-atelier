@@ -53,6 +53,13 @@ RELIEF = {
 }
 
 
+# Explicitly opt in so older design cards still rebuild with the same guides.
+PORTRAIT = {
+    'nose_tip': (.72,1.32), 'eye_depth': (.72,1.22), 'lip_volume': (.66,1.3),
+    'cheek_plane': (.65,1.3), 'bob_turn': (.57,1.28)
+}
+
+
 SILHOUETTE = {
     'tie_height': (-1,1), 'swing': (-.84,.84), 'tail_length': (.72,1.25),
     'fan': (.78,1.25), 'bow': (.72,1.12), 'sleeve': (.76,1.25),
@@ -124,12 +131,15 @@ def validate(card, folder=Path('.')):
         earrings=('drop','stud','none'),blush=('lines','none'),
         pin=('left','right','none'),expression=CHOICES['expression'])
     scales=SCALES if not anime else dict(heads=(6.8,8.0),height_cm=(150,195),width_scale=(.93,1.10),eye_scale=(.9,1.06))
-    check_fields(card, [*choices,*(['identity','sculpt','physique','mark','construction','relief','silhouette'] if anime else []),'name','request','inferred','palette',*scales,'references','style'], 'design')
+    check_fields(card, [*choices,*(['identity','sculpt','physique','mark','construction','relief','silhouette','portrait'] if anime else []),'name','request','inferred','palette',*scales,'references','style'], 'design')
     result = {k:note(card.get(k),k) for k in ('name','request','inferred')}
     require(len(result['name'].encode()) <= 36, 'Use a short character name')
     result["style"]=style
     if anime:
         result['identity']=identity(card.get('identity',{}))
+        if 'portrait' in card:
+            result['portrait']=detail('portrait',card['portrait'],PORTRAIT)
+            card={'silhouette':{},**card}
         if ('silhouette' in card or card.get('hair') in ('pony','chignon')
                 or card.get('outfit') in ('haori','gi')):
             result['silhouette']=detail('silhouette',card.get('silhouette',{}),SILHOUETTE)

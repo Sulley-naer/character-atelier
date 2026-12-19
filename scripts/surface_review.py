@@ -112,6 +112,9 @@ def validate(folder,record,report):
     require(record['profile']==report['surface'] and EXTRA_VIEWS<=set(report['views']),
             'Incomplete material views')
     paths=image_files(folder,record)
+    if record['charts']['SM_Face'].get('layout')=='portrait':
+        require(record['charts']['SM_Face']['stretch_p95']<=2.6,
+                'Inspect portrait distortion before accepting this surface')
     result=read(folder/'surface-audit.json')
     require(result.get('status')=='pass' and result['reopened']['status']=='pass' and
             result['reopened']['objects']==record['objects'] and

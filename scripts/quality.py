@@ -171,6 +171,13 @@ def clay_blockers(info, *, constructed=False, diagnostics=False, relief=False):
     issues = []
     views = info['views']
     required = REQUIRED | ({'motion','blink','halfblink','bend'} if info['atelier'] else set())
+    if 'portrait' in info or 'portrait_required' in info:
+        import portrait_review
+        required |= portrait_review.VIEWS
+        data=info.get('portrait')
+        issues.extend(portrait_review.issues(data,info.get('portrait_required')))
+        if not isinstance(data,dict) or data.get('status')!='pass' or data.get('blockers')!=[]:
+            issues.append('眉眼和发饰复查未通过')
     if relief or 'relief' in info or info.get('relief_required'):
         from sculpt_review import VIEWS, issues as sculpt_issues
         required |= VIEWS
@@ -266,6 +273,8 @@ def state(folder, *, parent=False):
         relief=('relief' in report or 'relief' in info or 'relief' in design
                 or info.get('relief_required',False))
         issues = clay_blockers(info,constructed=constructed,diagnostics=report.get('rig')=='pass',relief=relief)
+        if 'portrait' in design and info.get('portrait_required')!=design['pin']:
+            issues.append('正面眼部与发饰检查缺失或左右不符')
         if relief and isinstance(info.get('relief'),dict):
             require(report.get('relief')==info['relief'].get('status'),'Mismatched sculpt review')
             if report.get('rig')=='pass' and 'sculpt.glb' not in snap['evidence']:

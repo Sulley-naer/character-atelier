@@ -252,6 +252,10 @@ def ornaments(c):
     if c['pin']=='none':
         return
     s=1 if c['pin']=='left' else -1
+    if 'portrait' in c:
+        from pins import moon
+        moon(s)
+        return
     center=V((s*.348,-.283,C+.655))
     pts=[]
     for i in range(27):

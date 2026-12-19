@@ -19,6 +19,9 @@ def check(root,case,card):
                     'create',str(path),'--no-render','--out',str(result)],check=True)
     info=quality.read(result/'clay.json')
     problems=quality.construction_blockers(info['construction'],crown=True)
+    if 'portrait' in card:
+        import portrait_review
+        problems.extend(portrait_review.issues(info.get('portrait'),card['pin']))
     if 'relief' in card:
         problems.extend(sculpt_review.issues(info.get('relief'),sum(info['construction']['parts'].values())))
     if 'relief' in card and 'grip' not in info['construction']['poses']:
@@ -31,7 +34,10 @@ def check(root,case,card):
         raise RuntimeError(f'{case} had incomplete visual evidence or an unexpected export')
     seams={k:row['armholes'] for k,row in info['construction']['poses'].items()}
     if 'relief' in card:
-        return dict(armholes=seams,sculpt=info['relief'],coverage=info['construction']['coverage'])
+        result=dict(armholes=seams,sculpt=info['relief'],coverage=info['construction']['coverage'])
+        if 'portrait' in card:
+            result['portrait']=info['portrait']
+        return result
     return seams
 
 
@@ -40,7 +46,9 @@ def main():
     parser.add_argument('out',type=Path)
     parser.add_argument('--relief',action='store_true',help='Build the 0.9 designs and check both resolutions')
     parser.add_argument('--silhouette',action='store_true',help='Test all 25 cuts including high ties and wraps')
+    parser.add_argument('--portrait',action='store_true',help='Check eye layers and mirrored ornaments on all 25 variants')
     args=parser.parse_args()
+    if args.portrait:args.silhouette=True
     root=args.out.resolve()
     if root.is_relative_to(SCRIPTS.parent):
         parser.error('Use a new folder outside the skill')
@@ -61,6 +69,8 @@ def main():
             card['relief']={}
         if args.silhouette:
             card['silhouette']={}
+        if args.portrait:
+            card.update(portrait={},pin=['left','right','none'][(cuts.index(hair)+suits.index(outfit))%3])
         try:
             results[case]=check(root,case,card)
         except (RuntimeError,subprocess.CalledProcessError) as error:

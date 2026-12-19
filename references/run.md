@@ -1,4 +1,4 @@
-# 本地执行与复核 · v0.12.0
+# 本地执行与复核 · v0.13.0
 
 本版测试组合为 Windows、Python 3.10 以上标准库、Blender 5.3.1 和 Blender 自带的 glTF 导入导出功能。示例使用 Cycles CPU，不需要外部账号。在技能文件夹中调用以下命令。优先传 --blender 指向可执行文件，也可设置进程环境变量 BLENDER_EXE，或从 PATH 查找 Blender。每个 --out 必须指向全新、可写、非技能目录的路径，避免覆盖。
 
@@ -100,6 +100,31 @@ python -X utf8 scripts/atelier.py create ../review/moon/rebuild.json --out ../re
 | `pin`、`expression` | 月牙饰在人物本人左 left、右 right 或禁用 none，微笑 smile 或安静 quiet。默认 left 和 smile |
 | `earrings`、`blush` | 耳坠 drop、耳钉 stud 或无 none，腮红线 lines 或无 none。默认 drop 和 lines |
 | `identity` | 可选对象，未填字段使用原版比例。仅限 anime |
+
+### 0.13 的面部、短发和发夹
+
+复制 [琥珀的设计卡](kohaku-13.json) 后可直接运行。她是原创的成年海岸天文台值守员。身高和比例来自独立的 13 点坐标设计。这里没有从角色原画自动重建面部或衣物。
+
+```sh
+python -X utf8 scripts/atelier.py create references/kohaku-13.json --diagnostics --size 900 --samples 12 --out ../kohaku
+python -X utf8 scripts/quality.py status ../kohaku
+```
+
+给正常头身的卡加 `"portrait": {}` 会连同 silhouette、relief、construction 一起启用，已有值优先。各参数默认 1。旧卡不加这个字段时保留原有形体。白模新增 temple 和 features 两个角度，共 31 张。前者朝发饰一侧看，后者从对侧看眉眼、鼻尖和唇形。旧卡保持原有视图数量。发夹的左右按角色本人。
+
+| 参数 | 范围 | 白模里要看的变化 |
+| --- | --- | --- |
+| nose_tip | 0.72 至 1.32 | 鼻尖宽度和鼻翼过渡，鼻梁继续由 sculpt.bridge 控制 |
+| eye_depth | 0.72 至 1.22 | 眼白、虹膜、瞳孔、高光和眼线离面部的深度。侧面看错层，闭眼看残留 |
+| lip_volume | 0.66 至 1.30 | 唇峰和下唇下方的转折。比较安静与微笑时的嘴角 |
+| cheek_plane | 0.65 至 1.30 | 颧颊和下颌之间的体块过渡。用面部斜侧观察 |
+| bob_turn | 0.57 至 1.28 | 只调整 bob 主发束的内扣和末端弧度。再看耳后与衣领 |
+
+打开 clay.json 的 portrait，逐眼检查眼白、眼轮廓、虹膜和瞳孔。从正面向中性几何投射，要求每个受测点都在面部前方且间距小于 0.014 个头长。允许刘海挡住至多 12% 的眼白采样点、4% 的其他受测眼片采样点。月牙发夹按发束表面拟合，要求方向一致，固定针与发束、月牙均有接触，月牙正面受遮挡的顶点不超过 4.5%，距头发最近点不超过 0.022 个头长、中位数小于 0.046 个头长。这些是本套模板的检查条件。故意遮眼或特殊饰件需要单独设计和验证。
+
+带 portrait 的新卡在 satin 和 plum 模式下按面部环线的实际高度与周长分配 UV，烘焙时再反算到原来的脸部高度。查看 paint.json 中 SM_Face 的 stretch_p95。它是按三角面面积加权的方向拉伸比第 95 百分位，越接近 1 越均匀。portrait 展开超过 2.6 时会要求复查。不要用脸部的结果替代发壳、衣物或小件的检查。
+
+自动检查只覆盖中性网格的上述部位。链条、耳坠、发束互相叠放、半闭眼、表情中的远眼与动态遮挡仍需看图。五官包含独立的可编辑眼片和描线。大幅侧转、对话口型、眼球转动和写实表情需要专项制作。
 
 ### 0.10 的造型与正面比例标定
 
