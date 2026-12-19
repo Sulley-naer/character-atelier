@@ -9,7 +9,7 @@ def merge():
     scene.frame_set(1)
     rigs=[o for o in scene.objects if o.type=='ARMATURE']
     if len(rigs)!=1 or not scene.get('design'):
-        raise ValueError('Use a single Atelier Q dress character')
+        raise ValueError('Use a single Atelier character')
     rig=rigs[0]
     if b.data.libraries or any(i.source in {'FILE','TILED','MOVIE','SEQUENCE'} and not i.packed_file for i in b.data.images):
         raise ValueError('Use a packed local copy')

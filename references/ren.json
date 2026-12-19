@@ -1,0 +1,25 @@
+{
+  "name": "Ren",
+  "request": "晴空邮航员，蓬松短发、黄铜护目镜、橙红围巾、绿松石飞行夹克和长裤。",
+  "inferred": "加厚翻边靴和肩章，护目镜固定在额前。",
+  "hair": "crop",
+  "pin": "goggles",
+  "outfit": "pilot",
+  "eye_scale": 0.94,
+  "head_scale": 0.79,
+  "leg_scale": 1.48,
+  "width_scale": 1.15,
+  "palette": {
+    "hair": "50332D",
+    "highlight": "BA7451",
+    "shadow": "321C29",
+    "dress": "22776F",
+    "boots": "824536",
+    "ribbon": "223348",
+    "eyes": "4197B0",
+    "accent": "F45A32",
+    "gold": "F4BF65",
+    "skin": "FFC497",
+    "iris_light": "51DBD0"
+  }
+}

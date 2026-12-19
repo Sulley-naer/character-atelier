@@ -1,12 +1,19 @@
-# 本地执行与复核 · v0.3.0
+# 本地执行与复核 · v0.4.0
 
 本版测试组合为 Windows、Python 3.10 以上标准库、Blender 5.3.1 和 Blender 自带的 glTF 导入导出功能。示例使用 Cycles CPU，不需要外部账号。在技能文件夹中调用以下命令。优先传 --blender 指向可执行文件，也可设置进程环境变量 BLENDER_EXE，或从 PATH 查找 Blender。每个 --out 必须指向全新、可写、非技能目录的路径，避免覆盖。
 
-## 用设计卡制作 Q 版礼裙角色
+## 用设计卡制作 Q 版角色
 
 ```powershell
 python -X utf8 scripts/atelier.py create references/claude.json --out "../review/lady01" --size 800 --samples 12
 python -X utf8 scripts/atelier.py create "../review/lady01/rebuild.json" --out "../review/lady02" --no-render
+```
+
+另有 [飞行员 Ren](ren.json) 和 [水手装 Sora](sora.json) 两张可直接生成的示例卡。
+
+```powershell
+python -X utf8 scripts/atelier.py create references/ren.json --out ../review/ren --size 780 --samples 12
+python -X utf8 scripts/atelier.py create references/sora.json --out ../review/sora --size 780 --samples 12
 ```
 
 将 [示例卡](claude.json) 复制到独立任务目录，按角色调整字段。只需标准 JSON。文字记录用于沟通和回查。造型由结构字段和脚本决定，改文字不会自动生成新的服装结构。
@@ -14,11 +21,17 @@ python -X utf8 scripts/atelier.py create "../review/lady01/rebuild.json" --out "
 | 字段 | 取值与用途 |
 | --- | --- |
 | `name`、`request`、`inferred` | 必填。短名最多 36 个 UTF-8 字节，另两项分别说明需求、补全和简化的部分 |
-| `hair`、`pin` | 长卷发 `cascade` 或短发 `bob`。人物本人左侧 `left`、右侧 `right` 或无发饰 `none` |
+| `hair`、`pin` | 长卷发 `cascade`、短发 `bob`、碎短发 `crop`、双丸子头 `buns`。花饰在人物本人左侧 `left` 或右侧 `right`，也可选护目镜 `goggles` 或无附加饰物 `none` |
 | `back`、`expression` | 后腰蝴蝶结 `bow` 或 `plain`。微笑 `smile` 或安静 `quiet` |
+| `outfit` | 礼裙 `gown`、飞行夹克与长裤 `pilot`、水手领与百褶裙 `sailor`。仅礼裙支持后腰蝴蝶结与 wardrobe 罩裙，另两种省略 back 时默认为 plain |
+| `head_scale` | 0.76 至 1.06，等比调整头、脸、发型和头部饰物，含眨眼形态 |
+| `width_scale` | 0.90 至 1.20，调整颈部以下横向尺寸，包含站距与双臂 |
+| `leg_scale` | 0.85 至 1.55，调整踝上至髋部的高度，保持脚底位置 |
 | `eye_scale` | 0.88 到 1.10，默认 1 |
-| `palette` | 可选的六位 sRGB 十六进制值，不加井号。支持 hair、shadow、highlight、eyes、dress、ribbon、accent、gold、boots、skin |
+| `palette` | 可选的六位 sRGB 十六进制值，不加井号。支持 hair、shadow、highlight、eyes、iris_light（虹膜亮部及同色宝石）、dress、ribbon、accent、gold、boots、skin |
 | `references` | 可选。支持 front、side、back、sheet。每张图写 file、observed 和可选的 samples |
+
+比例默认均为 1，应用到建模和骨骼静置坐标。旧卡沿用礼裙。比例、发型、衣物可交叉组合。生成后复查挥手时发梢和手、腰线与裙摆、护目镜和刘海。自动检查覆盖静置蒙皮和逐帧骨骼表情，无法保证任意组合和动画没有穿插。切换服装类型要从设计卡新建版本，无法自动迁移现有手工修改。
 
 以下片段可合并到卡片。采样点按图像左上角为原点，横向向右，纵向向下，范围均为 0 至 1。选择不透明的色块内部，避开描边。每种颜色只指定一个来源，手填颜色与采色不能重复。
 

@@ -1,6 +1,21 @@
 # Character Atelier · 角色制作工坊
 
-一个在本地 Blender 中制作和返修角色的 Codex Skill。v0.3.0 支持在已有 Q 版礼裙工程上添一层可拆罩裙、复用局部材质调整和合并网格。交付范围为角色模型和本地文件检查。Mio 换装样例和设计卡生成流程继续可用。
+一个在本地 Blender 中制作和返修角色的 Codex Skill。v0.4.0 可以分别选择发型、衣服、头饰和身体比例，共用一套 22 骨骨架。保留旧版设计卡、可拆罩裙、局部材质返修和合并网格。交付范围为角色模型和本地文件检查。
+
+## 从造型开始
+
+| 示例卡 | 造型 |
+| --- | --- |
+| [Claude](references/claude.json) | 长卷发、礼裙、花饰 |
+| [Ren](references/ren.json) | 碎短发、护目镜、飞行夹克、长裤 |
+| [Sora](references/sora.json) | 双丸子头、水手领、百褶裙 |
+
+```sh
+python -X utf8 scripts/atelier.py create references/ren.json --out ../pilot --size 780 --samples 12
+python -X utf8 scripts/atelier.py create references/sora.json --out ../sailor --size 780 --samples 12
+```
+
+复制任一设计卡，独立修改 `hair`、`outfit`、`pin`、`head_scale`、`leg_scale` 和 `width_scale`。将礼裙换成其他衣服时去掉 `back` 或设成 `plain`。脚本同步调整头部形态键、骨骼和相机构图。先看完整六视图再决定是否继续调整。
 
 ## 制作一位新角色
 
@@ -65,7 +80,7 @@ python -X utf8 scripts/atelier.py finish ../mio-demo/V1.blend --target SM_Cuff.L
 | 命令 | 结果 |
 | --- | --- |
 | `brief.py` | 检索 158 条制作规则与 64 个设计用例，支持创建任务草稿 |
-| `create` | 从设计卡生成礼裙角色、参考图辅助相机、六张视图、GLB、重建卡和检查报告 |
+| `create` | 从设计卡生成 Q 版角色、参考图辅助相机、六张视图、GLB、重建卡和检查报告 |
 | `wardrobe` | 从兼容的分件工程加装罩裙和配饰，检查旧对象、可见状态、旧骨架与导出文件 |
 | `replay` | 对照三份工程，单独复用一次粗糙度调整，目标已变时停止 |
 | `compact` | 保留带形态键的网格，按集合和材质合并兼容部件，输出来源映射和检查报告 |
@@ -76,11 +91,11 @@ python -X utf8 scripts/atelier.py finish ../mio-demo/V1.blend --target SM_Cuff.L
 
 ### 使用边界
 
-- `wardrobe` 和 `compact` 针对本工具的 Q 版礼裙分件模板。附件使用模板坐标，身体改形后要人工检查穿插。合并应用细分，文件可能更大。保留原分件工程用于局改。
+- `compact` 可用于本工具的分件模板，`wardrobe` 罩裙仅支持礼裙。附件使用模板坐标，身体改形后要人工检查穿插。合并应用细分，文件可能更大。保留原分件工程用于局改。
 - `finish` 对所选对象中使用指定槽的所有面生效。只支持本地、直接连接的 Principled BSDF 和固定粗糙度。先确认选区，使用可信工程副本。
 - `demo` 示范特定角色的衣物显隐、骨架跟随和局部返修。任意原画建模、任意人物自动换装和游戏控制仍需单独制作与验证。
 - `rig-check` 在 Blender 中重新导入，检查每个整数帧和静置蒙皮。报告只覆盖本地模型文件，不判断游戏引擎兼容性。
 - 64 个用例用于设计与评估，不能据此推断有 64 项自动化测试通过。对外分享结果前请检查日志、工程内嵌路径和打包的参考图。
-- `create` 适用于特定的 Q 版礼裙造型。当前头发随头部运动，手指不能独立摆姿，服装未做物理模拟。使用 `python -X utf8 scripts/test_atelier.py -v` 可检查设计卡、旧件保护、合并映射、局改冲突和骨架对比逻辑，无需启动 Blender。
+- `create` 使用 Q 版人形模板与预设部件，支持三套服装和四种发型。当前头发随头部运动，手指不能独立摆姿，服装未做物理模拟。使用 `python -X utf8 scripts/test_atelier.py -v` 可检查设计卡、旧件保护、合并映射、局改冲突和骨架对比逻辑，无需启动 Blender。
 
 [技能入口](SKILL.md) · [运行与验收细节](references/run.md) · [规则库](references/rules.json)

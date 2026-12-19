@@ -64,7 +64,9 @@ def arm(s):
     return start, v
 
 
-def rig(name):
+def rig(c):
+    from fit import point
+    name=c['name']
     collection('01   RIG  |  '+name)
     ar = D.armatures.new('Atelier.FK')
     obj = D.objects.new('ARM_'+name,ar)
@@ -72,10 +74,10 @@ def rig(name):
     b.context.view_layer.objects.active = obj
     obj.select_set(True)
     b.ops.object.mode_set(mode='EDIT')
-    def bone(n,a,c,parent=None):
+    def bone(n,a,end,parent=None):
         x=ar.edit_bones.new(n)
-        x.head=a
-        x.tail=c
+        x.head=point(a,c,n=='head')
+        x.tail=point(end,c,n in ('head','neck'))
         if parent:
             x.parent=ar.edit_bones[parent]
     bone('root',(0,0,0),(0,0,.98))
@@ -176,9 +178,13 @@ def hair(c):
         if glint:
             stripes=[(x+.021,y-r*depth*w,z,k) for (x,y,z,w),k in zip(pts,[.05,.4,1,.48,.19,.04])]
             path('Sheen',stripes,.009,'highlight',H,.55,8)
+    if c['hair'] in ('crop','buns'):
+        from patterns import haircut
+        haircut(c,lock)
+        return
     for s,t in SIDES:
         def side(pts):
-            return [(s*x,y,z,k) for x,y,z,k in pts]
+            return [(s*p[0],*p[1:]) for p in pts]
         lock('Frame'+t,side([(.06,-.013,2.959,.43),(.318,-.278,2.848,1),(.477,-.353,2.563,1),
               (.48,-.349,2.245,.91),(.405,-.363,2.009,.59),(.292,-.398,1.923,.01)]),.139,glint=True)
         lock('Outside'+t,side([(.23,.02,2.937,.04),(.478,-.182,2.739,.89),(.578,-.198,2.448,1),
@@ -237,7 +243,7 @@ def hair(c):
 
 
 def side0(s,pts):
-    return [(s*x,y,z,k) for x,y,z,k in pts]
+    return [(s*p[0],*p[1:]) for p in pts]
 
 
 def flower(name,p,r,bone=H,tilt=0,pairs=7):
@@ -264,6 +270,10 @@ def bow(n,p,r,mat,bone=B,back=False):
 
 
 def ornament(c):
+    if c['pin']=='goggles':
+        from patterns import goggles
+        goggles()
+        return
     if c['pin']=='none':
         return
     collection('05   FLOWER  |  '+c['pin'])
@@ -354,6 +364,11 @@ def sleeves(s,t):
         tube('LaceEdge',[(d,.082),(d+.008,.089),(d+.015,.085)],'gold',bone)
     tube('Frill',[(.565,.064),(.58,.071),(.65,.107),(.657,.112)],'dress',bone,.012)
     flower('SleeveBloom',a+v*.175-Y*.132,.054,'upper_arm'+t,pairs=6)
+    hands(s,t)
+
+
+def hands(s,t):
+    a,v=arm(s)
     p=a+v*.687
     hand='hand'+t
     oval('Hand'+t,p,(.056,.043,.081),'skin',hand,-s*.74)
@@ -406,21 +421,29 @@ def view(key):
                     'back':(180,0,3.42),'wave':(-9,.039,3.52),'blink':(0,0,3.5)}[key]
     cam=S.camera
     cam.data.type='ORTHO'
-    cam.data.ortho_scale=scale
-    ctr=V((0,0,1.51))
+    factor=S.get('portrait_scale',1.0)
+    cam.data.ortho_scale=scale*factor
+    ctr=V((0,0,1.51*factor))
     cam.location=ctr+7*V((sin(radians(angle)),-cos(radians(angle)),el))
     cam.rotation_euler=(ctr-cam.location).to_track_quat('-Z','Y').to_euler()
 
 
 def create(c):
-    for name,color in {**c['palette'],'Amber':'FFAC38','Ivory':'FFFEF8','Cinnamon':'7E3D2E',
+    for name,color in {**c['palette'],'Amber':c['palette'].get('iris_light','FFAC38'),'Ivory':'FFFEF8','Cinnamon':'7E3D2E',
                        'Blush':'FFAC97','Ink':'371619','Porcelain':'FFF9EB','Ground':'EFE3D5'}.items():
         material(name,color,.34 if name in ('eyes','Amber','gold') else .62,.48 if name=='gold' else 0)
-    rig(c['name'])
+    from fit import height,fit_meshes
+    S['portrait_scale']=height(c)/3.04
+    rig(c)
     face(c)
     hair(c)
     ornament(c)
-    clothes(c)
+    if c['outfit']=='gown':
+        clothes(c)
+    else:
+        from patterns import uniform
+        uniform(c)
+    fit_meshes(c,list(S.objects))
     collection('90   STUDIO  |  Cream')
     core.band('Base',-.045,1.067,1.067,.105,'Porcelain',None)
     core.band('Gilding',-.052,1.071,1.071,.012,'gold',None)
@@ -450,11 +473,12 @@ def align_sheet(image):
         col.objects.link(guide)
         guide.empty_display_type='IMAGE'
         guide.data=image
-        guide.empty_display_size=6.4
+        span=6.4*S.get('portrait_scale',1.0)
+        guide.empty_display_size=span
         guide.color[3]=.52
         guide.use_empty_image_alpha=True
         guide.rotation_euler=S.camera.rotation_euler
-        guide.location=V((0,0,1.51))+guide.rotation_euler.to_quaternion()@V(((.5-center)*6.4,-.03,-1.22))
+        guide.location=V((0,0,1.51*S.get('portrait_scale',1.0)))+guide.rotation_euler.to_quaternion()@V(((.5-center)*span,-.03,-1.22))
         guide.hide_render=True
         col.hide_render=True
         col.hide_viewport=True

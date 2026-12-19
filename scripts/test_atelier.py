@@ -31,6 +31,30 @@ class DesignTest(unittest.TestCase):
             with self.subTest(field=field), self.assertRaises(ValueError):
                 validate({**self.card,**field})
 
+    def test_cuts(self):
+        for style in ('gown','sailor','pilot'):
+            for hair in ('crop','bob','cascade','buns'):
+                data=validate(dict(self.card,outfit=style,hair=hair,head_scale=.85,
+                                   leg_scale=1.25,width_scale=1.04,pin='goggles'))
+                self.assertEqual(data,rebuild_card(data))
+                self.assertEqual(data['back'],'bow' if style=='gown' else 'plain')
+        self.assertEqual(validate(self.card)['outfit'],'gown')
+
+    def test_shape_bounds(self):
+        for k,v in [('width_scale',True),('head_scale',.75),('leg_scale',1.6),
+                    ('leg_scale',float('nan')),('head_scale','1'),('outfit','invalid')]:
+            with self.subTest(k=k,v=v),self.assertRaises(ValueError):
+                validate({**self.card,k:v})
+        with self.assertRaises(ValueError):
+            validate(dict(self.card,outfit='pilot',back='bow'))
+
+    def test_examples(self):
+        folder=Path(__file__).resolve().parent.parent/'references'
+        import json
+        for name in ('claude','sora','ren'):
+            card=validate(json.loads((folder/(name+'.json')).read_text('utf8')))
+            self.assertEqual(card,rebuild_card(card))
+
     def test_swatches(self):
         with tempfile.TemporaryDirectory() as tmp:
             p=Path(tmp)/'角色.png'

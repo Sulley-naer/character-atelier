@@ -143,7 +143,8 @@ def create(design):
     for side in ['L','R']:
         k='SM_Eye.'+side+'/Blink'
         need([frames[str(f)]['morph'][k] for f in [1,19,49]]==[0,1,0],'Blink missing')
-    write(root/'report.json',dict(views=views,rig='pass',wave='pass',blink='pass',
+    write(root/'report.json',dict(views=views,design={k:design[k] for k in ('outfit','hair','pin','head_scale','width_scale','leg_scale')},
+          rig='pass',wave='pass',blink='pass',
           restored='pass',art_review='pending',scope='local model generation'))
 
 def protected_delta(before,after,groups):

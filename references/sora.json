@@ -1,0 +1,23 @@
+{
+  "name": "Sora",
+  "request": "星港领航员，蓝紫色双丸子发，带海军蓝百褶和红领结的米白水手套装。",
+  "inferred": "双发髻用珊瑚色蝴蝶结装饰，搭配米白连裤袜。",
+  "hair": "buns",
+  "outfit": "sailor",
+  "pin": "none",
+  "head_scale": 0.97,
+  "width_scale": 0.98,
+  "leg_scale": 1.05,
+  "palette": {
+    "hair": "474285",
+    "highlight": "A09BEA",
+    "shadow": "31275E",
+    "dress": "FFF6DB",
+    "boots": "663945",
+    "ribbon": "243C66",
+    "eyes": "695BB3",
+    "accent": "EE5667",
+    "gold": "ECA143",
+    "iris_light": "CC8AFF"
+  }
+}

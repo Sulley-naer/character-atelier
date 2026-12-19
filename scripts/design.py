@@ -3,14 +3,16 @@ import re
 from pathlib import Path
 
 CHOICES = {
-    'hair': ('cascade', 'bob'),
-    'pin': ('left', 'right', 'none'),
+    'hair': ('cascade', 'bob', 'crop', 'buns'),
+    'outfit': ('gown', 'pilot', 'sailor'),
+    'pin': ('left', 'right', 'none', 'goggles'),
     'back': ('bow', 'plain'),
     'expression': ('smile', 'quiet'),
 }
-PALETTE = dict(hair='E57740', shadow='AD4229', highlight='FFAC59', eyes='AC4A16',
+PALETTE = dict(hair='E57740', shadow='AD4229', highlight='FFAC59', eyes='AC4A16', iris_light='FFAC38',
                dress='FFF0DB', ribbon='30202A', accent='E87328', gold='F2AF51',
                boots='FFEDD4', skin='FFE1CE')
+SCALES = {'head_scale':(.76,1.06), 'width_scale':(.90,1.20), 'leg_scale':(.85,1.55), 'eye_scale':(.88,1.1)}
 VIEWS = ('front', 'side', 'back', 'sheet')
 
 
@@ -45,16 +47,19 @@ def reference(data, folder):
 
 
 def validate(card, folder=Path('.')):
-    check_fields(card, [*CHOICES,'name','request','inferred','palette','eye_scale','references'], 'design')
+    check_fields(card, [*CHOICES,'name','request','inferred','palette',*SCALES,'references'], 'design')
     result = {k:note(card.get(k),k) for k in ('name','request','inferred')}
     require(len(result['name'].encode()) <= 36, 'Use a short character name')
     for key, options in CHOICES.items():
-        v = card.get(key, options[0])
+        default = 'plain' if key=='back' and result['outfit']!='gown' else options[0]
+        v = card.get(key, default)
         require(v in options, f'{key} expected one of {options}')
         result[key] = v
-    scale = card.get('eye_scale',1)
-    require(type(scale) in (int,float) and .88<=scale<=1.1, 'eye_scale range 0.88 to 1.10')
-    result['eye_scale'] = scale
+    require(result['outfit']=='gown' or result['back']=='plain','Back bow requires the gown')
+    for key,(lo,hi) in SCALES.items():
+        scale = card.get(key,1)
+        require(type(scale) in (int,float) and lo<=scale<=hi, f'{key} range {lo} to {hi}')
+        result[key] = scale
     palette = card.get('palette',{})
     check_fields(palette, PALETTE, 'palette')
     for k, color in palette.items():

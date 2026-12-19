@@ -155,7 +155,7 @@ def accessories(pin):
         thread.bead(center-Y*.022,.016,steps=12)
         for p in (boot,thread,bow):
             p.build()
-    if pin=='none':
+    if pin not in ('left','right'):
         return
     s=1 if pin=='left' else -1
     tilt=Quaternion(Z,s*.603)
@@ -187,6 +187,8 @@ def check_base():
     if not scene.get('design'):
         raise ValueError('Expected a Character Atelier Q dress project')
     card=json.loads(scene['design'])
+    if card.get('outfit','gown')!='gown':
+        raise ValueError('This overdress requires the gown base')
     if any(c.name.startswith(('10   ATELIER','11   ATELIER')) for c in b.data.collections) or any(
             o.name.startswith(PREFIX) for o in b.data.objects) or any(k in b.data.materials for k in MATERIALS[:5]):
         raise ValueError('Outfit already installed or conflicting name')
@@ -197,7 +199,7 @@ def check_base():
     anchors={'Skirt':(1536,1344),'Blouse':(200,162),'Corset':(200,162)}
     for _,t in SIDES:
         anchors.update({'Cuff'+t:(192,146),'Boot'+t:(160,122),'Puff'+t:(336,290)})
-    if card['pin']!='none':
+    if card['pin'] in ('left','right'):
         anchors['SunGem']=(220,202)
     for name,(nv,nf) in anchors.items():
         obj=scene.objects.get('SM_'+name)
@@ -223,6 +225,8 @@ def dress(palette):
     accessories(card['pin'])
     if card['hair']=='cascade':
         ringlets()
+    from fit import fit_meshes
+    fit_meshes(card,[o for n in (NAME,DETAILS) for o in b.data.collections[n].objects])
     return {n:sorted(o.name for o in b.data.collections[n].objects) for n in (NAME,DETAILS)}
 
 
