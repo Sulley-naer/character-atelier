@@ -1,0 +1,41 @@
+{
+  "name": "Nagi",
+  "request": "成年夜航邮差，清秀尖下巴，圆眼平眉，窄肩。与 Kaito 同身高、发型、制服和配色。",
+  "inferred": "将邮差装做成短款立领夹克，斜襟、腰封、长裤和系带靴。",
+  "style": "anime",
+  "height_cm": 183,
+  "heads": 7.7,
+  "hair": "swept",
+  "outfit": "courier",
+  "pin": "none",
+  "earrings": "none",
+  "expression": "quiet",
+  "blush": "none",
+  "identity": {
+    "jaw": 0.9,
+    "chin": 0.86,
+    "nose": 0.78,
+    "eye_gap": 1.065,
+    "eye_open": 1.07,
+    "eye_tilt": -0.012,
+    "brow_weight": 0.85,
+    "brow_angle": -0.013,
+    "mouth_width": 0.88,
+    "shoulders": 0.94,
+    "waist": 0.94,
+    "neck": 0.94
+  },
+  "palette": {
+    "hair": "233352",
+    "shadow": "101930",
+    "highlight": "587494",
+    "skin": "F4C29F",
+    "dress": "303F59",
+    "ribbon": "152138",
+    "eyes": "AB5218",
+    "iris_light": "FFB431",
+    "accent": "D3422D",
+    "gold": "F6BF6A",
+    "boots": "452E32"
+  }
+}

@@ -1,12 +1,14 @@
-# 本地执行与复核 · v0.5.0
+# 本地执行与复核 · v0.6.0
 
 本版测试组合为 Windows、Python 3.10 以上标准库、Blender 5.3.1 和 Blender 自带的 glTF 导入导出功能。示例使用 Cycles CPU，不需要外部账号。在技能文件夹中调用以下命令。优先传 --blender 指向可执行文件，也可设置进程环境变量 BLENDER_EXE，或从 PATH 查找 Blender。每个 --out 必须指向全新、可写、非技能目录的路径，避免覆盖。
 
 ## 正常头身的日系角色
 
-用 [Mizuki](mizuki.json) 或 [Akane](akane.json) 复制新卡。省略 style 的旧卡仍走 Q 版。两类卡共用 name、request、inferred、palette 和 references，格式见下方 Q 版字段表与参考图说明。模板间不能直接互换骨架和手工编辑。
+从 [Kaito](kaito.json)、[Nagi](nagi.json)、[Mizuki](mizuki.json) 或 [Akane](akane.json) 复制新卡。省略 style 的旧卡仍走 Q 版。两类卡共用 name、request、inferred、palette 和 references，格式见下方 Q 版字段表与参考图说明。模板间不能直接互换骨架和手工编辑。
 
 ```powershell
+python -X utf8 scripts/atelier.py create references/kaito.json --out ../review/kaito --size 900 --samples 8
+python -X utf8 scripts/atelier.py create references/nagi.json --out ../review/nagi --size 900 --samples 8
 python -X utf8 scripts/atelier.py create references/mizuki.json --out ../review/moon --size 900 --samples 12
 python -X utf8 scripts/atelier.py create references/akane.json --out ../review/map --size 900 --samples 12
 python -X utf8 scripts/atelier.py create ../review/moon/rebuild.json --out ../review/moon2 --no-render
@@ -18,8 +20,31 @@ python -X utf8 scripts/atelier.py create ../review/moon/rebuild.json --out ../re
 | `height_cm` | 168，范围 150 至 195。鞋底至头顶，不含头发 |
 | `heads` | 7.25，范围 6.8 至 8。按下巴至颅顶的长度计算，调整躯干与腿长并同步静置骨架 |
 | `width_scale`、`eye_scale` | 均默认 1，范围分别为 0.93 至 1.10 和 0.90 至 1.06 |
-| `hair`、`outfit` | 长发 long 或短发 bob，星轨裙 orbit 或长裤 trousers，分别默认 long 和 orbit |
+| `hair`、`outfit` | 长发 long、短发 bob 或偏分碎短发 swept，星轨裙 orbit、长裤 trousers 或邮差夹克与长裤 courier，分别默认 long 和 orbit |
 | `pin`、`expression` | 月牙饰在人物本人左 left、右 right 或禁用 none，微笑 smile 或安静 quiet。默认 left 和 smile |
+| `earrings`、`blush` | 耳坠 drop、耳钉 stud 或无 none，腮红线 lines 或无 none。默认 drop 和 lines |
+| `identity` | 可选对象，未填字段使用原版比例。仅限 anime |
+
+### 定制五官和体型
+
+将下列字段放进设计卡的 identity 对象。眉眼斜度默认 0，其余为相对倍率，默认 1。Kaito 和 Nagi 展示两种不同的成年角色轮廓。男性造型可以从 Kaito 起步，再自由更换服装、发型、配饰和五官。
+
+| 字段 | 范围 | 效果 |
+| --- | --- | --- |
+| jaw、chin | 0.90～1.30、0.80～1.45 | 下颌角宽度、下巴宽度与前凸 |
+| nose、mouth_width | 0.70～1.45、0.85～1.32 | 鼻梁与鼻尖起伏、嘴宽 |
+| eye_gap、eye_open | 0.93～1.07、0.60～1.08 | 双眼间距、眼睛开度 |
+| eye_tilt、brow_angle | −0.016～0.018、−0.020～0.040 | 外眼角、眉尾上下倾斜，正值上扬。以头长为基准的偏移系数 |
+| brow_weight | 0.75～2 | 眉毛粗细 |
+| shoulders、waist、neck | 0.94～1.25、0.94～1.15、0.94～1.24 | 肩宽、腰围轮廓、颈部粗细，联动衣物和骨架 |
+
+例如在一张 anime 卡上合入以下片段。eye_scale 仍控制眼睛整体大小，width_scale 仍控制全身宽度。
+
+```json
+{"identity":{"jaw":1.18,"eye_open":0.79,"brow_weight":1.4,"shoulders":1.16},"earrings":"none","blush":"none"}
+```
+
+在相同身高和头身下对照正面和侧面。proportions.json 的 traits 从静置数据读取双上臂骨起点间距、下巴往上 18.4% 头长处的脸宽、左眼白网格高度和嘴部线条宽度，单位为厘米。这些是模型截面和网格跨度。修改设计卡后重新生成，不会自动迁移手工改动。极值组合仍需检查刘海、眼睑、围巾与袖口。
 
 这里不接受 back、leg_scale 或 head_scale。按下文的通用字段填写颜色与参考图。运行后检查以下内容。
 

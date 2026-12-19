@@ -1,20 +1,24 @@
 # Character Atelier · 角色制作工坊
 
-一个在本地 Blender 中制作和返修角色的 Codex Skill。v0.5.0 新增 6.8 到 8 头身的日系角色，可指定身高、头身、身宽与眼睛大小。正常比例使用带独立手指的 52 骨骨架，Q 版继续使用 22 骨骨架。保留旧版设计卡、可拆罩裙、局部材质返修和合并网格。交付范围为角色模型和本地文件检查。
+一个在本地 Blender 中制作和返修角色的 Codex Skill。v0.6.0 为 6.8 到 8 头身的日系人物增加 12 个独立的五官和体型参数。新增成年男性邮差、偏分短发和斜襟制服。正常比例使用带独立手指的 52 骨骨架，Q 版继续使用 22 骨骨架。保留旧版设计卡、可拆罩裙、局部材质返修和合并网格。交付范围为角色模型和本地文件检查。
 
 ## 从造型开始
 
 | 示例卡 | 造型 |
 | --- | --- |
+| [Kaito](references/kaito.json) | 183 cm · 7.7 头身，宽肩、方下颌、浓眉与狭长眼 |
+| [Nagi](references/nagi.json) | 183 cm · 7.7 头身，同款夜航制服，窄肩、尖下巴、细眉与圆眼 |
 | [Mizuki](references/mizuki.json) | 168 cm · 7.25 头身，深蓝长发、月牙发饰与星轨裙 |
 | [Akane](references/akane.json) | 175 cm · 7.65 头身，栗红短发、短外套与长裤 |
 | [Claude](references/claude.json) | 长卷发、礼裙、花饰 |
 | [Ren](references/ren.json) | 碎短发、护目镜、飞行夹克、长裤 |
 | [Sora](references/sora.json) | 双丸子头、水手领、百褶裙 |
 
-正常比例用 `style: anime`，从两张新卡开始。两种发型和两套服装可以交叉组合。
+正常比例用 `style: anime`，三种发型和三套服装可以交叉组合。Kaito 和 Nagi 的身高、服装、发型、颜色、表情和相机相同。分别生成两张卡，比较 face、profile 和 front 图，以及 proportions.json 中的 traits。复制 identity 到其他正常头身设计卡即可复用相对比例。具体数值范围见[设计说明](references/run.md)。
 
 ```sh
+python -X utf8 scripts/atelier.py create references/kaito.json --out ../kaito --size 900 --samples 8
+python -X utf8 scripts/atelier.py create references/nagi.json --out ../nagi --size 900 --samples 8
 python -X utf8 scripts/atelier.py create references/mizuki.json --out ../mizuki --size 900 --samples 12
 python -X utf8 scripts/atelier.py create references/akane.json --out ../akane --size 900 --samples 12
 ```

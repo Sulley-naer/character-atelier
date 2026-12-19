@@ -77,7 +77,7 @@ def sleeve(s,t):
     hands(s,t)
 
 
-def legs(s,t,pants):
+def legs(s,t,pants,straight=False):
     x=.343*s
     shin='shin'+t
     foot='foot'+t
@@ -90,6 +90,8 @@ def legs(s,t,pants):
           (1.914,.141,.166,-.047),(1.985,.146,.181,-.061),(2.101,.152,.164,-.043),
           (2.27,.187,.212,-.016),(2.789,.239,.246,.01),(3.181,.276,.304,.021),
           (3.581,.299,.319,.009),(3.789,.273,.297,0),(3.985,.196,.209,0)]
+    if straight:
+        rows=[(z,max(w,.193) if 1<z<2.5 else w,max(d,.216) if 1<z<2.5 else d,y) for z,w,d,y in rows]
     loft('Trouser'+t if pants else 'Tight'+t,
          [(x,y,z,w+(.031 if pants and z>1 else 0),d+(.041 if pants and z>1 else 0)) for z,w,d,y in rows],
          'ribbon' if pants else 'Stocking',weight,N=40)
@@ -158,13 +160,63 @@ def skirt():
             (.592,-.471,3.268,1),(.714,-.457,2.716,.66),(.741,-.441,2.632,.04)]),.094,'accent',PELVIS,.18)
 
 
+def courier():
+    collection('06   JACKET  |  Airmail')
+    spindle('Neck',[(5.784,.222,.214),(5.992,.151,.155),(6.201,.142,.14),(6.533,.207,.196)],'skin','neck')
+    spindle('Jacket',[(3.948,.627,.387),(4.024,.644,.408),(4.263,.561,.369),
+        (4.626,.521,.333),(4.98,.539,.356),(5.375,.625,.416),(5.641,.702,.386),
+        (5.813,.781,.299),(5.905,.677,.248),(5.994,.363,.186),(6.032,.198,.166)],'dress',torso)
+    spindle('Hem',[(3.926,.635,.404),(3.955,.641,.417),(4.06,.647,.42),(4.079,.642,.415)],'ribbon',torso)
+    spindle('Belt',[(4.206,.603,.402),(4.23,.606,.406),(4.395,.556,.381),(4.42,.551,.376)],'boots',torso)
+    for z,w,r in [(4.207,.607,.41),(4.389,.563,.39)]:
+        spindle('Edge',[(z,w,r),(z+.014,w,r)],'gold',torso,sub=0)
+    oval('Buckle',(0,-.406,4.307),(.133,.032,.094),'gold',torso)
+    oval('BuckleInset',(0,-.434,4.307),(.093,.018,.062),'ribbon',torso)
+    star('Compass',(0,-.457,4.307),.06,'gold',torso)
+    # The fly runs diagonally up to the scarf clasp.
+    for offset,w,m in [(0,.051,'ribbon'),(.036,.009,'gold')]:
+        path('Fly',[(.057+offset,-.362,4.387),(.082+offset,-.349,4.68),(.129+offset,-.363,4.987),
+            (.193+offset,-.397,5.374),(.249+offset,-.367,5.626),(.324+offset,-.266,5.828)],w,m,torso,.29)
+    for i,(x,y,z) in enumerate([(.073,-.367,4.673),(.121,-.377,4.997),(.176,-.417,5.315),(.237,-.381,5.62)]):
+        oval('Clasp',(x,y,z),(.026,.016,.026),'gold',torso)
+    for s,t in SIDES:
+        path('Pocket'+t,side0(s,[(.251,-.322,4.581,.56),(.366,-.257,4.735,1),
+             (.438,-.214,4.859,.61)]),.041,'ribbon',torso,.56)
+        path('Yoke'+t,side0(s,[(.203,-.23,5.922),(.423,-.229,5.832),(.612,-.193,5.72)]),.042,'ribbon',B,.46)
+    for i in range(3):
+        x=-.487+i*.039
+        path('WingBadge',[(x,-.277-.023*i,5.614-.053*i,.08),(-.352,-.342-.004*i,5.554-.047*i,1),
+            (-.253,-.376-.005*i,5.578-.042*i,.28)],.023,'gold',B,.42)
+    oval('Badge',(-.244,-.369,5.544),(.078,.03,.079),'ribbon',B)
+    star('Polaris',(-.241,-.402,5.543),.074,'gold',B)
+    path('BackYoke',[(-.612,.145,5.726),(-.41,.307,5.628),(0,.412,5.548),
+        (.41,.307,5.628),(.612,.145,5.726)],.038,'ribbon',B,.66)
+    for s,t in SIDES:
+        path('BackSeam'+t,side0(s,[(.348,.298,5.65,.26),(.329,.359,5.325,1),
+            (.258,.306,4.83,1),(.24,.322,4.405,.16)]),.012,'ribbon',torso)
+    spindle('Collar',[(5.805,.328,.306),(5.93,.299,.298),(6.083,.25,.256)],'ribbon',B)
+    spindle('Scarf',[(5.756,.266,.369),(5.852,.413,.375),(5.973,.365,.32),
+             (6.082,.269,.267),(6.108,.221,.213)],'accent',B)
+    path('Fold',[(-.319,-.109,5.949,.26),(-.164,-.301,5.889,1),(.089,-.362,5.83,1),
+         (.284,-.28,5.824,.18)],.061,'accent',B,.67)
+    oval('Knot',(.313,-.241,5.851),(.119,.125,.118),'accent',B,angle=.45)
+    path('ScarfEnd',[(.323,-.247,5.859,.6),(.412,-.324,5.661,1),(.389,-.366,5.342,.85),
+         (.458,-.323,5.074,.55),(.493,-.239,5.017,.03)],.105,'accent',torso,.29)
+    path('Band',[(.342,-.382,5.319),(.407,-.397,5.284),(.484,-.368,5.301)],.014,'gold',torso)
+    collection('07   ARMS  |  Articulated hands')
+    for s,t in SIDES:
+        sleeve(s,t)
+
+
 def outfit(c):
-    pants=c['outfit']=='trousers'
+    pants=c['outfit'] in ('trousers','courier')
     collection('05   LOWER  |  '+('Trousers' if pants else 'Tights'))
     spindle('Hip',[(3.437,.362,.224),(3.563,.599,.32),(3.828,.626,.368),
             (4.125,.55,.331),(4.511,.419,.265)],'ribbon',PELVIS)
     for s,t in SIDES:
-        legs(s,t,pants)
+        legs(s,t,pants,c['outfit']=='courier')
+    if c['outfit']=='courier':
+        return courier()
     if not pants:
         skirt()
     collection('06   JACKET  |  Meridian')

@@ -26,6 +26,20 @@ def mapped(p,c,head=False):
     leg,top,unit=dimensions(c)
     if head:
         return V((x,y,z+c['heads']-7.25))*unit
+    # Use one continuous map for skin, clothes and joint centres. Keep the
+    # hanging arms displaced with their shoulders, without widening fingers.
+    shape=c['identity']
+    def ramp(t):
+        t=max(0,min(1,t))
+        return t*t*(3-2*t)
+    outer=ramp((abs(x)-.62)/.37)*ramp((z-2.73)/.36)
+    neck=ramp((z-5.89)/.16)*(1-outer)
+    shoulder=ramp((z-4.59)/1.07)
+    waist=ramp((z-3.58)/.66)*(1-shoulder)
+    k=shoulder*(shape['shoulders']-1)+waist*(shape['waist']-1)
+    mid=k*(1-neck)+(shape['neck']-1)*neck
+    x=x*(1+mid*(1-outer))+(.77 if x>0 else -.77)*outer*(shape['shoulders']-1)
+    y*=1+.42*mid*(1-outer)
     z=z*leg if z<HIP else HIP*leg+(z-HIP)*top
     return V((x*c['width_scale'],y,z))*unit
 
@@ -138,6 +152,17 @@ def measurements():
     head=extremes('SM_Face')
     base=min(min(extremes('SM_Sole'+t)) for _,t in SIDES)
     highest=max(v.co.z for o in S.objects if o.type=='MESH' and o.find_armature() for v in o.data.vertices)
-    return dict(height_cm=round((max(head)-base)*100,3),head_cm=round((max(head)-min(head))*100,3),
+    rig=next(o for o in S.objects if o.type=='ARMATURE')
+    def span(name,axis):
+        coords=[v.co[axis] for v in S.objects['SM_'+name].data.vertices]
+        return round(100*(max(coords)-min(coords)),3)
+    bones=rig.data.bones
+    shoulder=(bones['upper_arm.L'].head_local-bones['upper_arm.R'].head_local).length
+    chin=min(head)
+    row=[v.co.x for v in S.objects['SM_Face'].data.vertices
+         if abs(v.co.z-chin-.184*(max(head)-chin))<.0001]
+    traits=dict(shoulder_joints_cm=round(100*shoulder,3),jaw_cm=round(100*(max(row)-min(row)),3),
+                eye_height_cm=span('White.L',2),mouth_width_cm=span('Mouth',0))
+    return dict(traits=traits,height_cm=round((max(head)-base)*100,3),head_cm=round((max(head)-min(head))*100,3),
                 heads=round((max(head)-base)/(max(head)-min(head)),4),
                 with_hair_cm=round((highest-base)*100,3),ground_cm=round(base*100,4))

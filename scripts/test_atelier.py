@@ -51,7 +51,7 @@ class DesignTest(unittest.TestCase):
     def test_examples(self):
         folder=Path(__file__).resolve().parent.parent/'references'
         import json
-        for name in ('claude','sora','ren','mizuki','akane'):
+        for name in ('claude','sora','ren','mizuki','akane','kaito','nagi'):
             card=validate(json.loads((folder/(name+'.json')).read_text('utf8')))
             self.assertEqual(card,rebuild_card(card))
 
@@ -64,6 +64,49 @@ class DesignTest(unittest.TestCase):
                     self.assertEqual(rebuild_card(card),card)
                     self.assertNotIn('head_scale',card)
                     self.assertEqual(card['height_cm'],168)
+
+    def test_identity_bounds(self):
+        from design import IDENTITY
+        anime=dict(self.card,style='anime')
+        for key,(lo,hi) in IDENTITY.items():
+            for x in (lo,hi):
+                parsed=validate(dict(anime,identity={key:x}))
+                self.assertEqual(parsed['identity'][key],x)
+                self.assertEqual(rebuild_card(parsed),parsed)
+            for x in (lo-.001,hi+.001,True,None,float('nan'),'1.0'):
+                with self.subTest(key=key,x=x),self.assertRaises(ValueError):
+                    validate(dict(anime,identity={key:x}))
+
+    def test_identity_defaults(self):
+        anime=dict(self.card,style='anime')
+        base=validate(anime)
+        self.assertEqual(base['earrings'],'drop')
+        self.assertEqual(base['blush'],'lines')
+        self.assertEqual(len(base['identity']),12)
+        for key,value in base['identity'].items():
+            self.assertEqual(value,0 if key in ('brow_angle','eye_tilt') else 1)
+        for extra in ({'identity':[]},{'identity':{'typo':1}},{'earrings':'gold'},{'blush':'red'}):
+            with self.assertRaises(ValueError):
+                validate({**anime,**extra})
+        with self.assertRaises(ValueError):
+            validate(dict(self.card,identity={}))
+
+    def test_matched_pair(self):
+        import json
+        folder=Path(__file__).resolve().parent.parent/'references'
+        a,b=[validate(json.loads((folder/(n+'.json')).read_text('utf8'))) for n in ('kaito','nagi')]
+        for key in ('request','name','inferred'):
+            a.pop(key)
+            b.pop(key)
+        self.assertNotEqual(a.pop('identity'),b.pop('identity'))
+        self.assertEqual(a,b)
+
+    def test_courier_mix(self):
+        for hair in ('swept','bob','long'):
+            for outfit in ('orbit','trousers','courier'):
+                for earrings in ('none','stud','drop'):
+                    c=validate(dict(self.card,style='anime',hair=hair,outfit=outfit,earrings=earrings))
+                    self.assertEqual(c,rebuild_card(c))
 
     def test_anime_invalid(self):
         for k,v in [('heads',6.7),('heads',8.1),('heads',True),('height_cm',200),

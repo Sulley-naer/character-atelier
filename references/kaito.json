@@ -1,0 +1,41 @@
+{
+  "name": "Kaito",
+  "request": "成年男性，夜航邮差。深墨蓝短发，偏分碎发，浓眉琥珀眼，方下颌，宽肩，朱红围巾，深蓝制服和黄铜飞翼章。",
+  "inferred": "将邮差装做成短款立领夹克，斜襟、腰封、长裤和系带靴。",
+  "style": "anime",
+  "height_cm": 183,
+  "heads": 7.7,
+  "hair": "swept",
+  "outfit": "courier",
+  "pin": "none",
+  "earrings": "none",
+  "expression": "quiet",
+  "blush": "none",
+  "identity": {
+    "jaw": 1.26,
+    "chin": 1.38,
+    "nose": 1.34,
+    "eye_gap": 0.96,
+    "eye_open": 0.63,
+    "eye_tilt": 0.012,
+    "brow_weight": 1.83,
+    "brow_angle": 0.033,
+    "mouth_width": 1.28,
+    "shoulders": 1.24,
+    "waist": 1.13,
+    "neck": 1.22
+  },
+  "palette": {
+    "hair": "233352",
+    "shadow": "101930",
+    "highlight": "587494",
+    "skin": "F4C29F",
+    "dress": "303F59",
+    "ribbon": "152138",
+    "eyes": "AB5218",
+    "iris_light": "FFB431",
+    "accent": "D3422D",
+    "gold": "F6BF6A",
+    "boots": "452E32"
+  }
+}

@@ -13,6 +13,25 @@ PALETTE = dict(hair='E57740', shadow='AD4229', highlight='FFAC59', eyes='AC4A16'
                dress='FFF0DB', ribbon='30202A', accent='E87328', gold='F2AF51',
                boots='FFEDD4', skin='FFE1CE')
 SCALES = {'head_scale':(.76,1.06), 'width_scale':(.90,1.20), 'leg_scale':(.85,1.55), 'eye_scale':(.88,1.1)}
+IDENTITY = {
+    'jaw': (.90, 1.30), 'chin': (.8, 1.45), 'nose': (.7, 1.45),
+    'eye_gap': (.93, 1.07), 'eye_open': (.60, 1.08), 'eye_tilt': (-.016, .018),
+    'brow_weight': (.75, 2), 'brow_angle': (-.02, .04), 'mouth_width': (.85, 1.32),
+    'shoulders': (.94, 1.25), 'waist': (.94, 1.15), 'neck': (.94, 1.24)
+}
+
+
+def identity(values):
+    check_fields(values, IDENTITY, 'identity')
+    result = {}
+    for key, (low, high) in IDENTITY.items():
+        value = values.get(key, 0 if low < 0 else 1)
+        require(type(value) in (int, float) and low <= value <= high,
+                f'identity.{key} range {low} to {high}')
+        result[key] = value
+    return result
+
+
 VIEWS = ('front', 'side', 'back', 'sheet')
 
 
@@ -51,13 +70,16 @@ def validate(card, folder=Path('.')):
     style=card.get('style','chibi')
     require(style in ('anime','chibi'),'Unknown style')
     anime=style=='anime'
-    choices=CHOICES if not anime else dict(hair=('long','bob'),outfit=('orbit','trousers'),
+    choices=CHOICES if not anime else dict(hair=('long','bob','swept'),outfit=('orbit','trousers','courier'),
+        earrings=('drop','stud','none'),blush=('lines','none'),
         pin=('left','right','none'),expression=CHOICES['expression'])
     scales=SCALES if not anime else dict(heads=(6.8,8.0),height_cm=(150,195),width_scale=(.93,1.10),eye_scale=(.9,1.06))
-    check_fields(card, [*choices,'name','request','inferred','palette',*scales,'references','style'], 'design')
+    check_fields(card, [*choices,*(['identity'] if anime else []),'name','request','inferred','palette',*scales,'references','style'], 'design')
     result = {k:note(card.get(k),k) for k in ('name','request','inferred')}
     require(len(result['name'].encode()) <= 36, 'Use a short character name')
     result["style"]=style
+    if anime:
+        result['identity']=identity(card.get('identity',{}))
     for key, options in choices.items():
         default = 'plain' if key=='back' and result['outfit']!='gown' else options[0]
         v = card.get(key, default)

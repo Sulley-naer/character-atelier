@@ -15,26 +15,27 @@ def relief(x,z):
     return .048*exp(-((z-.303)/.044)**2-(x/.037)**2)+.017*exp(-((z-.369)/.074)**2-(x/.026)**2)
 
 
-def front(x,z):
-    for low,high in zip(PROFILE,PROFILE[1:]):
+def surface(x,z,profile,nose):
+    for low,high in zip(profile,profile[1:]):
         if z<=high[0]:
             f=(z-low[0])/(high[0]-low[0])
             a,y,d=[u*(1-f)+v*f for u,v in zip(low[1:],high[1:])]
-            return y-d*sqrt(max(0,1-(x/a)**2))-relief(x,z)
+            return y-d*sqrt(max(0,1-(x/a)**2))-nose*relief(x,z)
     return 0
 
 
-def blink(o,lash=False):
+def blink(o,front,shape,lash=False):
     o.shape_key_add(name='Basis')
     key=o.shape_key_add(name='Blink')
     for pt in key.data:
         x,y,z=pt.co
-        u=(abs(x)-.154)/.108
+        u=(abs(x)-.154*shape["eye_gap"])/.108
         h=.405+.018*u*u+.006*u
         if lash:
             h+=.52*(z-C-.491-.006*u+.05*u*u)
         else:
             h+=.018*(z-C-.435)
+        h=.437+(h-.437)*shape["eye_open"]+shape["eye_tilt"]*u
         pt.co.z=C+h
         pt.co.y=front(x,h)+(.055 if not lash else -.026)
     for f,v in [(1,0),(16,0),(19,1),(22,0),(49,0)]:
@@ -45,12 +46,32 @@ def blink(o,lash=False):
 def face(c):
     collection('02   FACE  |  Portrait')
     rows=[]
-    for z,r,y,d in PROFILE:
+    shape=c['identity']
+    profile=[]
+    sections=PROFILE
+    if shape['nose']!=1:
+        # Sample the bridge and tip near the nose ink, also in profile.
+        sections=PROFILE[:5]+[(.278,.323,-.014,.339),(.291,.328,-.01,.345),
+            (.303,.332,-.006,.35),(.317,.337,-.003,.356)]+PROFILE[5:]
+    for z,r,y,d in sections:
+        # Retain the hairline and skull. Broaden the mandibular angle and
+        # chin separately, smoothly merging back into the cheek contour.
+        jaw=max(0,1-abs(z-.122)/.227)
+        chin=max(0,1-z/.133)
+        width=1+(shape['jaw']-1)*jaw+(shape['chin']-1)*chin
+        profile.append((z,r*width,y-.036*chin*(shape['chin']-1),d))
+    def front(x,z):
+        return surface(x,z,profile,shape['nose'])
+    def eye(x,z):
+        u=(x-.154)*size
+        return (.154*shape['eye_gap']+u,
+                .437+(z-.437)*size*shape['eye_open']+shape['eye_tilt']*u/.108)
+    for z,r,y,d in profile:
         row=[]
         for j in range(96):
             a=TAU*j/96
             x=r*sin(a)
-            row.append((x,y-d*cos(a)-max(0,cos(a))*relief(x,z),C+z))
+            row.append((x,y-d*cos(a)-max(0,cos(a))*shape["nose"]*relief(x,z),C+z))
         rows.append(row)
     grid('Face',rows,'skin',H)
     for s,t in SIDES:
@@ -64,13 +85,13 @@ def face(c):
                 for j in range(40):
                     a=TAU*j/40
                     dx=r*cos(a)
-                    px=s*(.154+(x-.154+w*dx)*size)
-                    pz=.437+(z-.437+h*r*sin(a)*(1-.39*dx*dx if almond else 1)+(.011*dx if almond else 0))*size
+                    px,pz=eye(x+w*dx,z+h*r*sin(a)*(1-.39*dx*dx if almond else 1)+(.011*dx if almond else 0))
+                    px*=s
                     row.append((px,front(px,pz)-depth+.002*r*r,C+pz))
                 circles.append(row if s<0 else list(reversed(row)))
             o=grid(name+t,circles,m,H,caps=False)
             if animated:
-                blink(o)
+                blink(o,front,shape)
             return o
         disc('White',.154,.437,.114,.064,.006,'Ivory',True)
         disc('Eye',.15,.441,.058,.068,.010,'Ink')
@@ -80,30 +101,71 @@ def face(c):
         disc('Star',.127,.473,.016,.014,.022,'Ivory')
         disc('Glint',.173,.411,.008,.007,.023,'Ivory')
         disc('Fleck',.137,.393,.005,.008,.022,'Ivory')
-        def line(n,pts,w,m,eye=False):
+        def line(n,pts,w,m,on_eye=False):
             a=[]
             for x,z,k in pts:
-                if eye:
-                    x=.154+(x-.154)*size
-                    z=.437+(z-.437)*size
-                a.append((s*x,front(x,z)-(.026 if eye else .007),C+z,k))
+                if on_eye or (n=='Lid' and (shape['eye_gap']!=1 or shape['eye_open']!=1 or shape['eye_tilt'])):
+                    x,z=eye(x,z)
+                elif n=='Brow':
+                    z+=shape['brow_angle']*(x-.155)/.1+.082*(shape['eye_open']-1)
+                    x+=.154*(shape['eye_gap']-1)
+                a.append((s*x,front(x,z)-(.026 if on_eye else .007),C+z,k))
             return path(n+t,a,w,m,H,.57,N=8)
         blink(line('Lash',[(.038,.423,.06),(.079,.473,.61),(.144,.499,.98),(.215,.495,1.1),
-            (.257,.471,.96),(.284,.486,.02)],.011,'Ink',True),True)
-        blink(line('Wing',[(.223,.49,.72),(.267,.493,.55),(.287,.507,.01)],.007,'Ink',True),True)
+            (.257,.471,.96),(.284,.486,.02)],.011*shape['eye_open']**.7,'Ink',True),front,shape,True)
+        blink(line('Wing',[(.223,.49,.72),(.267,.493,.55),(.287,.507,.01)],.007*shape['eye_open'],'Ink',True),front,shape,True)
         blink(line('Waterline',[(.071,.393,.01),(.134,.372,.55),(.196,.383,.63),
-                    (.246,.413,.97),(.264,.46,.075)],.004,'Ink',True))
+                    (.246,.413,.97),(.264,.46,.075)],.004,'Ink',True),front,shape)
         line('Lid',[(.078,.501,.04),(.141,.522,.85),(.211,.517,.01)],.003,'rose')
-        line('Brow',[(.071,.548,.34),(.154,.571,1),(.217,.566,.7),(.248,.548,.02)],.009,'shadow')
+        line('Brow',[(.071,.548,.34),(.154,.571,1),(.217,.566,.7),(.248,.548,.02)],.009*shape['brow_weight'],'shadow')
+        if c['blush']=='none':
+            continue
         for i in range(3):
             x=.205+.018*i
             line('Blush',[(x,.331,.12),(x+.009,.346,1),(x+.014,.356,.02)],.0036,'rose')
     def lip(n,pts,r,m):
+        if n!='Nose':
+            pts=[(x*shape['mouth_width'],z,k) for x,z,k in pts]
         path(n,[(x,front(x,z)-.005,C+z,k) for x,z,k in pts],r,m,H,.75,N=8)
     h=.185 if c['expression']=='smile' else .162
     lip('Mouth',[(-.078,h,.05),(-.037,.164,.94),(0,.159,.81),(.036,.164,.85),(.078,h,.04)],.0052,'Lip')
     lip('Lip',[(-.024,.14,.01),(.001,.139,1),(.025,.143,.01)],.004,'rose')
     lip('Nose',[(.001,.3,.1),(.009,.289,1),(.017,.288,.01)],.004,'rose')
+
+
+def swept(lock):
+    """Short cut with an exposed temple, tapered nape and broken part."""
+    for s,t in SIDES:
+        for i in range(7):
+            a=.094+.236*i
+            x=.38*sin(a)
+            y=.053+.428*cos(a)
+            lock('Nape'+t,side0(s,[(.13,.112,1.01,.39),(.79*x,.84*y,.84,.95),
+                (x,y,.604,1.08),(x*1.018,y,.443,1),(x*.94,y-.055,.187+.18*sin(a),.74),
+                (x*1.08,y-.114,-.007+.231*sin(a)+.113*(i%2),.014)]),.09,'shadow' if i%3==1 else 'hair',.82)
+        lock('Temple'+t,side0(s,[(.12,-.128,.995,.53),(.304,-.18,.861,1),
+            (.35,-.192,.664,1),(.344,-.17,.49,.61),(.323,-.179,.346,.02)]),.072)
+        for i in range(3):
+            h=.782-i*.134
+            lock('Taper'+t,side0(s,[(.269,-.191,h+.121,.31),(.364,-.14,h,.96),
+                (.409,-.086,h-.084,.74),(.486-.013*i,-.028,h-.077,.013)]),.071)
+    # Sweep from the character's left to the right, leaving one brow visible.
+    for i,(root,mid,end,z,w) in enumerate([
+            (.05,-.247,-.37,.446,.091),(.119,-.132,-.291,.515,.091),
+            (.153,.004,-.191,.468,.079),(.116,.078,-.061,.584,.066),
+            (.194,.245,.34,.535,.082),(.156,.189,.302,.616,.056)]):
+        def y(x): return -.422+1.13*x*x
+        lock('Sweep',[(root,-.114,1.031,.35),(.6*mid+.4*root,-.283,.968,.95),
+            (mid,y(mid)+.038,.795+.008*i,1.12),(.64*mid+.36*end,y(.64*mid+.36*end),.695,.87),
+            (end,y(end)-.006,z,.018)],w,'hair',.69)
+        x=.86*mid+.14*end
+        lock('Sheen',[(mid,y(mid)+.006,.848,.015),(x,y(x)-w*.68+.018,.784,1),
+            (.68*mid+.32*end,y(.68*mid+.32*end)-w*.6,.714,.01)],.009,'highlight')
+    lock('Forelock',[(.16,-.22,.955,.18),(.103,-.384,.795,1),
+         (.026,-.459,.646,.71),(-.018,-.457,.529,.01)],.033)
+    for i in range(3):
+        lock('Wind',[(.159,-.027,.937,.37),(.006,-.096,1.048,.99),
+            (-.151-i*.061,-.098,1.118-i*.063,.64),(-.272-i*.067,-.098,1.062-i*.061,.014)],.04)
 
 
 def hair(c):
@@ -114,11 +176,16 @@ def hair(c):
         for k in range(80):
             a=TAU*k/80
             f=(.014+.986*j/14)*(1.2+1.54*(1-max(0,cos(a))**2))
+            if c['hair']=='swept':
+                # Raise the hairline in front of the ear and taper the nape.
+                f=(.014+.986*j/14)*(1.19+.48*sin(a)**2+1.03*max(0,-cos(a)))
             row.append((.398*sin(a)*sin(f),.046-.449*sin(f)*cos(a),C+.515+.548*cos(f)))
         rows.append(list(reversed(row)))
     grid('Crown',rows,'hair',H,caps=False)
     def lock(n,pts,w,m='hair',depth=.52):
         return path(n,[(x,y,C+z,r) for x,y,z,r in pts],w,m,H,depth,14,6)
+    if c['hair']=='swept':
+        return swept(lock)
     short=c['hair']=='bob'
     for s,t in SIDES:
         for i in range(6):
@@ -168,6 +235,11 @@ def ornaments(c):
     collection('04   ORBIT  |  Hairpin & earrings')
     for s,t in SIDES:
         x=s*.391
+        if c['earrings']=='none':
+            continue
+        if c['earrings']=='stud':
+            oval('StudEar'+t,(x,-.035,C+.313),(.023,.023,.023),'gold')
+            continue
         path('Earring'+t,[(s*.365,-.019,C+.351),(s*.414,-.079,C+.231)],.007,'gold')
         oval('Drop'+t,(s*.414,-.079,C+.189),(.022,.023,.063),'accent')
     if c['pin']=='none':

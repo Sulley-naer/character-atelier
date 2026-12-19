@@ -1,11 +1,11 @@
 ---
 name: character-atelier
-description: 用本地 Blender 生成和返修日系角色。在工程副本中根据原画和设计卡制作正常头身的日系动漫角色（6.8 至 8 头身，手指分控）或 Q 版角色，组合体型、发型和衣装，给兼容的旧角色加可拆罩裙与配饰，保留手改、动作和表情，单独调整并复用局部粗糙度，合并网格，导出 GLB 并检查骨骼和蒙皮。
+description: 用本地 Blender 生成和返修日系角色。在工程副本中根据原画和设计卡制作正常头身的日系动漫角色（6.8 至 8 头身，手指分控）或 Q 版角色，制作男性角色，独立调整下颌、眉眼、鼻口和肩腰颈，组合发型和衣装，给兼容的旧角色加可拆罩裙与配饰，保留手改、动作和表情，单独调整并复用局部粗糙度，合并网格，导出 GLB 并检查骨骼和蒙皮。
 ---
 
 # 角色制作与返修
 
-v0.5.0
+v0.6.0
 
 ## 识别本轮任务
 
@@ -33,7 +33,8 @@ python -X utf8 scripts/brief.py T25 T26 K04
 
 读 [运行说明](references/run.md) 再使用 scripts/atelier.py。只在新目录输出。不要把 worker.py 贴进用户当前场景。
 
-- 新建人物时，先阅读原画，辨认人物本人左右、发型、服装、配色和动作。正常比例或偏写实头身的日系人物先复制 [Mizuki 星轨裙](references/mizuki.json) 或 [Akane 长裤](references/akane.json)，保留 style 为 anime。按 height_cm 和 heads 调整身高与头身，身体宽度和眼睛分别用 width_scale 和 eye_scale 调整。用 create 生成后核对 proportions.json、九张图、52 骨骨架和手指。检查下颌、侧脸、发饰、肩肘、手腕、着地和挥手时的穿插。交付时说明 Blender 分色与 GLB 基础材质的区别。
+- 新建人物时，先阅读原画，辨认人物本人左右、发型、服装、配色和动作。正常比例的日系人物可复制 [Mizuki 星轨裙](references/mizuki.json) 或 [Akane 长裤](references/akane.json)，保留 style 为 anime。按 height_cm 和 heads 调整身高与头身，身体宽度和眼睛分别用 width_scale 和 eye_scale 调整。用 create 生成后核对 proportions.json、九张图、52 骨骨架和手指。检查下颌、侧脸、发饰、肩肘、手腕、着地和挥手时的穿插。交付时说明 Blender 分色与 GLB 基础材质的区别。
+- 需要成年男性或区分相似角色时，参考 [Kaito](references/kaito.json) 和 [Nagi](references/nagi.json)。先按人物特征调整 identity 的下颌、下巴、鼻梁、眉眼、嘴宽与肩腰颈。发型和服装可独立换。保留同一人物时沿用设计卡中的 identity、头身和眼睛大小。需要比较时固定发色、服装、镜头和表情，查看 face、profile、front 与 proportions.json 中的 traits，复查眼睑闭合和肩膀抬起时的轮廓。
 - Q 版沿用 style 为 chibi 或未指定风格的卡。按服装复制 [礼裙](references/claude.json)、[飞行员](references/ren.json) 或 [水手装](references/sora.json) 设计卡到任务目录，分别写清需求、可见事实和推断。用 create 生成可编辑工程、GLB 和六张视图。通过 head_scale、width_scale、leg_scale 调整头部、身宽和腿长。检查参考图与实际图的差异，重点看侧脸、发束与肩膀、袖口与手腕、靴底和挥手。需要改变结构时继续调整造型，不能仅替换卡片里的文字或名字。
 - 交付前用 rig-check 配对检查最终 .blend 和 .glb。create、wardrobe 和 compact 已自动运行这一步。换过任何一个文件都要重测。正常头身另查 surfaces.json 的逐帧网格和手指权重，跳过时明确说明。留存 rig-report.json 和两个文件的哈希，说明实测的具体环境。
 - 仅当 outfit 为 gown 或旧版礼裙时才可叠加罩裙。加装时，从最新手改的分件工程用 wardrobe 生成两组独立附件。不要用设计卡重建手改版。检查原件保护、穿插、关掉附件和恢复后的画面。不要把显隐当作物理穿脱。
