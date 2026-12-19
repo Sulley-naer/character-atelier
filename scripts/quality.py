@@ -177,6 +177,17 @@ def clay_blockers(info, *, constructed=False, diagnostics=False, relief=False):
         issues.extend(blink_review.issues(eyes))
         if not isinstance(eyes,dict) or eyes.get('status')!='pass' or eyes.get('blockers')!=[]:
             issues.append('眨眼几何检查未通过')
+    formed='face_form' in info or 'face_form_required' in info
+    if formed:
+        import face_review
+        required |= face_review.VIEWS
+        data=info.get('face_form')
+        issues.extend(face_review.issues(data))
+        issues.extend(face_review.view_issues(views,info.get('meshes')))
+        if (info.get('face_form_required') is not True or not isinstance(data,dict)
+                or data.get('status')!='pass' or data.get('blockers')!=[]
+                or 'portrait' not in info or 'blink_geometry' not in info):
+            issues.append('头脸曲面、眼睑和睫毛检查未通过')
     if 'portrait' in info or 'portrait_required' in info:
         import portrait_review
         required |= portrait_review.VIEWS
@@ -219,6 +230,8 @@ def clay_blockers(info, *, constructed=False, diagnostics=False, relief=False):
         if sample.get('frame') != frame:
             issues.append(f'{name} 取帧有误，应为 {frame:g}')
         failed = CORE_BLINK - set(values)
+        if formed:
+            failed |= face_review.PARTS - set(values)
         for part, value in values.items():
             if type(value) not in (float,int) or not abs(value-target) <= .001:
                 failed.add(part)
@@ -288,6 +301,10 @@ def state(folder, *, parent=False):
         if 'blink_geometry' in report or 'blink_geometry' in info:
             require(report.get('blink_geometry') and isinstance(info.get('blink_geometry'),dict)
                     and report['blink_geometry']==info['blink_geometry'].get('status'),'Missing eye aperture evidence')
+        if 'face_form' in design or 'face_form' in report or 'face_form' in info:
+            require(info.get('face_form_required') is True and report.get('face_form')
+                    and isinstance(info.get('face_form'),dict)
+                    and report['face_form']==info['face_form'].get('status'),'Missing facial volume evidence')
         if 'portrait' in design and info.get('portrait_required')!=design['pin']:
             issues.append('正面眼部与发饰检查缺失或左右不符')
         if relief and isinstance(info.get('relief'),dict):

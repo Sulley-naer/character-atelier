@@ -58,6 +58,9 @@ def base(folder):
     rig=read(folder/'rig-report.json')
     motion_review.audit_rig(rig,card['style']=='anime')
     tracks=motion_review.clip(folder/'character.glb',rig)
+    if 'face_form' in card:
+        import face_review
+        face_review.correctives(tracks,required=True)
     report=read(folder/'report.json')
     require(all(report.get(k)=='pass' for k in ('wave','blink','restored')), 'Missing movement tests')
     require(current['reviews'].keys()==q.STAGES.keys(), 'Incomplete stage decisions')

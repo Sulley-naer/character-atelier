@@ -97,6 +97,23 @@ def portable(folder,other):
             ('wrong provenance','records/reviews.json',['history',0,'blend_sha256'],'f'*64),
             ('missing actions','records/reopened.json',['actions'],0)]:
             stale(case,file,changed(clone/file,keys,new))
+        reopened=quality.read(clone/'records/reopened.json')
+        if 'face_form' in reopened:
+            file='records/reopened.json'
+            for case,keys,new in [
+                ('missing lid frames',['face_form','frames'],{}),
+                ('floating lash',['face_form','frames','17.5','SM_Lash.R','lift'],.06),
+                ('slipped eyelid',['face_form','slides','18','SM_UpperRim.L/SlideLate'],0),
+                ('flat upper lip',['face_form','features','upper_lip'],0)]:
+                stale(case,file,changed(clone/file,keys,new))
+        if 'strokes' in reopened:
+            file='records/reopened.json'
+            for case,keys,new in [
+                ('buried brow',['strokes','4','SM_Brow.L'],[-.003,.001]),
+                ('lifted nose',['strokes','8','SM_Nose'],[.004,.01]),
+                ('absent contact row',['strokes','7'],{}),
+                ('missing attachment',['strokes'],None)]:
+                stale(case,file,changed(clone/file,keys,new))
         if 'final' in meta['views']:
             for case,file,keys,new in [
                 ('rejected','records/reviews.json',['variations',-1,'decision'],'rejected'),

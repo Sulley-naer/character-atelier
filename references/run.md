@@ -1,4 +1,4 @@
-# 本地执行与复核 · v1.0.0
+# 本地执行与复核 · v1.1.0
 
 本版测试组合为 Windows、Python 3.10 以上标准库、Blender 5.3.1 和 Blender 自带的 glTF 导入导出功能。示例使用 Cycles CPU，不需要外部账号。在技能文件夹中调用以下命令。优先传 --blender 指向可执行文件，也可设置进程环境变量 BLENDER_EXE，或从 PATH 查找 Blender。每个 --out 必须指向全新、可写、非技能目录的路径，避免覆盖。
 
@@ -100,6 +100,37 @@ python -X utf8 scripts/atelier.py create ../review/moon/rebuild.json --out ../re
 | `pin`、`expression` | 月牙饰在人物本人左 left、右 right 或禁用 none，微笑 smile 或安静 quiet。默认 left 和 smile |
 | `earrings`、`blush` | 耳坠 drop、耳钉 stud 或无 none，腮红线 lines 或无 none。默认 drop 和 lines |
 | `identity` | 可选对象，未填字段使用原版比例。仅限 anime |
+
+### 1.1 的头脸白模与动态眼睑
+
+需要能从侧面看出鼻唇结构的新角色，复制 [琥珀](kohaku-110.json) 或 [树](itsuki-110.json) 到任务目录。普通 anime 卡也可增加 `"face_form": {}`。保留已有的 portrait、silhouette、relief、construction、sculpt、physique 和 identity，缺省项按设计卡补齐。Q 版沿用原眼片方案。
+
+```text
+python -X utf8 scripts/atelier.py create references/kohaku-110.json --out work/kohaku-white --diagnostics --size 640 --samples 12
+python -X utf8 scripts/atelier.py create references/itsuki-110.json --out work/itsuki-white --diagnostics --size 640 --samples 12
+python -X utf8 scripts/gallery.py work/kohaku-white work/itsuki-white --out work/heads.html --label 琥珀 --label 树
+python -X utf8 scripts/quality.py status work/kohaku-white
+```
+
+初始值均为 1。先调 identity 的轮廓和 sculpt 的五官位置，再定局部厚度。用原画的斜侧或侧面判断嘴、下巴和鼻底之间的关系。单张正面图推测的深度要单独注明。
+
+| face_form 字段 | 范围 | 查看部位 |
+| --- | --- | --- |
+| brow_ridge | 0.55–1.48 | 眉弓与上眼窝转折 |
+| lid_rim | 0.72–1.26 | 睑缘宽度和卷入眼眶的弧度 |
+| nose_wing | 0.76–1.22 | 鼻翼横向体积和鼻底切面 |
+| lip_arch | 0.53–1.55 | 上唇弓与中央凹点 |
+| upper_lip | 0.69–1.24 | 上唇体积 |
+| lower_lip | 0.68–1.23 | 下唇体积 |
+| chin_pad | 0.52–1.47 | 下唇下方至颏部的过渡 |
+
+保留 31 张 portrait 视角，另加 6 张。skin_form、skin_profile、skin_lips 只渲染 SM_Face，检查素面体积。眼眶在独立脸部视图中没有眼片和描线。lid_open、lid_half、lid_shut 追踪同一只眼睛，分别在第 1、17.5、19 帧近看眼睑和睫毛。再用 face、halfblink、blink 检查双眼。纯诊断的 --no-render 不能启色。
+
+clay.json 中的 face_form 以头高为单位。检查真实皮肤上的鼻底、左右鼻翼、唇沟与上下唇、颏部起伏和唇线贴合。在头骨坐标中重测 10 个时点的眼片与眼睑边界、睫毛截面以及实际形态键。每只眼的 16 个分件保留 Blink、SlideEarly 和 SlideLate，后两项只修正深度。交换文件只在整数帧采样，半帧由播放器插值。不要独立删去滑动修正或把 96 路基础通道当作 96 种表情。perform 的 Smile、Curious、Focus 仍是另外的表情。
+
+在 face_form 动作版，鼻线跟随面部运动，眉线沿眉弓调整抬升幅度和深度。contacts.json 的 strokes 记录 49 帧中左右眉、鼻线、嘴缝和下唇各段中心与面部的前后距离。交付时会在重开的文件上复测。这项检查只覆盖描线中心。还要看斜侧、转头和抬眉的实际画面，确认眉毛末端、脸部饰物和头发没有相互遮挡。
+
+脸部是连续闭口曲面，眼睑和眼片是可独立调整的分层网格。保留分件与局部顶点顺序便于复测，改变布线后需另做对应检查。这里没有可张开的嘴、牙齿、眼球转动或语音驱动。请单独复核发束压眼、眼神方向、耳饰、口角和不同角度的遮挡。新版本可以校验 1.0 的交付，旧母版无需重新生成。检查和交付依然按六阶段顺序执行。
 
 ### 0.14 的半闭眼与动作检查
 

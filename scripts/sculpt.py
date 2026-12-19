@@ -10,7 +10,7 @@ def bell(t):
     return exp(-t*t)
 
 
-def sections(shape, detail):
+def sections(shape, detail, refined=False):
     # Cubic interpolation through measured levels keeps the jaw and cheek
     # continuous. Keep the original levels for comparing cross sections.
     anchors=[]
@@ -28,7 +28,8 @@ def sections(shape, detail):
     for i,(a,b) in enumerate(zip(anchors,anchors[1:])):
         p,q=anchors[max(0,i-1)],anchors[min(i+2,len(anchors)-1)]
         h=b[0]-a[0]
-        count=max(3,round(h*88))
+        density=340 if refined and a[0]<.39 else 148 if refined and a[0]<.6 else 88
+        count=max(3,round(h*density))
         for k in range(count):
             t=k/count
             values=[]
@@ -58,7 +59,10 @@ def portrait_mesh(c):
     collection('02   FACE  |  Sculpt')
     a,f=c['identity'],c['sculpt']
     detail=c.get('portrait')
-    ring=sections(a,f)
+    formed='face_form' in c
+    if formed:
+        import face_form
+    ring=sections(a,f,formed)
     levels=[p[0] for p in ring]
     eye_z=.438+f['eye_level']
     lip_z=.160+f['lip_height']
@@ -83,6 +87,8 @@ def portrait_mesh(c):
             plane=detail['cheek_plane']
             cheekbone=.011*cheek*bell((z-.324)/.074)-.004*bell((abs(x)-.229)/.063)*bell((z-.242)/.058)
             orbit+=eye*.006*bell((z-eye_z)/.046)-.003*eye*bell((z-eye_z+.055)/.021)
+            if formed:
+                return face_form.volumes(c,x,z,tip,bridge,orbit,cheekbone)
             mouth+=.004*bell(x/.069)*bell((z-lip_z+.017)/.015)
             mouth-=.002*bell(x/.017)*bell((z-lip_z-.042)/.033)
             return tip+bridge+orbit+mouth*detail['lip_volume']+cheekbone*plane
@@ -96,8 +102,9 @@ def portrait_mesh(c):
     rows=[]
     for z,r,y,d in ring:
         row=[]
-        for j in range(144):
-            theta=TAU*j/144
+        columns=288 if formed else 144
+        for j in range(columns):
+            theta=TAU*j/columns
             x=r*sin(theta)
             row.append((x,y-d*cos(theta)-max(0,cos(theta))*relief(x,z),C+z))
         rows.append(row)
@@ -106,6 +113,12 @@ def portrait_mesh(c):
         return path(name,[(x,front(x,z)-depth,C+z,k) for x,z,k in points],
                     r,mat,H,.55,N=8,steps=3)
     def mark(n,x,z,r,m):
+        if formed:
+            o=oval(n,(x,0,C+z),(r,r*.095,r*.90),m,N=12)
+            for p in o.data.vertices:
+                p.co.y+=front(p.co.x,p.co.z-C)-.00029
+            o.data.update()
+            return
         oval(n,(x,front(x,z)-(.0007 if detail else .002),C+z),
              (r,r*(.26 if detail else .64),r*.90),m,N=12)
     # Keep the ink close to the cheek. A shallow common lens gives the
@@ -133,6 +146,9 @@ def portrait_mesh(c):
             if visible:
                 h+=.58*(z-lid(u,True))
                 return h,front(x,h)-.021*separation
+            if formed:
+                # A common closed seam removes tiny glints even in side views.
+                return h,front(x,h)-.0075*separation
             # Keep the layers in depth order until they meet the lash.
             depth=max(.002*separation,min(.019*separation,front(x,z)-y))
             return h,front(x,h)-depth
@@ -161,7 +177,11 @@ def portrait_mesh(c):
             from sample import mesh
             verts=[p for row in rows for p in row]
             faces=[(p,p+1,p+42,p+41) for j in range(10) for p in range(j*41,j*41+40)]
-            animate(mesh(n+suffix,verts,faces,m,H),close)
+            obj=animate(mesh(n+suffix,verts,faces,m,H),close)
+            if formed:
+                face_form.slide(obj,front,C)
+        if formed:
+            face_form.rims(c,s,suffix,lid,front,close,C,H)
         cx=gap-.006*size
         rz=.065*f['iris']*size
         rx=.053*f['iris']*size
@@ -194,18 +214,23 @@ def portrait_mesh(c):
                     h=z-.74*(lid(u,True)-eye_z-slope*u+.46*opening*(1-u*u))
                     return h,front(x,h)-.004
                 animate(o,crease)
-        arc('Lash',-.999,1,True,.009*size,'Ink',visible=True)
-        arc('Waterline',-.84,.99,False,.0033,'Ink')
-        arc('Lid',-.68,.77,True,.0025,'Lip',.018)
-        wing=[(s*(gap+width*u),lid(u,True)+dz,k) for u,dz,k in
-              [(.70,0,.43),(.91,.003,1), (1.12,.021,.035)]]
-        animate(line('Wing'+suffix,wing,.008,'Ink',.021*separation),close,True)
+        if formed:
+            face_form.lashes(c,s,suffix,lid,front,close,C,H)
+        else:
+            arc('Lash',-.999,1,True,.009*size,'Ink',visible=True)
+            arc('Waterline',-.84,.99,False,.0033,'Ink')
+            arc('Lid',-.68,.77,True,.0025,'Lip',.018)
+            wing=[(s*(gap+width*u),lid(u,True)+dz,k) for u,dz,k in
+                  [(.70,0,.43),(.91,.003,1), (1.12,.021,.035)]]
+            animate(line('Wing'+suffix,wing,.008,'Ink',.021*separation),close,True)
         brow=[]
         for u,delta,k in [(-.85,-.009,.3),(-.54,.004,.93),(.15,.017,1),
                            (.57,.014,.66),(.95,-.003,.03)]:
             z=eye_z+opening+.047+delta+a['brow_angle']*u+f['brow_lift']*s
             brow.append((s*(gap+u*.096),z,k))
-        line('Brow'+suffix,brow,.0085*a['brow_weight'],'shadow')
+        stroke=line('Brow'+suffix,brow,.0085*a['brow_weight'],'shadow')
+        if formed:
+            face_form.fit_brow(stroke,front,C)
         if c['blush']=='lines':
             for i in range(3):
                 x=.191+i*.017
@@ -221,7 +246,23 @@ def portrait_mesh(c):
         u=(i-9)/9
         z=lip_z+(.023 if c['expression']=='smile' else .003)*u*u+f['smirk']*u
         z+=.003*bell((abs(u)-.31)/.23)
+        if formed:
+            z=face_form.mouth_line(c,u)
         mouth.append((u*.078*a['mouth_width'],z,.045+(1-abs(u)**2)**.72))
+    if formed:
+        # Reproject the linework after interpolation to keep the ink close
+        # even where the lip shape turns sharply.
+        def accent(name,pts,r,material,gap):
+            obj=line(name,pts,r,material,gap)
+            for v in obj.data.vertices:
+                v.co.y=front(v.co.x,v.co.z-C)-gap+(v.co.y-front(v.co.x,v.co.z-C)+gap)*.18
+            obj.data.update()
+        accent('Mouth',mouth,.0035,'Lip',.00134)
+        accent('Lip',[(x,face_form.mouth_line(c,x/(.078*a['mouth_width']))-.018,k)
+                      for x,k in [(-.033,.02),(-.017,.74),(.003,1),(.021,.71),(.031,.02)]],
+               .0023,'rose',.00079)
+        accent('Nose',[(.013,.274,.04),(.025,.271,.84),(.038,.272,.025)],.0024,'Lip',.00097)
+        return
     line('Mouth',mouth,.0049,'Lip')
     line('Lip',[(-.038,lip_z-.018,.02),(-.014,lip_z-.022,1),(.018,lip_z-.021,.65),(.037,lip_z-.018,.01)],.004,'rose')
     line('Nose',[(.004,.293,.02),(.014,.284,.93),(.024,.283,.04)],.003,'Lip',.002)

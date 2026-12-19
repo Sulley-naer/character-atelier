@@ -37,6 +37,42 @@ def points(obj):
     return a.reshape(-1,3).astype(float)
 
 
+def fit_ink(ob,basis,xyz,tree,unit):
+    """Keep stroke centres on curved skin, including the path towards each key."""
+    def surface(x,z):
+        pos=tree.ray_cast((x,-2*unit,z),(0,1,0),4*unit)[0]
+        if pos is None:
+            raise ValueError('Missing facial surface under '+ob.name)
+        return pos.y
+    brow=ob.name.startswith('SM_Brow')
+    original=basis.reshape(-1,8,3).mean(axis=1)
+    # The brow plane is almost stationary under the three expressions. Bound
+    # its chord error along the slide, keeping the whole arch in proportion.
+    # The full evaluated face is checked separately at every exported frame.
+    for scale in (1.,.90,.80,.70,.60,.50,.40,.30):
+        end=basis+scale*(xyz-basis)
+        for ring,start in zip(end.reshape(-1,8,3),original):
+            x,y,z=ring.mean(axis=0)
+            line=surface(x,z)-(.0044 if brow else .00118)*unit
+            if brow:
+                lo,hi=.0013*unit,.0072*unit
+                for i in range(1,12):
+                    t=i/12
+                    px=start[0]+t*(x-start[0])
+                    pz=start[2]+t*(z-start[2])
+                    clearance=surface(px,pz)-(start[1]+t*(line-start[1]))
+                    lo=max(lo,.0044*unit+(.0011*unit-clearance)/t)
+                    hi=min(hi,.0044*unit+(.0076*unit-clearance)/t)
+                if lo>hi:
+                    break
+                line+=.0044*unit-min(hi,max(lo,.0044*unit))
+            ring[:,1]+=line-y
+        else:
+            xyz[:]=end
+            return
+    raise ValueError('Brow path leaves the facial surface '+ob.name)
+
+
 def expressions(scene,card,control,unit,targets):
     import numpy as np
     chin=unit*(card['heads']-1)
@@ -45,6 +81,12 @@ def expressions(scene,card,control,unit,targets):
     gap=.152*card['identity']['eye_gap']
     # Move the same skin neighbourhood and its overlaid ink together.
     names=['SM_Face','SM_Mouth','SM_Lip','SM_Brow.L','SM_Brow.R']
+    formed='face_form' in card
+    if formed:
+        from mathutils.bvhtree import BVHTree
+        names.append('SM_Nose')
+        surfaces={}
+        polys=[p.vertices[:] for p in scene.objects['SM_Face'].data.polygons]
     names.extend(o.name for o in scene.objects if o.name.startswith(('SM_Freckle','SM_Blush','SM_BeautySpot')))
     for name in names:
         obj=scene.objects[name]
@@ -84,6 +126,11 @@ def expressions(scene,card,control,unit,targets):
                     dz=(-.037 if card['expression']=='smile' else -.014)*corner+.002*middle
                     dy=-.002*middle
                 xyz+=unit*near[:,None]*np.stack([dx,dy,dz],axis=1)
+            if formed:
+                if name=='SM_Face':
+                    surfaces[kind]=BVHTree.FromPolygons(xyz.tolist(),polys)
+                elif name.startswith('SM_Brow') or name=='SM_Nose':
+                    fit_ink(obj,data,xyz,surfaces[kind],unit)
             if np.max(abs(xyz-data))>1e-6:
                 add(obj,kind,xyz,control[kind])
                 targets.setdefault(kind,[]).append(name)

@@ -17,7 +17,8 @@ import viewer
 from quality import digest, read, require, write
 
 SCHEMA='atelier-delivery-1'
-VERSION='1.0.0'
+VERSION='1.1.0'
+SUPPORTED=('1.0.0',VERSION)
 REQUIRED={'index.html','viewer.html','character.blend','character.glb','recovery/clay.blend',
           'records/reviews.json','records/rig-report.json','records/reopened.json','design.json'}
 
@@ -67,6 +68,10 @@ def check_binding(meta,data,summary,card):
             and (not record['eyes'] or 'eyes' in summary)
             and record['sculpt']==summary.get('high',{}).get('vertices'),'Different reviewed product')
     groups=meta['views']
+    if 'face_form' in card:
+        import face_review
+        require(meta['version']!='1.0.0' and face_review.VIEWS<=set(groups['white'])
+                and record['eyes'] is True and 'eyes' in summary,'Missing facial sculpt views')
     require({key:list(rows) for key,rows in record['views'].items()}==groups,
             'Views or order differ from reviewed product')
     for key,rows in record['views'].items():
@@ -152,6 +157,16 @@ def validate_reopen(summary,rig,card):
         eyes=summary['eyes']
         require(eyes['schema']=='atelier-aperture-2' and eyes['status']=='pass'
                 and not eyes['blockers'] and not blink_review.issues(eyes),'Eye closure failed on reopen')
+    if 'face_form' in card or 'face_form' in summary:
+        import face_review
+        data=summary.get('face_form')
+        require('face_form' in card and not face_review.issues(data)
+                and data.get('status')=='pass' and data.get('blockers')==[],
+                'Facial sculpt checks failed on reopen')
+    if 'strokes' in summary:
+        import face_review
+        require('face_form' in card and not face_review.stroke_issues(summary['strokes']),
+                'Invalid facial stroke attachment on reopen')
     if 'relief' in card:
         motion_review.high_check(summary['high'])
 
@@ -184,7 +199,7 @@ def verify(folder,*,source=None,reopen=None,expected=None):
     if expected is not None:
         require(expected.lower()==manifest_hash,'Wrong manifest fingerprint')
     meta=read(receipt)
-    require(meta['schema']==SCHEMA and meta['version']==VERSION,'Unexpected delivery format or version')
+    require(meta['schema']==SCHEMA and meta['version'] in SUPPORTED,'Unexpected delivery format or version')
     audit_files(folder,meta)
     files=meta['files']
     data=read(folder/'records/reviews.json')
@@ -214,6 +229,13 @@ def verify(folder,*,source=None,reopen=None,expected=None):
         require(last['visible']==rig['skinned_meshes'] and last['morphs']==rig['morph_channels'],
                 'Final movement or visible meshes changed')
     tracks=motion_review.clip(folder/'character.glb',rig)
+    if 'face_form' in card:
+        import face_review
+        face_review.correctives(tracks,required=True)
+        if any(step['operation']=='perform' for step in chain):
+            require(not face_review.stroke_issues(summary.get('strokes')) and
+                    all(name+'/'+kind in tracks for name in face_review.STROKES
+                        for kind in ('Smile','Curious','Focus')),'Missing facial stroke motion or contact')
     painted=None
     if 'paint' in summary or chain[1].get('surface') in ('satin','plum') and 'relief' in card:
         painted=read(folder/'records/painted.json')
@@ -236,6 +258,7 @@ def verify(folder,*,source=None,reopen=None,expected=None):
                 ('blend_sha256','glb_sha256','bones','frames','fps','skinned_meshes','morph_channels'))
                 and fresh['summary'].get('paint')==summary.get('paint') and fresh['painted']==painted
                 and fresh['summary'].get('recovery')==summary.get('recovery')
+                and ('strokes' in fresh['summary'])==('strokes' in summary)
                 and all(fresh['summary'][k]==summary[k] for k in ('meshes','packed','source_packed','actions'))
                 and ('eyes' in fresh['summary'])==('eyes' in summary),'Reopened files differ from receipt')
         audit_files(folder,meta)

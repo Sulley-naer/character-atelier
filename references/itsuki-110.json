@@ -1,0 +1,96 @@
+{
+  "name": "Itsuki",
+  "request": "成年男性草药师，收起的发髻插木簪，窄目平眉，交领窄袖与长裤，肩膀宽，身形修长。",
+  "inferred": "深棕发，松绿衣装与黄铜小件，保留轻微嘴角不对称和右眼下的痣。",
+  "style": "anime",
+  "hair": "chignon",
+  "outfit": "gi",
+  "pin": "none",
+  "earrings": "none",
+  "blush": "none",
+  "height_cm": 187,
+  "heads": 7.84,
+  "expression": "quiet",
+  "mark": "right",
+  "identity": {
+    "jaw": 1.22,
+    "chin": 1.27,
+    "nose": 1.29,
+    "eye_gap": 0.98,
+    "eye_open": 0.636,
+    "eye_tilt": 0.003,
+    "shoulders": 1.22,
+    "waist": 1.082,
+    "neck": 1.19,
+    "brow_weight": 1.82,
+    "mouth_width": 1.23
+  },
+  "sculpt": {
+    "cheeks": 0.96,
+    "jaw_angle": 0.66,
+    "lid_curve": -0.77,
+    "iris": 0.81,
+    "chin_depth": 0.74,
+    "eye_level": 0.009,
+    "lip_height": 0.004,
+    "smirk": -0.006,
+    "bridge": 1.26
+  },
+  "physique": {
+    "shoulder_drop": -0.04,
+    "hands": 1.1,
+    "ribcage": 1.13,
+    "upper_arm": 1.21,
+    "forearm": 1.12,
+    "stance": 1.23
+  },
+  "construction": {
+    "volume": 0.99,
+    "flow": 0.86,
+    "part": -0.11,
+    "definition": 1.18,
+    "folds": 0.82
+  },
+  "relief": {
+    "torso": 1.21,
+    "arms": 1.12,
+    "legs": 1.07,
+    "layering": 0.9,
+    "crease": 0.9
+  },
+  "silhouette": {
+    "tie_height": -0.52,
+    "fan": 0.88,
+    "bow": 0.745,
+    "fringe": -0.75,
+    "sleeve": 0.78
+  },
+  "palette": {
+    "hair": "533331",
+    "shadow": "2D1C2C",
+    "highlight": "905336",
+    "dress": "46796B",
+    "ribbon": "16293B",
+    "accent": "A55739",
+    "gold": "DBA858",
+    "boots": "412B29",
+    "eyes": "5A7453",
+    "iris_light": "BAC875",
+    "skin": "E8BA97"
+  },
+  "face_form": {
+    "upper_lip": 0.795,
+    "lower_lip": 0.82,
+    "brow_ridge": 1.38,
+    "nose_wing": 1.114,
+    "lip_arch": 0.652,
+    "chin_pad": 1.211,
+    "lid_rim": 1.083
+  },
+  "portrait": {
+    "nose_tip": 1.155,
+    "eye_depth": 1.06,
+    "lip_volume": 0.897,
+    "cheek_plane": 1.161
+  }
+}

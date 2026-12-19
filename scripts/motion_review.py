@@ -88,6 +88,8 @@ def clip(path, rig, visible=None):
         all(abs(v[i] - expected) < .000002 for i, expected in ((0, 0), (18, 1), (48, 0)))
         and all(abs(a-b) < .000002 for a, b in zip(v, blink['SM_Eye.L']))
         for v in blink.values()), 'Incomplete blink or unsynchronised eye layers')
+    from face_review import correctives
+    correctives(result)
     return result
 
 
@@ -166,7 +168,8 @@ def performance(data, plan, tracks, report):
                     'GLB differs from motion plan ' + k)
             expected.add(k)
             objects.add(name)
-    require(expected == {k for k in tracks if not k.endswith('/Blink')}
+    from face_review import correctives
+    require(expected == {k for k in tracks if not k.endswith('/Blink')}-correctives(tracks)
             and report['new_channels'] == len(expected) and report['modified_meshes'] == len(objects),
             'Motion count or targets changed')
 
@@ -194,6 +197,11 @@ def variant(folder, report, painted, rig, evidence):
         data = read(folder/'contacts.json')
         plan = read(folder/'performance.json')
         contacts(data, high)
+        if 'face_form' in read(folder/'design.json'):
+            import face_review
+            require(not face_review.stroke_issues(data.get('strokes'))
+                    and all('SM_Nose' in plan['targets'][k] for k in ('Smile','Curious','Focus')),
+                    'Missing or failed facial attachment')
         performance(data, plan, tracks, report)
         if 'HemLeft' in plan['targets']:
             views = views + ['flutter']

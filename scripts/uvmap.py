@@ -177,6 +177,15 @@ def sweep(obj,xyz,ids,*,fit_face=False):
             uv[idx,1]=.007+k*.016+layer[idx]*max(.0005,min(.009,delta*du/width))
             start=stop
         return uv,'cut-and-sewn',4 if wrapped else 6
+    if not wrapped and obj.name.startswith(('SM_UpperRim.','SM_LowerRim.')):
+        # The taper at both corners is part of the shape. Project it to the
+        # chart instead of stretching a rectangular strip over the ends.
+        flat=xyz[:,:,0,:].reshape(-1,3)[:,(0,2)]
+        extents=np.ptp(flat,axis=0)
+        factor=.97/extents.max()
+        uv[:]=.015+factor*(flat[ids]-flat.min(0))
+        obj['atelier_chart']=[.015,.015,*(extents*factor)]
+        return uv,'eye-patch',1
     if not wrapped:
         # Keep separate, nearly closed eye layers editable even where clipped.
         du,dv=min(.97,.97*aspect),min(.97,.97/aspect)

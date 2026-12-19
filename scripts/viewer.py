@@ -39,15 +39,21 @@ def build(folder, out=None, links=()):
     emit(folder,out,links,meta,sculpt)
 
 
+def has_expressions(doc):
+    keys={k for mesh in doc['meshes'] for k in mesh.get('extras',{}).get('targetNames',[])}
+    return {'Smile','Focus','Curious'}<=keys
+
+
 def variant(folder, out=None, links=()):
     folder=folder.resolve()
+    from surface_review import read_glb
     report,outfit=quality.verified_variant(folder)
     card=quality.read(folder/'design.json')
     rig=quality.read(folder/'rig-report.json')
     meta=dict(name=card['name'],height=card['height_cm']/100,heads=card['heads'],
               frame_count=rig['frames'],fps=rig['fps'],verified=True,hair=card['hair'],
               outfit=card['outfit'],painted=True,coat=outfit['jacket'] if outfit['state']=='on' else [],
-              expected=outfit['visible'],expressions=report['morph_channels']>28)
+              expected=outfit['visible'],expressions=has_expressions(read_glb(folder/'character.glb')[0]))
     emit(folder,out or folder/'viewer.html',links,meta,'')
 
 
@@ -61,7 +67,7 @@ def delivery_config(folder, card, clay, rig, painted):
     height=clay['span'][2] if q else card['height_cm']/100
     meta=dict(name=card['name'],height=height,heads=height/(face['ortho_scale']/1.75) if q else card['heads'],
               frame_count=rig['frames'],fps=rig['fps'],verified=True,hair=card['hair'],outfit=card['outfit'],
-              painted=True,expressions=rig['morph_channels']>28,expected=names,coat=[],
+              painted=True,expressions=has_expressions(doc),expected=names,coat=[],
               simple=not painted,chibi=q,faceCenter=face['target'][2],faceScale=face['ortho_scale'])
     if painted and painted['outfit']['state']=='on':
         meta['coat']=painted['outfit']['jacket']

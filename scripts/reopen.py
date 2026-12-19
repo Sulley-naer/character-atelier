@@ -29,6 +29,13 @@ def inspect(scene, source, snapshot, master_state):
     if scene.get('atelier_eyes') or 'sculpt' in card:
         result['eyes']=blink_review.measure(scene)
         require(result['eyes']['status']=='pass','Incomplete eye closure on delivery')
+    if 'face_form' in card:
+        import face_review
+        result['face_form']=face_review.measure(scene,card)
+        require(result['face_form']['status']=='pass','Invalid facial relief or lash on delivery')
+        if scene.get('atelier_performance'):
+            result['strokes']=face_review.strokes(scene,card)
+            require(not face_review.stroke_issues(result['strokes']),'Facial accents leave the skin')
     if scene.get('atelier_surface') and 'relief' in card:
         result['painted']=layers.painted(scene)
     return result

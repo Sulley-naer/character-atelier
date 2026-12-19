@@ -180,6 +180,8 @@ def clay_job(src, design=None):
     report=dict(views=views,measurements=measure,blend_sha256=before,
                 scope='clay review only',art_review='pending',rig='untested',delivery='pending',
                 geometry=info['geometry']['status'])
+    if 'face_form' in info:
+        report['face_form']=info['face_form']['status']
     if 'blink_geometry' in info:
         report['blink_geometry']=info['blink_geometry']['status']
         report['blink_protocol']=info['blink_geometry']['schema']
@@ -630,6 +632,10 @@ def package_check(folder):
             if recovery:
                 need(recovery['images']==sorted(final['images'].values()),'Packed recovery images changed')
                 summary['recovery']=recovery
+            if 'face_form' in final:
+                summary['face_form']=final['face_form']
+            if 'strokes' in final:
+                summary['strokes']=final['strokes']
             if 'eyes' in final:
                 summary['eyes']=final['eyes']
             if 'relief' in final['card']:

@@ -229,6 +229,10 @@ def review(cfg, folder):
         if S.get('atelier_eyes') or 'sculpt' in card:
             import blink_review
             report['blink_geometry']=blink_review.measure(S)
+        if 'face_form' in card:
+            import face_review
+            report['face_form_required']=True
+            report['face_form']=face_review.measure(S,card)
     if atelier and selected is None and (S.get('atelier_construction') or 'construction' in card):
         from construction_review import Inspection
         report['construction_required']=True
@@ -287,7 +291,8 @@ def review(cfg, folder):
     frame = studio(height, center, cfg['size'], cfg['samples'])
     def shot(name, target, angle, framing):
         from sculpt_review import VIEWS as DETAILS
-        frame(target, angle, framing, name in DETAILS)
+        from face_review import VIEWS as FACE_VIEWS
+        frame(target, angle, framing, name in DETAILS or name in FACE_VIEWS)
         S.render.filepath = str(folder/(name+'.png'))
         if bpy.ops.render.render(write_still=True) != {'FINISHED'}:
             raise RuntimeError('Render failed '+name)
@@ -321,6 +326,25 @@ def review(cfg, folder):
             finally:
                 for o in hidden:
                     o.hide_render=False
+        if 'face_form' in card:
+            # Keep the same matched camera for the entire close-up. Follow
+            # head motion in Blender, without writing to the master file.
+            rig=S.objects['SM_Face'].find_armature()
+            def head_world():
+                return rig.matrix_world @ rig.pose.bones['head'].matrix
+            S.frame_set(1)
+            initial=head_world().inverted()
+            focus=initial @ (fc+V((-.152,-.318,card['sculpt']['eye_level']-.025))*unit)
+            for name,angle,scale_f,offset in (
+                    ('skin_profile',90,.64,(0,-.256,-.215)),
+                    ('skin_lips',32,.59,(0,-.31,-.223)),
+                    ('skin_form',-26,1.16,(0,-.132,.005))):
+                isolated(name,lambda o:o.name=='SM_Face',fc+V(offset)*unit,angle,unit*scale_f)
+                report['views'][name]['isolated']='SM_Face'
+            for name,f in face_review.DETAILS.items():
+                S.frame_set(int(f),subframe=f-int(f))
+                shot(name,head_world() @ focus,-24,unit*.49)
+            S.frame_set(first)
         def foundation(o):
             return (o.get('atelier_role')=='body'
                     or o.name.startswith(('SM_Digit_','SM_Palm','SM_Sole','SM_Shoe','SM_Heel'))

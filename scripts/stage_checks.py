@@ -138,6 +138,11 @@ def contacts(scene,plan):
     finally:
         body.modifiers[0].levels=level
         scene.frame_set(1)
-    return dict(status='fail' if errors else 'pass',errors=errors,frames=rows,channels=stats,
+    extra={}
+    if 'face_form' in card:
+        import face_review
+        extra['strokes']=face_review.strokes(scene,card)
+        errors.extend(face_review.stroke_issues(extra['strokes']))
+    return dict(status='fail' if errors else 'pass',errors=errors,frames=rows,channels=stats,**extra,
         scope='Local basis deltas per channel. Level 1 tagged contacts and sleeve seams, '
-              'level 3 body against tagged parts and itself. Excludes face, boots, trim and lock-to-lock contacts.')
+              'level 3 body against tagged parts and itself. Excludes boots, trim and lock-to-lock contacts. Facial stroke centres are checked separately on face_form cards.')
