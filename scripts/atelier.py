@@ -111,28 +111,74 @@ def verify_demo(original,v1hash):
             'rollback':'V1 inventory restored','rendered':not args.no_render,'target_software':'untested','user_approval':'pending'}
     write(root/'report.json',result)
     print(json.dumps(result,indent=2))
+def rig_check(src,glb):
+    from rig_audit import compare
+    before=[sha(p) for p in (src,glb)]
+    launch('rig-source',src)
+    launch('rig-import',glb)
+    need(before==[sha(p) for p in (src,glb)],'Input changed during check')
+    report=compare(read(root/'rig-source.json'),read(root/'rig-import.json'))
+    report.update(blend_sha256=before[0],glb_sha256=before[1])
+    write(root/'rig-report.json',report)
+    print(json.dumps(report,indent=2))
+    need(report['status']=='pass','Review rig-report.json')
+
+def create(design):
+    from design import rebuild_card
+    for ref in design['references'].values():
+        ref['sha256']=sha(Path(ref['file']))
+    launch('create',design=design)
+    for ref in design['references'].values():
+        need(ref['sha256']==sha(Path(ref['file'])),'Reference changed')
+    write(root/'rebuild.json',rebuild_card(read(root/'design.json')))
+    src=root/'character.blend'
+    views=[] if args.no_render else ['hero','front','side','back','wave','blink']
+    launch('portraits',src,views=views,size=args.size,samples=args.samples,export=True)
+    for view in views:
+        need((root/(view+'.png')).stat().st_size>3000,'Incomplete view '+view)
+    rig_check(src,root/'character.glb')
+    frames=read(root/'rig-source.json')['frames']
+    need(frames['1']==frames['49'],'Rest pose not restored')
+    need(frames['1']['pose']['hand.R']!=frames['23']['pose']['hand.R'],'Wave missing')
+    for side in ['L','R']:
+        k='SM_Eye.'+side+'/Blink'
+        need([frames[str(f)]['morph'][k] for f in [1,19,49]]==[0,1,0],'Blink missing')
+    write(root/'report.json',dict(views=views,rig='pass',wave='pass',blink='pass',
+          restored='pass',art_review='pending',target_engine='untested'))
+
 def main():
     global exe,args,root
     ap=argparse.ArgumentParser(description=__doc__)
     ap.add_argument('--blender',default=os.getenv('BLENDER_EXE') or shutil.which('blender'))
     sub=ap.add_subparsers(dest='cmd',required=True)
-    for cmd in ['demo','inspect','finish']:
+    for cmd in ['demo','inspect','finish','create','rig-check']:
         p=sub.add_parser(cmd);p.add_argument('--out',required=True,type=Path)
         if cmd!='demo':p.add_argument('source',type=Path)
+        if cmd=='rig-check':p.add_argument('glb',type=Path)
         if cmd=='finish':
             p.add_argument('--target',required=True);p.add_argument('--slot',type=int,default=0);p.add_argument('--roughness',required=True,type=float)
-        if cmd=='demo':
+        if cmd in ('demo','create'):
             p.add_argument('--size',type=int,default=512);p.add_argument('--samples',type=int,default=8);p.add_argument('--no-render',action='store_true')
     args=ap.parse_args()
     if not args.blender:ap.error('Provide --blender, set BLENDER_EXE or add Blender to PATH')
     exe=str(Path(args.blender).expanduser().resolve())
     need(Path(exe).is_file(),'Set --blender to a Blender executable')
     root=args.out.resolve()
-    if args.cmd!='demo':
+    need(not root.is_relative_to(HERE.parent),'Use a new directory outside the skill')
+    if args.cmd not in ('demo','create'):
         src=args.source.resolve()
         need(src.is_file() and src.suffix.lower()=='.blend','Expected an existing .blend')
-    else:need(256<=args.size<=2048 and 1<=args.samples<=128,'Invalid render settings')
+        if args.cmd=='rig-check':
+            glb=args.glb.resolve()
+            need(glb.is_file() and glb.suffix.lower()=='.glb','Expected a local .glb')
+    else:
+        need(256<=args.size<=2048 and 1<=args.samples<=128,'Invalid render settings')
+        if args.cmd=='create':
+            from design import validate
+            card=validate(read(args.source),args.source.resolve().parent)
     root.mkdir(parents=True,exist_ok=False)
+    if args.cmd=='rig-check':rig_check(src,glb);return
+    if args.cmd=='create':create(card);return
     if args.cmd=='demo':demo();return
     original=sha(src)
     launch('check',src,file='inventory.json')

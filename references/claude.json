@@ -1,0 +1,8 @@
+{
+  "name": "Claude",
+  "request": "Q 版大小姐，橙色长卷发，琥珀眼，人物左耳上方橙金花、黑缎带，米白礼裙、黑腰封和系带小靴，眨眼挥手。",
+  "inferred": "依据三视图设计体积，背部发束按腰后蝴蝶结让位，袖口和裙摆刺绣简化为立体饰边。挥手采用站姿。",
+  "hair": "cascade", "pin": "left", "back": "bow",
+  "expression": "smile", "eye_scale": 1,
+  "palette": {}
+}

@@ -11,7 +11,7 @@ root=Path(cfg['folder'])
 src=cfg.get('src')
 op=cfg['op']
 D=b.data
-if src and op!='reimport':
+if src and op not in ('reimport','rig-import'):
     b.ops.wm.open_mainfile(filepath=src,load_ui=op=='coat' or cfg.get('demo_file',False),use_scripts=False)
 else:
     b.ops.wm.read_factory_settings(use_empty=True)
@@ -19,11 +19,11 @@ S=b.context.scene
 b.context.preferences.filepaths.save_version=0
 def write(name,obj):
     with (root/name).open('x',encoding='utf8') as f:
-        json.dump(obj,f,ensure_ascii=False,indent=2)
+        json.dump(obj,f,ensure_ascii=False,indent=None if name.startswith('rig-') else 2)
 def save(name):
-    if op in ('base','coat') or cfg.get('demo_file'):
+    if op in ('base','coat','create') or cfg.get('demo_file'):
         b.ops.object.select_all(action='DESELECT')
-        b.context.view_layer.objects.active=D.objects.get('ARM_Mio')
+        b.context.view_layer.objects.active=next(o for o in S.objects if o.type=='ARMATURE')
         for area in b.context.screen.areas:
             if area.type=='VIEW_3D':
                 sp=area.spaces.active
@@ -140,11 +140,11 @@ def render(shots):
         S.render.filepath=str(root/(n+'.png'))
         b.ops.render.render(write_still=True)
     S.frame_set(1)
-def export():
+def export(filename='Mio.glb'):
     if not hasattr(b.ops.export_scene,'gltf'):raise RuntimeError('glTF exporter unavailable')
     for o in list(S.objects):
-        if o.type!='MESH' or o.data.shape_keys:continue
-        for mod in list(o.modifiers):
+        if o.type!='MESH':continue
+        for mod in ([] if o.data.shape_keys else list(o.modifiers)):
             if mod.type=='SUBSURF':
                 b.context.view_layer.objects.active=o
                 b.ops.object.modifier_move_to_index(modifier=mod.name,index=0)
@@ -159,13 +159,58 @@ def export():
         if o.data.validate():raise ValueError('Invalid export geometry '+o.name)
     b.ops.object.select_all(action='DESELECT')
     for x in S.objects:
-        if not any(c.name.startswith('90 ') for c in x.users_collection):x.select_set(True)
-    b.context.view_layer.objects.active=D.objects['ARM_Mio']
-    res=b.ops.export_scene.gltf(filepath=str(root/'Mio.glb'),export_format='GLB',use_selection=True,
+        if x.type in ('MESH','ARMATURE') and not any(c.name.startswith('90 ') for c in x.users_collection):x.select_set(True)
+    b.context.view_layer.objects.active=next(o for o in S.objects if o.type=='ARMATURE')
+    res=b.ops.export_scene.gltf(filepath=str(root/filename),export_format='GLB',use_selection=True,
                                 export_animations=True,export_anim_scene_split_object=False,export_animation_mode='SCENE',export_frame_range=True,
                                 export_force_sampling=True,export_skins=True,export_morph=True,export_morph_animation=True)
     if res!={'FINISHED'}:raise RuntimeError('No glTF')
-if op=='base':
+if op in ('rig-source','rig-import'):
+    from rig_audit import collect
+    if op=='rig-import' and b.ops.import_scene.gltf(filepath=src)!={'FINISHED'}:
+        raise RuntimeError('GLB import failed')
+    write(op+'.json',collect(op=='rig-import'))
+elif op=='create':
+    import couture
+    design=cfg['design']
+    sheet=None
+    for view,ref in design['references'].items():
+        path=Path(ref['file'])
+        image=D.images.load(str(path))
+        image.name='Reference.'+view
+        image.pack()
+        image.use_fake_user=True
+        if view=='sheet':sheet=image
+        image.filepath='//'+path.name
+        w,h=image.size
+        if not w or not h:raise ValueError('Invalid reference image')
+        for role,(x,y) in ref['samples'].items():
+            i=(round(x*(w-1))+(h-1-round(y*(h-1)))*w)*4
+            rgba=image.pixels[i:i+4]
+            if rgba[3]<.99:raise ValueError('Sample a solid color away from the edge')
+            def srgb(v):
+                s=12.92*v if v<=.0031308 else 1.055*v**(1/2.4)-.055
+                return max(0,min(255,round(255*s)))
+            design['palette'][role]=''.join('%02X'%srgb(v) for v in rgba[:3])
+        ref['file']=path.name
+    write('design.json',design)
+    S['design']=json.dumps(design,ensure_ascii=False)
+    couture.create(design)
+    if sheet:couture.align_sheet(sheet)
+    save('character.blend')
+elif op=='portraits':
+    import couture
+    for n in cfg['views']:
+        couture.view(n)
+        S.frame_set({'wave':23,'blink':19}.get(n,1))
+        S.render.resolution_x=cfg['size']
+        S.render.resolution_y=int(cfg['size']*1.2)
+        S.cycles.samples=cfg['samples']
+        S.render.filepath=str(root/(n+'.png'))
+        b.ops.render.render(write_still=True)
+    S.frame_set(1)
+    if cfg.get('export'):export('character.glb')
+elif op=='base':
     import sample
     sample.base()
     save('V0.blend')

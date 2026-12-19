@@ -2,6 +2,60 @@
 
 本版测试组合为 Windows、Python 3.10 以上标准库、Blender 5.3.1 和 Blender 自带的 glTF 导入导出功能。示例使用 Cycles CPU，不需要外部账号。在技能文件夹中调用以下命令。优先传 --blender 指向可执行文件，也可设置进程环境变量 BLENDER_EXE，或从 PATH 查找 Blender。每个 --out 必须指向全新、可写、非技能目录的路径，避免覆盖。
 
+## 用设计卡制作 Q 版礼裙角色
+
+```powershell
+python -X utf8 scripts/atelier.py create references/claude.json --out "../review/lady01" --size 800 --samples 12
+python -X utf8 scripts/atelier.py create "../review/lady01/rebuild.json" --out "../review/lady02" --no-render
+```
+
+将 [示例卡](claude.json) 复制到独立任务目录，按角色调整字段。只需标准 JSON。文字记录用于沟通和回查。造型由结构字段和脚本决定，改文字不会自动生成新的服装结构。
+
+| 字段 | 取值与用途 |
+| --- | --- |
+| `name`、`request`、`inferred` | 必填。短名最多 36 个 UTF-8 字节，另两项分别说明需求、补全和简化的部分 |
+| `hair`、`pin` | 长卷发 `cascade` 或短发 `bob`。人物本人左侧 `left`、右侧 `right` 或无发饰 `none` |
+| `back`、`expression` | 后腰蝴蝶结 `bow` 或 `plain`。微笑 `smile` 或安静 `quiet` |
+| `eye_scale` | 0.88 到 1.10，默认 1 |
+| `palette` | 可选的六位 sRGB 十六进制值，不加井号。支持 hair、shadow、highlight、eyes、dress、ribbon、accent、gold、boots、skin |
+| `references` | 可选。支持 front、side、back、sheet。每张图写 file、observed 和可选的 samples |
+
+以下片段可合并到卡片。采样点按图像左上角为原点，横向向右，纵向向下，范围均为 0 至 1。选择不透明的色块内部，避开描边。每种颜色只指定一个来源，手填颜色与采色不能重复。
+
+```json
+{
+  "references": {
+    "sheet": {
+      "file": "art/turnaround.png",
+      "observed": "正侧背三视图，人物左耳上方有一朵花。",
+      "samples": {"accent": [0.25, 0.123]}
+    }
+  }
+}
+```
+
+路径相对于设计卡，也可以用本机绝对路径。每张 PNG 或 JPEG 最大 32 MiB。参考图打包进 .blend。sheet 要求宽高比 2:1，按正面、侧面、背面横排。它会创建三个默认禁用的 91 GUIDE 集合，分别启用对应集合并切换到 Compare.front、Compare.side 或 Compare.back 相机叠看。相机位置按示例版式预设，构图不同需手调。单张 front、side、back 仅打包和采色。原画不会随 GLB 导出。
+
+- `character.blend` 保留网格、材质、骨架、形态键和关键帧。`character.glb` 含一段 24 fps 的站立挥手，首尾同姿态。第 19 帧眨眼，第 23 帧抬手，第 49 帧回位。播放器应读取首个关键帧时间，避免从 0 秒起算造成一帧偏移。
+- `hero`、`front`、`side`、`back`、`wave`、`blink` 六张 PNG 用于人工检查。宽度 256 至 2048，采样 1 至 128。`--no-render` 跳过图片，仍生成模型并检查。重点看正脸、剪影、发饰左右、裙摆与手臂穿插。
+- `design.json` 记录已解析颜色和参考图摘要。`rebuild.json` 可以直接作为输入，保留最终颜色，省去原画和采样指令。它可重建模板造型，无法保留随后在 Blender 中的手工编辑。需要原画辅助线时使用原始卡和图片。
+- `report.json` 记录动作和回位检查，审美与目标引擎单列。当前模板未制作手指分控、发丝与布料物理、各引擎控制器或移动端性能优化。
+
+## 独立检查骨架与蒙皮
+
+```powershell
+python -X utf8 scripts/atelier.py rig-check "../review/lady01/character.blend" "../review/lady01/character.glb" --out "../review/audit01"
+python -X utf8 scripts/test_atelier.py -v
+```
+
+适用于单骨架、单个导入动作、整数帧边界、至多 600 帧的匹配工程。源工程使用当前时间轴，GLB 使用导入动作的实际范围。导入场景按 Blender 默认帧率读取，已用 24 fps 样例验证。其他帧率、重命名、合并网格或另做重定向时需另行核对。
+
+1. 另起 Blender 进程分别读取两个文件，检查骨骼层级、局部静置矩阵和每个整数帧的世界姿态、形态键数值。矩阵元素与形态键绝对误差上限为 0.0005。
+2. 核对每个蒙皮网格对应的骨骼，检查每个原始顶点有 1 到 4 个正权重且总和接近 1。把骨架切到静置状态，在起始帧读取经过修改器计算的顶点。双向匹配世界坐标和对应骨骼的权重，位置容差为 0.00001 场景单位，权重容差为 0.0001。允许缝线处重复顶点。此项不比较面连接和逐帧的变形后表面。
+3. 阅读 `rig-report.json` 的 status、errors、max_abs_delta 和 skin.mismatched_meshes。两个 SHA-256 用于确认复查的文件。详细数据在 rig-source.json 和 rig-import.json。失败时保留副本排查。缺报告、非零退出或 fail 均不能判为通过。
+
+这项检查的范围是 Blender 本机往返。目标应用还要实际导入并确认比例、移动方向、动作、表情、材质、挂点、换装与性能。网页能播放也不能替代游戏引擎验收。
+
 ## 盘点与局改
 
 ```powershell
@@ -17,7 +71,7 @@ finish 作用于指定对象使用该材质槽的所有面，索引从 0 开始�
 
 它把单独材质绑定在对象槽，保留原网格和旧材质，另存 candidate.blend，随后另启进程读取 reopened.json。review.json 的 field_check 只比较记录的字段。个别动画、程序节点、外部资源、物理、灯光和像素差异不在通用检查范围。用户项目仍需基于同一镜头和帧进行视觉及功能复核，未通过时不要交付候选。放弃候选可直接回到原文件。若已有其他新改动，按槽恢复原材质到新副本再验，不能用旧文件覆盖新成果。
 
-## 自测
+## Mio 换装和局改自测
 
 ```powershell
 python -X utf8 scripts/atelier.py demo --out "../review/mio01" --size 768 --samples 16

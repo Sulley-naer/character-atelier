@@ -32,7 +32,7 @@ def mount(o,n,mat,bone):
     if mat:o.data.materials.append(D.materials[mat])
     for p in o.data.polygons:p.use_smooth=True
     if bone:
-        o.parent=D.objects['ARM_Mio']
+        o.parent=next(obj for obj in S.objects if obj.type=='ARMATURE')
         o.modifiers.new('Skin','ARMATURE').object=o.parent
         if isinstance(bone,str):
             o.vertex_groups.new(name=bone).add(list(range(len(o.data.vertices))),1,'REPLACE')
