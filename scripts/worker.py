@@ -433,15 +433,20 @@ elif op=='portraits':
     if S.get('atelier_anime') and 'SM_Face' in S.objects and 'SM_Sole.L' in S.objects and not cfg.get('diagnostics') and not cfg.get('comparison'):
         import figure
         write('proportions.json',figure.measurements())
+    import occlusion_review
     for n in cfg['views']:
         if n in ('neutral','checker'):
             import pigment
             if n=='neutral':pigment.neutral()
             else:pigment.checker()
             couture.view('front')
+        elif n in occlusion_review.COLOUR:
+            import anime
+            anime.eye_view(n)
         else:
             couture.view(n)
-        S.frame_set({'wave':23,'blink':19,'halfblink':17}.get(n,1),subframe=.5 if n=='halfblink' else 0)
+        if n not in occlusion_review.COLOUR:
+            S.frame_set({'wave':23,'blink':19,'halfblink':17}.get(n,1),subframe=.5 if n=='halfblink' else 0)
         S.render.resolution_x=cfg['size']
         S.render.resolution_y=int(cfg['size']*1.2)
         S.cycles.samples=cfg['samples']

@@ -235,6 +235,9 @@ def develop(folder, approved_src, head):
         views+=['face','profile','bust']
         if 'sculpt' in design:
             views.append('halfblink')
+        if design.get('blink_mode')=='occlusion':
+            import occlusion_review
+            views.extend(occlusion_review.COLOUR)
     elif 'blink_geometry' in read(folder/'clay.json'):
         views+=['face','halfblink','profile']
     if finish!='palette':
@@ -636,6 +639,8 @@ def package_check(folder):
                 summary['face_form']=final['face_form']
             if 'strokes' in final:
                 summary['strokes']=final['strokes']
+            if 'whites' in final:
+                summary['whites']=final['whites']
             if 'eyes' in final:
                 summary['eyes']=final['eyes']
             if 'relief' in final['card']:

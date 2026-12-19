@@ -1,11 +1,11 @@
 ---
 name: character-atelier
-description: 用本地 Blender 新建、检查和返修日系动漫或 Q 版角色。适用于按原画标定比例、多视角白模、鼻唇与眼睑精修、人体高雕审阅、发束和服装分件、UV 上色、表情与动作、换装或保留旧改动的局部返修，以及交付可编辑工程、GLB、离线转台和恢复点。
+description: 用本地 Blender 新建、检查和返修日系动漫或 Q 版角色。适用于按原画标定比例、多视角白模、鼻唇精修与眨眼遮挡、人体高雕审阅、发束和服装分件、UV 上色、表情与动作、换装或保留旧改动的局部返修，以及交付可编辑工程、GLB、离线转台和恢复点。
 ---
 
 # 角色制作与返修
 
-v1.1.0
+v1.2.0
 
 ## 识别本轮任务
 
@@ -45,7 +45,8 @@ python -X utf8 scripts/brief.py T25 T26 K04
 
 - 新建人物时，先阅读原画，辨认人物本人左右、发型、服装、配色和动作。正常比例的日系人物可复制 [Mizuki 星轨裙](references/mizuki-09.json) 或 [Akane 长裤](references/akane-09.json)，保留 style 为 anime。按 height_cm 和 heads 调整身高与头身，身体宽度和眼睛分别用 width_scale 和 eye_scale 调整。保留 construction 和 relief，用 create 生成后核对 proportions.json、29 张白模图、52 骨和手指。仅有 construction 时沿用 0.8 的 19 张，均无时保留 11 张。不要用新卡覆盖手改版。检查下颌、侧脸、发饰、肩肘、手腕、着地和挥手时的穿插。交付时说明 Blender 分色与 GLB 基础材质的区别。
 - 正面站姿参考图可用 [标定页](assets/landmarks.html) 和 scripts/calibrate.py 拟合骨架比例，按运行说明对照逐点误差。颅顶不计发量，左右以人物本人为准，透视和衣物遮挡处只作估计。新卡可参考 [Ruri 马尾交领长裙](references/ruri-10.json) 和 [Itsuki 发髻交领长裤](references/itsuki-10.json)，用 silhouette 调整束发、腰结、袖形和裙摆。独立检查侧脸、后脑、肩袖、后裙与膝盖。
-- 正常头身新角色需要精修五官时，优先从 [琥珀](references/kohaku-110.json) 或 [树](references/itsuki-110.json) 开始。用 face_form 分开调眉弓、眼睑、鼻翼、唇峰、上下唇和颏部。37 张图中先看 skin_form、skin_profile 和 skin_lips，确认去掉发束和描线后仍有鼻唇与下巴的体积，再看 lid_open、lid_half、lid_shut。检查 clay.json 的 face_form，眼片穿帮、边缘悬空、线条有碎点就返修。保留 Blink 与两路贴合修正，未做独立眼球、口腔和口型同步。旧角色沿用旧卡，手工改过的头脸另存再复核。
+- 需要眨眼特写时，复制 [琥珀](references/kohaku-120.json) 或 [树](references/itsuki-120.json)。blink_mode 设为 occlusion，眼皮从虹膜前方滑过。按[眼睑遮挡](references/run.md#12-的眼睑遮挡)看 42 张白模中的眼角、瞳孔和高光，检查早期、半闭、将闭、闭合、回位与反向斜侧。上色后再看同组特写。保留三路联动，核对 27 个时点和 GLB 的 18 个帧间误差。旧卡不自动换眼。
+- 沿用 1.1 的五官和眼片收拢方案时，从 [琥珀](references/kohaku-110.json) 或 [树](references/itsuki-110.json) 开始。用 face_form 分开调眉弓、眼睑、鼻翼、唇峰、上下唇和颏部。37 张图中先看 skin_form、skin_profile 和 skin_lips，确认去掉发束和描线后仍有鼻唇与下巴的体积，再看 lid_open、lid_half、lid_shut。检查 clay.json 的 face_form，眼片穿帮、边缘悬空、线条有碎点就返修。保留 Blink 与两路贴合修正，未做独立眼球、口腔和口型同步。旧角色沿用旧卡，手工改过的头脸另存再复核。
 - 近看五官和短发时可复制 [琥珀](references/kohaku-13.json)。portrait 在原有高雕基础上增加鼻尖、颧颊、唇形、眼片深度与 bob 发梢内扣。31 张白模中多看 temple 与 features，检查前发是否压眼、发夹是否埋进刘海、侧面虹膜是否离脸过远。查看 clay.json 的 portrait 和正面、闭眼、斜侧与背面，链坠和动作中的遮挡需人工复核。
 - 新建高雕白模参考 [多分辨率与审阅方法](references/run.md)。保留 relief 对象，让手部、袖子和头发一起适配。先确认轮廓，再看锁骨与肩胛、腋下和肘窝、髌骨与小腿。用掌心、指甲、半握手三张图查指蹼、关节与拇指对掌。核对 clay.json 的 relief.regions 和四个姿势，只有细分或面数增加不算完成雕刻。需要复核挥手过程时，用 scripts/sculpt_motion.py 重开保留原动作的完整白模，另查三级下全部 49 帧的穿插和回位。
 - 手工雕刻时另存母版副本。选 SM_Body，保留多分辨率在骨架之前，视口一级、雕刻和渲染三级。保留 11 个面组。修形后用 clay 整体复查。不要应用修改器或用导出的 GLB 替换母版。

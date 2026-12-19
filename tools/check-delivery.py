@@ -98,6 +98,26 @@ def portable(folder,other):
             ('missing actions','records/reopened.json',['actions'],0)]:
             stale(case,file,changed(clone/file,keys,new))
         reopened=quality.read(clone/'records/reopened.json')
+        if reopened.get('eyes',{}).get('schema')=='atelier-occlusion-1':
+            for case,keys,new in [
+                ('stale eye protocol',['schema'],'atelier-aperture-2'),
+                ('missing eye subframe',['frames','16.75'],{}),
+                ('slipped pupil',['frames','17.5','SM_Pupil.L','drift'],.004),
+                ('exposed glint',['frames','19','SM_Glint.R','visible'],1),
+                ('uncovered iris',['frames','19','SM_Iris.L','sealed'],3701),
+                ('distorted halo',['frames','18','SM_Halo.R','area'],0),
+                ('white seam',['frames','19','SM_White.L','seam'],.002),
+                ('fleck order',['frames','17.25','SM_Fleck2.L','layer_gap'],-.002)]:
+                file='records/reopened.json'
+                stale(case,file,changed(clone/file,['eyes']+keys,new))
+            if 'whites' in reopened:
+                file='records/reopened.json'
+                stale('smile eye collision',file,changed(clone/file,
+                      ['whites','24','SM_White.R'],[451,-.002,.001]))
+                stale('missing focus eye',file,changed(clone/file,['whites','40'],{}))
+            file='records/rig-report.json'
+            stale('different subframes',file,changed(clone/file,
+                  ['surfaces','eyelids','frame_error_m','20.5'],.00006))
         if 'face_form' in reopened:
             file='records/reopened.json'
             for case,keys,new in [

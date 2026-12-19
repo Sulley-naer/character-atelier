@@ -58,6 +58,25 @@ def exchange_materials():
             n.links.new(bs.outputs[0],out.inputs[0])
 
 
+def eye_view(key):
+    """Use the head's real transform, preserving frame and angle across close-ups."""
+    import json
+    from occlusion_review import COLOUR
+    f,angle=COLOUR[key]
+    S.frame_set(int(f),subframe=f-int(f))
+    arm=S.objects['SM_Face'].find_armature()
+    mat=arm.matrix_world @ arm.pose.bones['head'].matrix @ arm.data.bones['head'].matrix_local.inverted()
+    card=json.loads(S['design'])
+    unit=S['height_m']/S['head_count']
+    eye=V((-.152*card['identity']['eye_gap'],-.318,card['heads']-.562+card['sculpt']['eye_level']))
+    ctr=mat @ (eye*unit)
+    cam=S.camera
+    cam.data.type='ORTHO'
+    cam.data.ortho_scale=unit*.49
+    cam.location=ctr+7*V((sin(radians(angle)),-cos(radians(angle)),0.))
+    cam.rotation_euler=(ctr-cam.location).to_track_quat('-Z','Y').to_euler()
+
+
 def view(key):
     h=S['height_m']
     head=h/S['head_count']

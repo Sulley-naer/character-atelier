@@ -60,6 +60,7 @@ def portrait_mesh(c):
     a,f=c['identity'],c['sculpt']
     detail=c.get('portrait')
     formed='face_form' in c
+    covers=c.get('blink_mode')=='occlusion'
     if formed:
         import face_form
     ring=sections(a,f,formed)
@@ -124,6 +125,7 @@ def portrait_mesh(c):
     # Keep the ink close to the cheek. A shallow common lens gives the
     # stacked, independently editable eye patches less side-view parallax.
     separation=.48*detail['eye_depth'] if detail else 1.
+    white_pad=ink_pad=lid_pad=0.
     for s,suffix in SIDES:
         oval('Ear'+suffix,(s*.348,.017,C+.375),(.057,.051,.092),'skin',angle=-s*.16)
         oval('InnerEar'+suffix,(s*.367,-.015,C+.37),(.032,.022,.061),'rose')
@@ -148,10 +150,18 @@ def portrait_mesh(c):
                 return h,front(x,h)-.021*separation
             if formed:
                 # A common closed seam removes tiny glints even in side views.
+                if covers:
+                    return h,front(x,h)-.0031*separation-white_pad
                 return h,front(x,h)-.0075*separation
             # Keep the layers in depth order until they meet the lash.
             depth=max(.002*separation,min(.019*separation,front(x,z)-y))
             return h,front(x,h)-depth
+        if covers and s==SIDES[0][0]:
+            import eyelid
+            white_pad,ink_pad=eyelid.spacing(front,lid,close,gap,width,separation)
+            # The rolled rim already bridges the front of the socket. Limit
+            # its additional lift to keep the lash close to prominent brows.
+            lid_pad=min(.00265,ink_pad)
         def lens(n,centre,rx,rz,d,m,white=False):
             # Each column is clipped against both lids. The iris keeps its
             # own aspect ratio even with narrow, tilted eyelids.
@@ -170,7 +180,9 @@ def portrait_mesh(c):
                     if high<=low:
                         low=high-.00001
                     z=low+(high-low)*j/10
-                    depth=(d+.005*(1-v*v))*separation
+                    depth=(d+.005*(1-v*v))*separation*(.60 if covers else 1.)
+                    if covers:
+                        depth+=white_pad if white else ink_pad
                     row.append((s*x,front(x,z)-depth,C+z))
                 rows.append(row if s>0 else row[::-1])
             # Open rectangular patch facing the camera (-Y), no wrapped seam.
@@ -180,8 +192,13 @@ def portrait_mesh(c):
             obj=animate(mesh(n+suffix,verts,faces,m,H),close)
             if formed:
                 face_form.slide(obj,front,C)
+                if covers:
+                    import eyelid
+                    if not white:
+                        eyelid.seat(obj,separation)
+                    eyelid.sync(obj)
         if formed:
-            face_form.rims(c,s,suffix,lid,front,close,C,H)
+            face_form.rims(c,s,suffix,lid,front,close,C,H,lid_pad)
         cx=gap-.006*size
         rz=.065*f['iris']*size
         rx=.053*f['iris']*size
@@ -215,7 +232,7 @@ def portrait_mesh(c):
                     return h,front(x,h)-.004
                 animate(o,crease)
         if formed:
-            face_form.lashes(c,s,suffix,lid,front,close,C,H)
+            face_form.lashes(c,s,suffix,lid,front,close,C,H,lid_pad)
         else:
             arc('Lash',-.999,1,True,.009*size,'Ink',visible=True)
             arc('Waterline',-.84,.99,False,.0033,'Ink')

@@ -73,12 +73,27 @@ def fit_ink(ob,basis,xyz,tree,unit):
     raise ValueError('Brow path leaves the facial surface '+ob.name)
 
 
+def cheek_falloff(x,z,lower):
+    """Fade the expression towards the actual lower rim, in head units."""
+    import numpy as np
+    # Reserve one strip of skin for the lid. At larger eye openings the
+    # cheek can otherwise advance through the eye as a smile peaks.
+    edge=np.interp(x,lower[:,0],lower[:,1])
+    t=np.clip((edge-z-.016)/.056,0.,1.)
+    return t*t*t*(10+t*(-15+6*t))
+
+
 def expressions(scene,card,control,unit,targets):
     import numpy as np
     chin=unit*(card['heads']-1)
     lip=.16+card['sculpt']['lip_height']
     width=.078*card['identity']['mouth_width']
     gap=.152*card['identity']['eye_gap']
+    lower=None
+    if card.get('blink_mode')=='occlusion':
+        lower=np.concatenate([points(scene.objects['SM_White.'+side])[:41,[0,2]]
+                              for side in 'LR'])
+        lower=(lower[lower[:,0].argsort()]-[0.,chin])/unit
     # Move the same skin neighbourhood and its overlaid ink together.
     names=['SM_Face','SM_Mouth','SM_Lip','SM_Brow.L','SM_Brow.R']
     formed='face_form' in card
@@ -94,6 +109,8 @@ def expressions(scene,card,control,unit,targets):
         x,y,z=(data/np.array([unit,unit,unit])).T
         z=z-chin/unit
         near=np.clip((-y-.08)/.13,0,1)
+        if lower is not None and not name.startswith('SM_Brow'):
+            near*=cheek_falloff(x,z,lower)
         for kind in ('Smile','Curious','Focus'):
             xyz=data.copy()
             if name.startswith('SM_Brow'):

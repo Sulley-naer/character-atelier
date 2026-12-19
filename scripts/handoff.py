@@ -15,6 +15,9 @@ def payload(meta,evidence,rig,summary):
     history=evidence['history']
     names=set(k for group in meta['views'].values() for k in group)
     labels={k:v for k,v in gallery.LABELS.items() if k in names}
+    # Verification regenerates the original book byte for byte.
+    if meta['version'] in ('1.0.0','1.1.0') and 'halfblink' in labels:
+        labels['halfblink']=('半闭眼','检查虹膜、睫毛与眼白是否同时收拢。')
     rows=[]
     for key in quality.ORDER:
         record=evidence['stages'][key]
@@ -34,6 +37,10 @@ def payload(meta,evidence,rig,summary):
                   ['蒙皮网格',rig['skinned_meshes']]])
     if summary['packed']:
         stats.append(['内嵌图像',summary['packed']])
+    if 'eyelids' in rig.get('surfaces',{}):
+        timings=rig['surfaces']['eyelids']['frame_error_m']
+        stats.append(['眼部帧间对照',str(len(timings))+' 次'])
+        stats.append(['眼部最大帧间偏差',f'{max(timings.values())*1000:.4f} mm'])
     if 'high' in summary:
         stats.append(['三级人体顶点',format(summary['high']['vertices'],',')])
     return dict(name=meta['name'],version=meta['version'],blender=rig['blender'],views=meta['views'],

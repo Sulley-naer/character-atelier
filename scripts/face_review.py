@@ -54,7 +54,7 @@ def stroke_issues(rows):
     return errors
 
 
-def strokes(scene,card):
+def strokes(scene,card,whites=None):
     """Ray-test ring centres in head coordinates on the animated, evaluated mesh."""
     import bpy
     import numpy as np
@@ -79,6 +79,17 @@ def strokes(scene,card):
             if frame==1:
                 polys=[p.vertices[:] for p in scene.objects['SM_Face'].evaluated_get(deps).data.polygons]
             skin=BVHTree.FromPolygons(points('SM_Face').tolist(),polys)
+            if whites is not None:
+                exposed=whites[str(frame)]={}
+                for side in 'LR':
+                    name='SM_White.'+side
+                    gaps=[]
+                    for x,y,z in points(name):
+                        hit=skin.ray_cast((x,-2,z),(0.,1.,0.),4.)[0]
+                        if hit is not None:
+                            gaps.append(hit.y-y)
+                    if len(gaps)==451 and np.isfinite(gaps).all():
+                        exposed[name]=[len(gaps),round(float(min(gaps)),9),round(float(max(gaps)),9)]
             row=rows[str(frame)]={}
             for name in STROKES:
                 ob=scene.objects.get(name)

@@ -34,7 +34,12 @@ def inspect(scene, source, snapshot, master_state):
         result['face_form']=face_review.measure(scene,card)
         require(result['face_form']['status']=='pass','Invalid facial relief or lash on delivery')
         if scene.get('atelier_performance'):
-            result['strokes']=face_review.strokes(scene,card)
+            whites={} if card.get('blink_mode')=='occlusion' else None
+            result['strokes']=face_review.strokes(scene,card,whites)
+            if whites is not None:
+                import occlusion_review
+                require(occlusion_review.whites_ok(whites),'Eye white intersects the animated face')
+                result['whites']=whites
             require(not face_review.stroke_issues(result['strokes']),'Facial accents leave the skin')
     if scene.get('atelier_surface') and 'relief' in card:
         result['painted']=layers.painted(scene)

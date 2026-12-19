@@ -24,7 +24,7 @@ def meshes():
 
 
 def sample(objects, frame):
-    bpy.context.scene.frame_set(frame)
+    bpy.context.scene.frame_set(int(frame),subframe=frame-int(frame))
     graph = bpy.context.evaluated_depsgraph_get()
     result = {}
     for name, obj in objects.items():
@@ -57,6 +57,30 @@ def distance(a, b):
     return max(directed_distance(a, b), directed_distance(b, a))
 
 
+def eye_samples(objects,first):
+    """Compare the eye motion after factoring out whole-head interpolation."""
+    from face_review import LAYERS
+    from occlusion_review import FRAMES
+    scene=bpy.context.scene
+    eye={name:objects[name] for name in LAYERS}
+    rig=objects['SM_Face'].find_armature()
+    def head():
+        deps=bpy.context.evaluated_depsgraph_get()
+        arm=rig.evaluated_get(deps)
+        return arm.matrix_world @ arm.pose.bones['head'].matrix
+    scene.frame_set(first)
+    initial=head()
+    result={}
+    for when in FRAMES:
+        offset=float(when)-1
+        if offset.is_integer():
+            continue
+        points=sample(eye,first+offset)
+        mat=np.asarray(initial @ head().inverted())
+        result[when]={name:xyz@mat[:3,:3].T+mat[:3,3] for name,xyz in points.items()}
+    return result
+
+
 def check(glb,folder=None):
     scene = bpy.context.scene
     objects = meshes()
@@ -69,7 +93,11 @@ def check(glb,folder=None):
     count=scene.frame_end-first+1
     if count<1:
         raise ValueError('Invalid source frame range')
-    # Retain a single frame in RAM. The temporary buffer lives in the job
+    import json
+    eyes=json.loads(scene.get('design','{}')).get('blink_mode')=='occlusion'
+    if eyes:
+        original=eye_samples(objects,first)
+    # Retain a single full-body frame in RAM. The temporary buffer lives in the job
     # directory and closes on success, import failure and validation errors.
     with tempfile.TemporaryFile(dir=folder) as cache:
         lengths={}
@@ -105,7 +133,15 @@ def check(glb,folder=None):
         if cache.tell()!=size:
             raise ValueError('Unexpected coordinate cache length')
     passed = peak <= POSITION_EPS and weighted == len(fingers)
-    return dict(status='pass' if passed else 'fail', blender=bpy.app.version_string,
+    detail={}
+    if eyes:
+        result=eye_samples(imported,start)
+        deltas={when:max(distance(pts,result[when][name]) for name,pts in row.items())
+                for when,row in original.items()}
+        detail['eyelids']=dict(meshes=len(next(iter(original.values()))),
+                               frame_error_m=deltas,space='first-pose head')
+        passed=passed and max(deltas.values())<=POSITION_EPS
+    return dict(status='pass' if passed else 'fail', blender=bpy.app.version_string,**detail,
                 frames=count, weighted_finger_bones=weighted, skinned_meshes=len(imported),
                 vertices_per_frame=sum(lengths.values()), max_observed_distance_m=peak,
                 temporary_bytes=size, mesh_and_frame=worst, tolerance_m=POSITION_EPS,

@@ -175,6 +175,12 @@ def clay_blockers(info, *, constructed=False, diagnostics=False, relief=False):
         import blink_review
         eyes=info['blink_geometry']
         issues.extend(blink_review.issues(eyes))
+        import occlusion_review
+        if isinstance(eyes,dict) and eyes.get('schema')==occlusion_review.SCHEMA:
+            required |= occlusion_review.VIEWS.keys()
+            issues.extend(occlusion_review.view_issues(views))
+            if info.get('face_form_required') is not True:
+                issues.append('眼睑遮挡需要完整头脸曲面')
         if not isinstance(eyes,dict) or eyes.get('status')!='pass' or eyes.get('blockers')!=[]:
             issues.append('眨眼几何检查未通过')
     formed='face_form' in info or 'face_form_required' in info
@@ -265,6 +271,11 @@ def state(folder, *, parent=False):
         if 'surfaces' in rig:
             require('surfaces.json' in snap['evidence'] and rig['surfaces'].get('status')=='pass'
                     and read(folder/'surfaces.json')==rig['surfaces'],'Missing or failed surface audit')
+        if 'design.json' in snap['evidence'] and read(folder/'design.json').get('blink_mode')=='occlusion':
+            import occlusion_review
+            require(occlusion_review.exchange_ok(rig),'Missing eye subframe comparison')
+            if prior:
+                require(occlusion_review.COLOUR.keys()<=set(report['views']),'Missing painted eye views')
     if prior:
         p = state(folder/prior['folder'],parent=True)
         require(p['head']==prior['head'] and p['ready_to_develop'],'Stale shape review')
@@ -295,8 +306,10 @@ def state(folder, *, parent=False):
         relief=('relief' in report or 'relief' in info or 'relief' in design
                 or info.get('relief_required',False))
         issues = clay_blockers(info,constructed=constructed,diagnostics=report.get('rig')=='pass',relief=relief)
-        if 'blink_protocol' in report:
-            require(report['blink_protocol']==(info.get('blink_geometry') or {}).get('schema')=='atelier-aperture-2',
+        if 'blink_protocol' in report or 'blink_mode' in design:
+            import blink_review
+            require(report.get('blink_protocol')==(info.get('blink_geometry') or {}).get('schema')
+                    ==blink_review.protocol(design),
                     'Missing closed-eye alignment audit')
         if 'blink_geometry' in report or 'blink_geometry' in info:
             require(report.get('blink_geometry') and isinstance(info.get('blink_geometry'),dict)

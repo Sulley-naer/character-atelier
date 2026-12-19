@@ -1,4 +1,4 @@
-# 本地执行与复核 · v1.1.0
+# 本地执行与复核 · v1.2.0
 
 本版测试组合为 Windows、Python 3.10 以上标准库、Blender 5.3.1 和 Blender 自带的 glTF 导入导出功能。示例使用 Cycles CPU，不需要外部账号。在技能文件夹中调用以下命令。优先传 --blender 指向可执行文件，也可设置进程环境变量 BLENDER_EXE，或从 PATH 查找 Blender。每个 --out 必须指向全新、可写、非技能目录的路径，避免覆盖。
 
@@ -100,6 +100,22 @@ python -X utf8 scripts/atelier.py create ../review/moon/rebuild.json --out ../re
 | `pin`、`expression` | 月牙饰在人物本人左 left、右 right 或禁用 none，微笑 smile 或安静 quiet。默认 left 和 smile |
 | `earrings`、`blush` | 耳坠 drop、耳钉 stud 或无 none，腮红线 lines 或无 none。默认 drop 和 lines |
 | `identity` | 可选对象，未填字段使用原版比例。仅限 anime |
+
+### 1.2 的眼睑遮挡
+
+正常头身新角色可从 [琥珀](kohaku-120.json) 和 [树](itsuki-120.json) 开始，或在 anime 卡中增加 `"blink_mode": "occlusion"`。这会补足 face_form 等缺省项。已有的头脸参数会保留。沿用手改母版时请先另存，单独重做眼部和动作，避免重建时丢失修改。没有此选项的旧卡沿用原有眨眼方案。
+
+```text
+python -X utf8 scripts/atelier.py create references/kohaku-120.json --out ../review/kohaku-120-white --diagnostics --size 640 --samples 12
+python -X utf8 scripts/quality.py status ../review/kohaku-120-white
+```
+
+1. 在 42 张白模视图中按 lid_open、lid_early、lid_half、lid_late、lid_shut、lid_reopen 的顺序看眼部。用 lid_angle 和 lid_seal 从另一侧检查内外眼角与睫毛。上色后再对照这八张近景。下眼皮出现硬圈、眼角有黑点或眼线旁漏光都需要退回检查。
+2. 眼白随开口收窄，虹膜、瞳孔和五块高光由上下眼睑的真实表面遮住。眼片仅在深度方向轻微退让。原有 Blink、SlideEarly、SlideLate 三条曲线需要配套使用。直接拖动单条 Blink 不能重现完整的滑动。美术调整后检查两侧 32 个眼部网格和闭眼接缝。
+3. `clay.json` 的 `blink_geometry` 应为 `atelier-occlusion-1`。27 个时点包含第 16 至 22 帧的四分之一帧采样和首尾帧。每眼十层分别核对顶点、投影面积和深度。以眼白开口判断露出范围，沿正面射线检查眼睑是否覆盖隐藏点。闭眼时再从两侧约 32° 检查九层眼片的顶点和三角形中心。可见点数不等于可见面积。
+4. 使用 --diagnostics 后，在 `surfaces.json` 的 `eyelids.frame_error_m` 查看 18 个非整数帧。两份模型都以第一帧头部为基准，消去头部运动的插值差异，测量误差上限为 0.01 毫米。仍须复核整身 49 帧与手指权重。核验交付时要同时保留帧间偏差、白模和上色特写以及重开后测得的实际遮挡。
+5. 使用 perform 时，脸颊的表情幅度沿下眼睑轮廓渐弱。交付重开时，`records/reopened.json` 的 `whites` 会逐帧核对双眼各 451 个点与脸部的距离，防止眼白在微笑时被脸颊遮住。第 24 帧是笑容峰值。
+6. 以上检查仅适用于本工具的眼片布线和问候动作。遮挡射线不包括头发和描线。极端角度、远侧睫毛的轮廓、角色神态和个人审美仍需看图。当前没有独立转动的眼球、视线控制、口腔和语音同步。离线转台使用 GLB 材质近似预览，灯光和阴影以 Blender 工程为准。
 
 ### 1.1 的头脸白模与动态眼睑
 

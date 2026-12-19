@@ -183,6 +183,9 @@ def outfit(info):
 
 def variant(folder, report, painted, rig, evidence):
     audit_rig(rig)
+    if read(folder/'design.json').get('blink_mode')=='occlusion':
+        import occlusion_review
+        require(occlusion_review.exchange_ok(rig),'Missing eye subframe comparison')
     look = painted['outfit']
     outfit(look)
     tracks = clip(folder/'character.glb', rig, look['visible'])

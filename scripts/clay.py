@@ -292,7 +292,8 @@ def review(cfg, folder):
     def shot(name, target, angle, framing):
         from sculpt_review import VIEWS as DETAILS
         from face_review import VIEWS as FACE_VIEWS
-        frame(target, angle, framing, name in DETAILS or name in FACE_VIEWS)
+        from occlusion_review import VIEWS as LID_VIEWS
+        frame(target, angle, framing, name in DETAILS or name in FACE_VIEWS or name in LID_VIEWS)
         S.render.filepath = str(folder/(name+'.png'))
         if bpy.ops.render.render(write_still=True) != {'FINISHED'}:
             raise RuntimeError('Render failed '+name)
@@ -344,6 +345,11 @@ def review(cfg, folder):
             for name,f in face_review.DETAILS.items():
                 S.frame_set(int(f),subframe=f-int(f))
                 shot(name,head_world() @ focus,-24,unit*.49)
+            if card.get('blink_mode')=='occlusion':
+                import occlusion_review
+                for name,(f,angle) in occlusion_review.VIEWS.items():
+                    S.frame_set(int(f),subframe=f-int(f))
+                    shot(name,head_world() @ focus,angle,unit*.49)
             S.frame_set(first)
         def foundation(o):
             return (o.get('atelier_role')=='body'

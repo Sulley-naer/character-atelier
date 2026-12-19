@@ -63,7 +63,7 @@ def fit_brow(obj,front,chin):
     obj.data.update()
 
 
-def lid_rows(side,upper,card,lid,front,close):
+def lid_rows(side,upper,card,lid,front,close,extra=0.):
     """Paired open and closed points. The outer rim runs back into the skin."""
     a=card['identity']
     width=.111*card['eye_scale']
@@ -75,7 +75,8 @@ def lid_rows(side,upper,card,lid,front,close):
         t=k/8
         row=[]
         for i in range(49):
-            u=-.9985+1.997*i/48
+            bound=.9998 if card.get('blink_mode')=='occlusion' else .9985
+            u=-bound+2*bound*i/48
             x=side*(gap+width*u)
             end=.106+.894*sqrt(1-u*u)
             z=lid(u,upper)
@@ -88,21 +89,24 @@ def lid_rows(side,upper,card,lid,front,close):
             support=(roll*(1+2*t)+fullness*6*t)*(1-t)**2*(.53+.47*end)-.00028*t**3
             z0=z+t*length
             z1=shut+t*length*(1.26 if upper else .88)
+            if card.get('blink_mode')=='occlusion':
+                from eyelid import cover
+                z0,z1,support=cover(t,length,z,shut,depth,end,extra)
             row.append(((x,front(x,z0)-support,z0),(x,front(x,z1)-support,z1)))
         rows.append(row if (side>0)==upper else row[::-1])
     return rows
 
 
-def rims(card,side,suffix,lid,front,close,chin,bone):
+def rims(card,side,suffix,lid,front,close,chin,bone,extra=0.):
     from sample import mesh
     for upper,label in ((True,'UpperRim'),(False,'LowerRim')):
-        rows=lid_rows(side,upper,card,lid,front,close)
+        rows=lid_rows(side,upper,card,lid,front,close,extra)
         n=len(rows[0])
         open_points=[(x,y,chin+z) for row in rows for (x,y,z),_ in row]
         closed=[(x,y,chin+z) for row in rows for _,(x,y,z) in row]
         faces=[(j*n+i,j*n+i+1,(j+1)*n+i+1,(j+1)*n+i) for j in range(len(rows)-1) for i in range(n-1)]
         o=mesh(label+suffix,open_points,faces,'skin',bone)
-        animated_mesh(o,closed,front,chin)
+        animated_mesh(o,closed,front,chin,card)
 
 
 def slide(obj,front,chin):
@@ -129,7 +133,7 @@ def slide(obj,front,chin):
             key.keyframe_insert('value',frame=f)
 
 
-def animated_mesh(o,closed,front,chin):
+def animated_mesh(o,closed,front,chin,card):
     o.shape_key_add(name='Basis')
     key=o.shape_key_add(name='Blink')
     for point,p in zip(key.data,closed):
@@ -138,9 +142,12 @@ def animated_mesh(o,closed,front,chin):
         key.value=value
         key.keyframe_insert('value',frame=frame)
     slide(o,front,chin)
+    if card.get("blink_mode")=="occlusion":
+        import eyelid
+        eyelid.sync(o)
 
 
-def lashes(card,side,suffix,lid,front,close,chin,bone):
+def lashes(card,side,suffix,lid,front,close,chin,bone,extra=0.):
     """Sweep both poses by the same parameter, retaining a real cross section."""
     from couture import grid
     a=card['identity']
@@ -185,6 +192,14 @@ def lashes(card,side,suffix,lid,front,close,chin,bone):
                 y=.0057
                 y1=.0056
                 r1=.72*r
+            if card.get('blink_mode')=='occlusion':
+                # Keep the lash, waterline and crease in front of the new skin.
+                reserve=min(1.,max(0.,(extra-.00165)/.00052))
+                y=y1=.0142*depth+extra+reserve*(.0014*depth+.0004)+{'Lash':.0042,'Wing':.0039,
+                                        'Waterline':.00265,'Lid':.0031}[name]
+                if name in ('Lash','Waterline'):
+                    corner=min(1.,sqrt(max(0,1-u*u))/.81)
+                    y=y1=y*(.14+.86*corner*corner*(3-2*corner))
             row=[]
             for j in range(12):
                 theta=j*pi/6
@@ -197,4 +212,4 @@ def lashes(card,side,suffix,lid,front,close,chin,bone):
                 row.append((x,front(x,h)-y+r*dy,chin+h))
                 closed.append((x,front(x,h1)-y1+r1*dy,chin+h1))
             rows.append(row)
-        animated_mesh(grid(name+suffix,rows,mat,bone),closed,front,chin)
+        animated_mesh(grid(name+suffix,rows,mat,bone),closed,front,chin,card)

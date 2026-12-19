@@ -6,7 +6,19 @@ FRAMES = {'1':0., '17':.259259, '17.5':.5, '18':.740741, '19':1., '20':.740741,
 PARTS = {f'SM_{part}.{side}' for side in 'LR' for part in ('White','Eye','Iris','Pupil')}
 
 
+def protocol(card):
+    if card.get('blink_mode')=='occlusion':
+        import occlusion_review
+        return occlusion_review.SCHEMA
+    return 'atelier-aperture-2'
+
+
 def measure(scene):
+    import json
+    card=json.loads(scene.get('design','{}'))
+    if card.get('blink_mode')=='occlusion':
+        import occlusion_review
+        return occlusion_review.measure(scene,card)
     import bpy
     import numpy as np
     from mathutils.bvhtree import BVHTree
@@ -72,6 +84,9 @@ def measure(scene):
 
 
 def issues(data):
+    import occlusion_review
+    if isinstance(data,dict) and data.get('schema')==occlusion_review.SCHEMA:
+        return occlusion_review.issues(data)
     def number(x):
         return type(x) in (float, int) and isfinite(x)
     if (not isinstance(data,dict) or not isinstance(data.get('frames'),dict)

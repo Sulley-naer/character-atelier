@@ -17,8 +17,8 @@ import viewer
 from quality import digest, read, require, write
 
 SCHEMA='atelier-delivery-1'
-VERSION='1.1.0'
-SUPPORTED=('1.0.0',VERSION)
+VERSION='1.2.0'
+SUPPORTED=('1.0.0','1.1.0',VERSION)
 REQUIRED={'index.html','viewer.html','character.blend','character.glb','recovery/clay.blend',
           'records/reviews.json','records/rig-report.json','records/reopened.json','design.json'}
 
@@ -68,6 +68,11 @@ def check_binding(meta,data,summary,card):
             and (not record['eyes'] or 'eyes' in summary)
             and record['sculpt']==summary.get('high',{}).get('vertices'),'Different reviewed product')
     groups=meta['views']
+    if card.get('blink_mode')=='occlusion':
+        import occlusion_review
+        require(meta['version'] not in ('1.0.0','1.1.0') and occlusion_review.VIEWS.keys()<=set(groups['white'])
+                and occlusion_review.COLOUR.keys()<=set(groups['colour']),
+                'Missing eye occlusion views')
     if 'face_form' in card:
         import face_review
         require(meta['version']!='1.0.0' and face_review.VIEWS<=set(groups['white'])
@@ -153,9 +158,15 @@ def validate_reopen(summary,rig,card):
     motion_review.audit_rig(rig,card['style']=='anime')
     require(summary['blender']==rig['blender'] and summary['actions']>0
             and summary['meshes']>=rig['skinned_meshes'], 'Missing actual Blender inspection')
+    if card.get('blink_mode')=='occlusion':
+        import occlusion_review
+        require(occlusion_review.exchange_ok(rig),'Missing eye subframe comparison')
+        if 'strokes' in summary or 'whites' in summary:
+            require(occlusion_review.whites_ok(summary.get('whites')),
+                    'Missing or failed eye clearance during expression')
     if 'eyes' in summary or 'sculpt' in card:
         eyes=summary['eyes']
-        require(eyes['schema']=='atelier-aperture-2' and eyes['status']=='pass'
+        require(eyes['schema']==blink_review.protocol(card) and eyes['status']=='pass'
                 and not eyes['blockers'] and not blink_review.issues(eyes),'Eye closure failed on reopen')
     if 'face_form' in card or 'face_form' in summary:
         import face_review
