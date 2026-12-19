@@ -44,7 +44,7 @@ python -X utf8 scripts/brief.py T25 T26 K04
 读 [运行说明](references/run.md) 再使用 scripts/atelier.py。只在新目录输出。不要把 worker.py 贴进用户当前场景。
 
 - 新建人物时，先阅读原画，辨认人物本人左右、发型、服装、配色和动作。正常比例的日系人物可复制 [Mizuki 星轨裙](references/mizuki-09.json) 或 [Akane 长裤](references/akane-09.json)，保留 style 为 anime。按 height_cm 和 heads 调整身高与头身，身体宽度和眼睛分别用 width_scale 和 eye_scale 调整。保留 construction 和 relief，用 create 生成后核对 proportions.json、29 张白模图、52 骨和手指。仅有 construction 时沿用 0.8 的 19 张，均无时保留 11 张。不要用新卡覆盖手改版。检查下颌、侧脸、发饰、肩肘、手腕、着地和挥手时的穿插。交付时说明 Blender 分色与 GLB 基础材质的区别。
-- 新建高雕白模参考 [多分辨率与审阅方法](references/run.md)。保留 relief 对象，让手部、袖子和头发一起适配。先确认轮廓，再看锁骨与肩胛、腋下和肘窝、髌骨与小腿。用掌心、指甲、半握手三张图查指蹼、关节与拇指对掌。核对 clay.json 的 relief.regions 和四个姿势，只有细分或面数增加不算完成雕刻。
+- 新建高雕白模参考 [多分辨率与审阅方法](references/run.md)。保留 relief 对象，让手部、袖子和头发一起适配。先确认轮廓，再看锁骨与肩胛、腋下和肘窝、髌骨与小腿。用掌心、指甲、半握手三张图查指蹼、关节与拇指对掌。核对 clay.json 的 relief.regions 和四个姿势，只有细分或面数增加不算完成雕刻。需要复核挥手过程时，用 scripts/sculpt_motion.py 重开保留原动作的完整白模，另查三级下全部 49 帧的穿插和回位。
 - 手工雕刻时另存母版副本。选 SM_Body，保留多分辨率在骨架之前，视口一级、雕刻和渲染三级。保留 11 个面组。修形后用 clay 整体复查。不要应用修改器或用导出的 GLB 替换母版。
 - 先切换正面和衣下基础层，检查肩颈、手部、髋膝的连续性。再看独立外套、领口、抬臂时的袖窿和下装褶皱。正侧背看发缝、主次发束、发梢与肩背。按 construction 中的 definition、ease、folds、volume、flow、part、flare 分别调整起伏、松量、褶皱、发量、发束走向、分缝与裙幅。复核 clay.json 中的 construction.blockers、各姿势 hits 和 armholes。发束之间、脸和饰物等仍需人工复看。
 - 要交付可旋转的白模时，使用带 construction 的卡执行 create，加 --diagnostics 并保留渲染。先看 review.html，再从 viewer.html 隔离基础层、外套裁片、下装和发束，拖动到眨眼、抬臂与回位帧。0.9 的「人体高雕」可切换同拓扑光滑底面与三级雕刻，拖动滑块看局部变化。这里显示静态贴身层，动作页显示一级诊断模型。另查抬臂基础层、肘部、袖口和发梢近景。离线生成需要技能目录中的 assets。转台只作观察，不会写入审美结论。

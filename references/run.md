@@ -133,6 +133,18 @@ python -X utf8 scripts/atelier.py create ../review/moon/rebuild.json --out ../re
 
 一级检查与下方 construction 范围一致，另加双手半握。带 `--diagnostics` 时增加 49 个整数帧的结构检查和 Blender 内 GLB 往返。三级检查静置、挥手、屈膝转头、双手半握四个姿势下的贴身层自交及其与标记衣片和头发的相交。屈膝和半握是临时验收姿势，未添加到挥手片段。检查不覆盖任意姿势、不同发束彼此、饰件与头脸或靴子间的全部接触。技术通过后仍需按各阶段实际复核。
 
+### 可选的三级逐帧复查
+
+要把三级贴身层的检查扩展到挥手途中，先用 `create --diagnostics` 生成带渲染的白模，再从技能根目录运行下列命令。将 blender 换成本机 Blender 可执行文件的路径。
+
+```sh
+blender -b --factory-startup --disable-autoexec --python-exit-code 1 -P scripts/sculpt_motion.py -- ../mizuki --out ../mizuki-motion.json
+```
+
+可以在 `--out` 之前并列多个名称不同的白模目录。输出必须是审阅目录之外的新 JSON，父目录须已存在。每个角色重开母版，在三级下逐帧检查 1 至 49 帧的非相邻面自交、贴身层与标记衣片及头发的相交，并核对第 23 帧有实际运动、第 49 帧全部顶点回到起点的误差不超过 0.01 毫米。每帧的 `max_motion_mm` 表示相对首帧的最大位移，抬手时数值会增大。遇到穿插时按 `hits` 里的对象名和帧号检查。报告中的 `blend_sha256` 用于对应母版。
+
+这项检查耗时较长，按需要单独运行。它不保存工程、不写审阅决定，也不改变转台与动作 GLB 的显示层级。若修改过母版，先对另存的白模运行 `clay` 并复核，避免沿用旧报告。保留原始挥手动作并渲染全部视角时，也可直接用 `clay` 的新审阅目录来检查三级动作。这个独立检查不要求生成 GLB，未测 GLB 的工程仍显示 untested。
+
 ### 0.8 的衣下基础层、裁片与发束
 
 需要沿用 0.8 时从 [Kaito](kaito-08.json)、[Nagi](nagi-08.json)、[Akane](akane-08.json) 或 [Mizuki](mizuki-08.json) 起步。旧 anime 卡可在副本中添加 `"construction": {}`，默认补齐 sculpt 和 physique，已填数值优先。同时省略 construction 和 relief 就沿用更早版本的几何。Q 版不接受这一组。不要用换卡重建覆盖手工修过的工程。

@@ -9,6 +9,49 @@ from rig_audit import compare
 from atelier import compare_base, grouped_reference, protected_delta, replay_value
 
 
+class SculptMotionTest(unittest.TestCase):
+    def test_output_is_separate_and_never_overwritten(self):
+        import contextlib,io,sculpt_motion
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as tmp,patch.object(sculpt_motion,'check') as check:
+            root=Path(tmp)
+            source=root/'review'
+            source.mkdir()
+            old=root/'used.json'
+            old.write_bytes(b'preserve')
+            cases=[(source/'result.json',[source]),(old,[source]),(root/'x.txt',[source]),
+                   (root/'missing'/'x.json',[source]),(root/'x.json',[source,source])]
+            with contextlib.redirect_stderr(io.StringIO()):
+                for output,folders in cases:
+                    with self.subTest(output=output),self.assertRaises(SystemExit):
+                        sculpt_motion.main([*(str(p) for p in folders),'--out',str(output)])
+            check.assert_not_called()
+            self.assertEqual(old.read_bytes(),b'preserve')
+            self.assertFalse(list(source.iterdir()))
+
+    def test_multiple_masters_and_failed_evidence(self):
+        import contextlib,io,sculpt_motion
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as tmp,patch.object(sculpt_motion,'check') as run:
+            root=Path(tmp)
+            dirs=[root/name for name in ('Kaito','弥月')]
+            for folder in dirs:
+                folder.mkdir()
+            args=[*(str(p) for p in dirs),'--out']
+            ok=dict(status='pass',errors=[])
+            fail=dict(status='fail',errors=[[31,'intersections']])
+            run.side_effect=[ok,ok,ok,fail]
+            report=root/'通过.json'
+            with contextlib.redirect_stdout(io.StringIO()):
+                sculpt_motion.main([*args,str(report)])
+            self.assertEqual(json.loads(report.read_text('utf8')),{'Kaito':ok,'弥月':ok})
+            report=root/'失败.json'
+            with self.assertRaisesRegex(ValueError,'Review failed'):
+                sculpt_motion.main([*args,str(report)])
+            self.assertEqual(json.loads(report.read_text('utf8')),{'Kaito':ok,'弥月':fail})
+            self.assertEqual(run.call_count,4)
+
+
 class DesignTest(unittest.TestCase):
     card = dict(name='Claude',request='礼裙',inferred='背饰待定')
 
