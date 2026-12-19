@@ -1,0 +1,204 @@
+"""Single-job Blender worker. Blender --background --factory-startup --disable-autoexec only."""
+from pathlib import Path
+import hashlib, json, math, os, sys
+import bpy as b
+from mathutils import Vector
+if not b.app.background or '--factory-startup' not in sys.argv or '--disable-autoexec' not in sys.argv:
+    raise RuntimeError('Use atelier.py in an isolated worker')
+sys.path.insert(0,str(Path(__file__).resolve().parent))
+cfg=json.loads(Path(sys.argv[sys.argv.index('--')+1]).read_text('utf8'))
+root=Path(cfg['folder'])
+src=cfg.get('src')
+op=cfg['op']
+D=b.data
+if src and op!='reimport':
+    b.ops.wm.open_mainfile(filepath=src,load_ui=op=='coat' or cfg.get('demo_file',False),use_scripts=False)
+else:
+    b.ops.wm.read_factory_settings(use_empty=True)
+S=b.context.scene
+b.context.preferences.filepaths.save_version=0
+def write(name,obj):
+    with (root/name).open('x',encoding='utf8') as f:
+        json.dump(obj,f,ensure_ascii=False,indent=2)
+def save(name):
+    if op in ('base','coat') or cfg.get('demo_file'):
+        b.ops.object.select_all(action='DESELECT')
+        b.context.view_layer.objects.active=D.objects.get('ARM_Mio')
+        for area in b.context.screen.areas:
+            if area.type=='VIEW_3D':
+                sp=area.spaces.active
+                sp.overlay.show_overlays=False
+                sp.shading.color_type='MATERIAL'
+                sp.shading.show_object_outline=False
+                sp.region_3d.view_perspective='CAMERA'
+                sp.region_3d.view_camera_zoom=9
+    path=root/name
+    if path.exists():raise FileExistsError(str(path))
+    if b.ops.wm.save_as_mainfile(filepath=str(path),compress=True,relative_remap=True)!= {'FINISHED'}:
+        raise RuntimeError('Save failed')
+def digest(v):
+    return hashlib.sha256(repr(v).encode('utf8')).hexdigest()
+def vec(v):return tuple(round(i,6) for i in v)
+def surface(m):
+    if not m or not m.node_tree:return None
+    outputs=[n for n in m.node_tree.nodes if n.type=='OUTPUT_MATERIAL' and n.is_active_output]
+    if len(outputs)!=1:return None
+    ls=outputs[0].inputs['Surface'].links
+    if len(ls)!=1 or ls[0].from_node.type!='BSDF_PRINCIPLED':return None
+    return ls[0].from_node
+def material_record(m):
+    if m is None:return None
+    bs=surface(m)
+    rec={'name':m.name,'display':vec(m.diffuse_color)}
+    if bs:
+        rec.update(base=vec(bs.inputs['Base Color'].default_value),
+                   roughness=round(bs.inputs['Roughness'].default_value,6),
+                   metal=round(bs.inputs['Metallic'].default_value,6),
+                   driven=bs.inputs['Roughness'].is_linked)
+    if m.node_tree:
+        nodes=m.node_tree.nodes
+        rec['graph']=digest(sorted([(x.name,x.type,[(i.name,repr(i.default_value) if isinstance(i.default_value,(float,int,str,bool)) else str(tuple(i.default_value)) if hasattr(i.default_value,'__iter__') else str(getattr(i.default_value,'name',None))) for i in x.inputs if hasattr(i,'default_value') and not (x==bs and i.name=='Roughness')],getattr(getattr(x,'image',None),'name',None)) for x in nodes])+sorted([(l.from_node.name,l.from_socket.identifier,l.to_node.name,l.to_socket.identifier) for l in m.node_tree.links]))
+    return rec
+def snapshot():
+    rec={'blender':b.app.version_string,'objects':{},'armatures':{},'materials':{},'images':{},'actions':{},'libraries':[]}
+    for o in S.objects:
+        x={'type':o.type,'parent':o.parent.name if o.parent else None,'collections':sorted(c.name for c in o.users_collection)}
+        rec['objects'][o.name]=x
+        if o.type=='ARMATURE':
+            rec['armatures'][o.name]={p.name:[p.parent.name if p.parent else None,[vec(r) for r in p.matrix_local]] for p in o.data.bones}
+        if o.type!='MESH':continue
+        d=o.data
+        x.update(vertices=len(d.vertices),faces=len(d.polygons),slots=[s.material.name if s.material else None for s in o.material_slots],
+                 armature=getattr(o.find_armature(),'name',None),uv=[v.name for v in d.uv_layers],
+                 keys=[t.name for t in d.shape_keys.key_blocks] if d.shape_keys else [],
+                 geometry=digest(([vec(v.co) for v in d.vertices],[(tuple(p.vertices),p.material_index) for p in d.polygons])),
+                 weights=digest(([g.name for g in o.vertex_groups],[[ (w.group,round(w.weight,6)) for w in v.groups] for v in d.vertices])),
+                 shape=digest([[vec(p.co) for p in k.data] for k in d.shape_keys.key_blocks]) if d.shape_keys else None)
+        for slot in o.material_slots:
+            if slot.material:rec['materials'][slot.material.name]=material_record(slot.material)
+    for img in D.images:
+        if img.source not in ('FILE','TILED','SEQUENCE','MOVIE'):continue
+        path=Path(b.path.abspath(img.filepath,library=img.library))
+        packed=bool(img.packed_file)
+        rec['images'][img.name]={'packed':packed,'external_file_found':path.is_file() if not packed else None,'source':img.source}
+    rec['libraries']=[x.name for x in D.libraries]
+    for a in D.actions:
+        curves=[(cu.data_path,cu.array_index,[(vec(k.co),k.interpolation,vec(k.handle_left),vec(k.handle_right)) for k in cu.keyframe_points]) for l in a.layers for st in l.strips for bag in getattr(st,'channelbags',[]) for cu in bag.fcurves]
+        rec['actions'][a.name]=[len(curves),digest(curves)]
+    return rec
+def finish():
+    o=S.objects.get(cfg['target'])
+    if not o or o.type!='MESH' or o.library or o.data.library or o.override_library:
+        raise ValueError('Expected an exact local editable mesh object')
+    idx=cfg['slot']
+    if idx<0 or idx>=len(o.material_slots):raise ValueError('Missing slot')
+    if not any(p.material_index==idx for p in o.data.polygons):raise ValueError('Slot not in use')
+    slot=o.material_slots[idx];m=slot.material;bs=surface(m)
+    if not bs or m.library or m.animation_data or m.node_tree.animation_data or bs.inputs['Roughness'].is_linked:
+        raise ValueError('Requires a direct, local Principled surface with constant, unanimated roughness')
+    if not math.isfinite(cfg['roughness']) or not 0<=cfg['roughness']<=1:raise ValueError('Invalid roughness')
+    if abs(cfg['roughness']-bs.inputs['Roughness'].default_value)<.00001:raise ValueError('No change requested')
+    if any(mod.type in ('MIRROR','ARRAY','NODES') and mod.show_render for mod in o.modifiers):
+        raise ValueError('Generated copies need a separate scope review')
+    if any(c.instance_collection and o.name in c.instance_collection.all_objects for c in S.objects):
+        raise ValueError('Collection instance needs a separate scope review')
+    if len(o.users_scene)>1:raise ValueError('Object used by more than one scene')
+    private=m.copy();private.name=m.name+'__Local'
+    slot.link='OBJECT';slot.material=private
+    surface(private).inputs['Roughness'].default_value=cfg['roughness']
+    save(cfg['dst'])
+def probe():
+    rig=next(x for x in S.objects if x.type=='ARMATURE')
+    def actual(n):
+        o=S.objects.get(n)
+        if o and o.type=='MESH':return o
+        return next(x for x in S.objects if x.type=='MESH' and x.data.name=='Geo_'+n)
+    eye=actual('SM_Eye.L')
+    report={}
+    for f in [1,13,19,25,37,49]:
+        S.frame_set(f)
+        g=b.context.evaluated_depsgraph_get()
+        loc={}
+        for n in ('SM_Cuff.L','SM_Cuff.R','SM_Belt','SM_Hand.L','SM_Face','SM_Eye.L','SM_Sweater','SM_ShirtSleeve.L','SM_RainSleeve.L'):
+            if n not in S.objects and 'Geo_'+n not in D.meshes:continue
+            ev=actual(n).evaluated_get(g)
+            vs=[ev.matrix_world@v.co for v in ev.data.vertices]
+            loc[n]={'center':vec(sum(vs,V0())/len(vs)),'mesh':digest([vec(v) for v in vs])}
+        loc['blink']=round(eye.data.shape_keys.key_blocks['Blink'].value,5)
+        loc['pose']=digest({p.name:[vec(r) for r in p.matrix] for p in rig.pose.bones})
+        report[str(f)]=loc
+    S.frame_set(1)
+    return report
+def V0():return Vector((0,0,0))
+def render(shots):
+    import sample
+    for n,view,f in shots:
+        S.frame_set(f);sample.view(view)
+        S.render.resolution_x=cfg['size']
+        S.render.resolution_y=cfg['size'] if view=='cuff' else int(cfg['size']*1.125)
+        S.cycles.samples=cfg.get('samples',8)
+        S.render.filepath=str(root/(n+'.png'))
+        b.ops.render.render(write_still=True)
+    S.frame_set(1)
+def export():
+    if not hasattr(b.ops.export_scene,'gltf'):raise RuntimeError('glTF exporter unavailable')
+    for o in list(S.objects):
+        if o.type!='MESH' or o.data.shape_keys:continue
+        for mod in list(o.modifiers):
+            if mod.type=='SUBSURF':
+                b.context.view_layer.objects.active=o
+                b.ops.object.modifier_move_to_index(modifier=mod.name,index=0)
+                b.ops.object.modifier_apply(modifier=mod.name)
+        if o.find_armature():
+            for v in o.data.vertices:
+                weights=list(v.groups)
+                total=sum(g.weight for g in weights)
+                if abs(total-1)>1e-4 or not 1<=len(weights)<=4:raise ValueError('Invalid weights '+o.name)
+                if total!=1:
+                    for g in weights:g.weight=min(1,max(0,g.weight/total))
+        if o.data.validate():raise ValueError('Invalid export geometry '+o.name)
+    b.ops.object.select_all(action='DESELECT')
+    for x in S.objects:
+        if not any(c.name.startswith('90 ') for c in x.users_collection):x.select_set(True)
+    b.context.view_layer.objects.active=D.objects['ARM_Mio']
+    res=b.ops.export_scene.gltf(filepath=str(root/'Mio.glb'),export_format='GLB',use_selection=True,
+                                export_animations=True,export_anim_scene_split_object=False,export_animation_mode='SCENE',export_frame_range=True,
+                                export_force_sampling=True,export_skins=True,export_morph=True,export_morph_animation=True)
+    if res!={'FINISHED'}:raise RuntimeError('No glTF')
+if op=='base':
+    import sample
+    sample.base()
+    save('V0.blend')
+elif op=='coat':
+    import sample
+    sample.coat()
+    save('V1.blend')
+elif op=='finish':finish()
+elif op=='check':write(cfg['file'],snapshot())
+elif op=='demo-check':
+    write(cfg['ver']+'.json',dict(asset=snapshot(),motion=probe()))
+
+    if cfg.get('shots'):render(cfg['shots'])
+    if cfg['ver']=='V2':
+        c=next(c for c in S.collection.children if c.name.startswith('06 '))
+        c.hide_viewport=c.hide_render=True
+        b.context.view_layer.update()
+        if cfg.get('shots'):render([('off','hero',1)])
+        c.hide_viewport=c.hide_render=False
+        b.context.view_layer.update()
+        if cfg.get('shots'):render([('restored','hero',1)])
+        write('toggle.json',probe())
+        export()
+elif op=='reimport':
+    if b.ops.import_scene.gltf(filepath=src)!={'FINISHED'}:raise RuntimeError('GLB import failed')
+    write('GLB.json',dict(asset=snapshot(),motion=probe()))
+elif op=='undo-test':
+    o=S.objects['SM_Cuff.L']
+    if o.material_slots[0].link!='OBJECT' or o.data.materials[0].name!='SharedTrim':
+        raise ValueError('Unexpected base material')
+    o.material_slots[0].link='DATA'
+    save('undo.blend')
+elif op=='wrong':
+    surface(D.materials['SharedTrim']).inputs['Roughness'].default_value=.72
+    save('wrong.blend')
+else:raise ValueError(op)

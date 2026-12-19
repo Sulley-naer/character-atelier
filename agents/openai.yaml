@@ -1,0 +1,5 @@
+interface:
+  display_name: "角色制作工坊"
+  short_description: "在 Blender 副本中制作和返修日系角色，检查换装、材质与动作"
+  default_prompt: "请用 $character-atelier 先盘点我的角色工程，保留原来的脸和动作，为外套做一次局部修改。"
+  brand_color: "#136A70"
