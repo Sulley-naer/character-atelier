@@ -1,6 +1,6 @@
 # Character Atelier · 角色制作工坊
 
-一个在本地 Blender 中制作和返修角色的 Codex Skill。v0.2.0 新增 Q 版礼裙设计卡和独立的 GLB 骨骼、蒙皮与动作复核工具。原有的 Mio 换装和局改流程继续保留。
+一个在本地 Blender 中制作和返修角色的 Codex Skill。v0.3.0 支持在已有 Q 版礼裙工程上添一层可拆罩裙、复用局部材质调整和合并网格。交付范围为角色模型和本地文件检查。Mio 换装样例和设计卡生成流程继续可用。
 
 ## 制作一位新角色
 
@@ -12,6 +12,18 @@ python -X utf8 scripts/atelier.py rig-check ../dress-01/character.blend ../dress
 ```
 
 打开 `character.blend`，第 19 帧看眨眼，第 23 帧看挥手，第 49 帧看回位。第一条命令已自动检查导出的 GLB。第二条用于独立复查，例如换过导出设置后重新核对文件。每次运行请使用新的输出目录。
+
+## 在原角色上加新装
+
+从上面的分件版继续，在新目录试做夜蓝罩裙。想看杏橙色时，从同一份分件版另跑一次，改用 `--palette apricot` 和新目录。
+
+```sh
+python -X utf8 scripts/atelier.py wardrobe ../dress-01/character.blend --palette midnight --out ../night-01
+python -X utf8 scripts/atelier.py finish ../night-01/character.blend --target SM_AT_Cuff.L --roughness 0.78 --out ../cuff-01
+python -X utf8 scripts/atelier.py compact ../night-01/character.blend --out ../grouped-01
+```
+
+在 Blender 大纲视图切换 `10   ATELIER` 查看罩裙和袖口，切换 `11   ATELIER` 查看头发和靴饰。两组都关掉就能看原装。视口和渲染需分别切换。第二、三条命令各自从夜蓝分件版起步。若要带着袖口改动合并，第三条改为读取已选的 `../cuff-01/candidate.blend`。
 
 ## 返修旧角色
 
@@ -44,7 +56,7 @@ python -X utf8 scripts/atelier.py inspect ../mio-demo/V1.blend --out ../mio-scan
 python -X utf8 scripts/atelier.py finish ../mio-demo/V1.blend --target SM_Cuff.L --slot 0 --roughness 0.72 --out ../mio-edit
 ```
 
-每次运行都要使用新的输出目录。快速检查数据时给 `demo` 或 `create` 加 `--no-render`。要看材质对照请保留渲染。
+每次运行都要使用新的输出目录。快速检查数据时给 `demo`、`create` 或 `wardrobe` 加 `--no-render`。要看材质对照请保留渲染。
 
 打开 `V2.blend` 后按空格播放。第 19 帧眨眼，第 25 帧抬手。切换名称以 `06 COAT` 开头的集合可以在视口中显示或隐藏雨衣。按 F12 查看灯光下的效果。
 
@@ -54,6 +66,9 @@ python -X utf8 scripts/atelier.py finish ../mio-demo/V1.blend --target SM_Cuff.L
 | --- | --- |
 | `brief.py` | 检索 158 条制作规则与 64 个设计用例，支持创建任务草稿 |
 | `create` | 从设计卡生成礼裙角色、参考图辅助相机、六张视图、GLB、重建卡和检查报告 |
+| `wardrobe` | 从兼容的分件工程加装罩裙和配饰，检查旧对象、可见状态、旧骨架与导出文件 |
+| `replay` | 对照三份工程，单独复用一次粗糙度调整，目标已变时停止 |
+| `compact` | 保留带形态键的网格，按集合和材质合并兼容部件，输出来源映射和检查报告 |
 | `rig-check` | 复核单骨架单片段的静置与逐帧矩阵、顶点权重、形态键和动作范围 |
 | `inspect` | 读取当前场景的对象、骨架、形态键、动作、材质及外部依赖清单 |
 | `finish` | 在指定网格对象的材质槽上独立修改粗糙度，另存并重开检查 |
@@ -61,10 +76,11 @@ python -X utf8 scripts/atelier.py finish ../mio-demo/V1.blend --target SM_Cuff.L
 
 ### 使用边界
 
+- `wardrobe` 和 `compact` 针对本工具的 Q 版礼裙分件模板。附件使用模板坐标，身体改形后要人工检查穿插。合并应用细分，文件可能更大。保留原分件工程用于局改。
 - `finish` 对所选对象中使用指定槽的所有面生效。只支持本地、直接连接的 Principled BSDF 和固定粗糙度。先确认选区，使用可信工程副本。
 - `demo` 示范特定角色的衣物显隐、骨架跟随和局部返修。任意原画建模、任意人物自动换装和游戏控制仍需单独制作与验证。
-- `rig-check` 在 Blender 中重新导入，检查每个整数帧和静置蒙皮。交付到游戏或其他应用前，需要用最终文件在目标环境复测。
+- `rig-check` 在 Blender 中重新导入，检查每个整数帧和静置蒙皮。报告只覆盖本地模型文件，不判断游戏引擎兼容性。
 - 64 个用例用于设计与评估，不能据此推断有 64 项自动化测试通过。对外分享结果前请检查日志、工程内嵌路径和打包的参考图。
-- `create` 适用于特定的 Q 版礼裙造型。当前头发随头部运动，手指不能独立摆姿，服装未做物理模拟。使用 `python -X utf8 scripts/test_atelier.py -v` 可检查设计卡和对比逻辑，无需启动 Blender。
+- `create` 适用于特定的 Q 版礼裙造型。当前头发随头部运动，手指不能独立摆姿，服装未做物理模拟。使用 `python -X utf8 scripts/test_atelier.py -v` 可检查设计卡、旧件保护、合并映射、局改冲突和骨架对比逻辑，无需启动 Blender。
 
 [技能入口](SKILL.md) · [运行与验收细节](references/run.md) · [规则库](references/rules.json)

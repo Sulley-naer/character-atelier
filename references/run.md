@@ -1,4 +1,4 @@
-# 本地执行与复核
+# 本地执行与复核 · v0.3.0
 
 本版测试组合为 Windows、Python 3.10 以上标准库、Blender 5.3.1 和 Blender 自带的 glTF 导入导出功能。示例使用 Cycles CPU，不需要外部账号。在技能文件夹中调用以下命令。优先传 --blender 指向可执行文件，也可设置进程环境变量 BLENDER_EXE，或从 PATH 查找 Blender。每个 --out 必须指向全新、可写、非技能目录的路径，避免覆盖。
 
@@ -39,7 +39,37 @@ python -X utf8 scripts/atelier.py create "../review/lady01/rebuild.json" --out "
 - `character.blend` 保留网格、材质、骨架、形态键和关键帧。`character.glb` 含一段 24 fps 的站立挥手，首尾同姿态。第 19 帧眨眼，第 23 帧抬手，第 49 帧回位。播放器应读取首个关键帧时间，避免从 0 秒起算造成一帧偏移。
 - `hero`、`front`、`side`、`back`、`wave`、`blink` 六张 PNG 用于人工检查。宽度 256 至 2048，采样 1 至 128。`--no-render` 跳过图片，仍生成模型并检查。重点看正脸、剪影、发饰左右、裙摆与手臂穿插。
 - `design.json` 记录已解析颜色和参考图摘要。`rebuild.json` 可以直接作为输入，保留最终颜色，省去原画和采样指令。它可重建模板造型，无法保留随后在 Blender 中的手工编辑。需要原画辅助线时使用原始卡和图片。
-- `report.json` 记录动作和回位检查，审美与目标引擎单列。当前模板未制作手指分控、发丝与布料物理、各引擎控制器或移动端性能优化。
+- `report.json` 记录动作和回位检查，审美选择单列。当前模板未制作手指分控、发丝与布料物理、各引擎控制器或移动端性能优化。
+
+## 给已有礼裙添加两组独立附件
+
+```powershell
+python -X utf8 scripts/atelier.py wardrobe ../review/lady01/character.blend --palette midnight --size 850 --samples 14 --out ../review/night
+python -X utf8 scripts/atelier.py wardrobe ../review/lady01/character.blend --palette apricot --no-render --out ../review/day
+```
+
+从兼容的 `create` 分件版开始。两种配色分别从同一份基准制作。保留角色的手调结果，避免用 rebuild.json 重建。输入应在模板空间内，有原始的 22 骨骨架、设计记录、关键裙面、袖口和靴子，外图已打包。重复安装、关键部件缺失、部分顶点数或面数变化会被拒绝。即使数量一致，人体改形、换拓扑或新动作仍可能穿插，需逐角度检查。
+
+- `10   ATELIER` 包含罩裙、刺绣、珠饰和袖口。`11   ATELIER` 包含靴饰，长发时带附加卷发，有发饰时带装饰。各自在大纲视图切换显示器和相机图标，必要时从筛选器打开。都关闭可恢复原装。GLB 保存全部开启的状态，集合开关留在 Blender 里。
+- `before.json`、`after.json` 记录网格、动作和材质等字段。`outfit.json`、`states.json` 记录新增件和五次可见状态检查。`base-report.json` 比对输入和重开后所有旧蒙皮网格、静置顶点和权重、逐帧骨骼与表情。`rig-report.json` 另查新工程和 GLB。两者通过后才生成 `report.json`。
+- 默认除六张角色视图外还渲染 `base` 原装、`detail` 只开第二组与 `restored` 恢复两组。与 `hero` 同角度复核。加 `--no-render` 只跳过渲染。这是集合显隐，没有布料模拟、通用裁衣或穿脱动画。
+
+## 在手改版本上复用已选的局部调整
+
+```powershell
+python -X utf8 scripts/atelier.py finish ../review/night/character.blend --target SM_AT_Cuff.L --roughness 0.78 --out ../review/cuff
+python -X utf8 scripts/atelier.py replay ../review/hand-edited.blend --base ../review/night/character.blend --edit ../review/cuff/candidate.blend --target SM_AT_Cuff.L --slot 0 --out ../review/combined
+```
+
+第二条需要另备从夜蓝版手改的 `hand-edited.blend`。先核实三者确属同一角色和任务。基准、当前、局改版由操作者明确指定。脚本比较三者记录的对象和材质字段，只允许从旧候选提取一次独立粗糙度变化。在当前工程副本中重新执行局改，重开后对照当前版。当前目标对象、材质或骨架的记录已变化时拒绝写出新候选，检查 `review.json` 中的 blocked 原因。其他输入错误查看日志。放弃合入可回到手改版，单看旧候选可回到 cuff 目录。该操作不判断美术意图，不合并网格、贴图或任意工程差异。
+
+## 合并部件并保留来源
+
+```powershell
+python -X utf8 scripts/atelier.py compact ../review/night/character.blend --out ../review/grouped
+```
+
+保留分件版供后续修改。输入应使用模板的可见、单材质、单集合、无对象动画的独立蒙皮网格和标准骨架修改器。允许匹配的细分设置。脚本在副本中应用细分，按集合与材质合并，形态键部件单独保留。`pieces.json` 将每个结果对象对应到原件列表。检查 `merge-report.json` 的数量、顶点、姿势与蒙皮，另查 GLB 的 `rig-report.json`。合并减少可操作的对象数，不承诺压缩、减面、提速或保留逐件编辑能力。合并后用相同相机和帧复看。
 
 ## 独立检查骨架与蒙皮
 
@@ -54,7 +84,7 @@ python -X utf8 scripts/test_atelier.py -v
 2. 核对每个蒙皮网格对应的骨骼，检查每个原始顶点有 1 到 4 个正权重且总和接近 1。把骨架切到静置状态，在起始帧读取经过修改器计算的顶点。双向匹配世界坐标和对应骨骼的权重，位置容差为 0.00001 场景单位，权重容差为 0.0001。允许缝线处重复顶点。此项不比较面连接和逐帧的变形后表面。
 3. 阅读 `rig-report.json` 的 status、errors、max_abs_delta 和 skin.mismatched_meshes。两个 SHA-256 用于确认复查的文件。详细数据在 rig-source.json 和 rig-import.json。失败时保留副本排查。缺报告、非零退出或 fail 均不能判为通过。
 
-这项检查的范围是 Blender 本机往返。目标应用还要实际导入并确认比例、移动方向、动作、表情、材质、挂点、换装与性能。网页能播放也不能替代游戏引擎验收。
+这项检查只覆盖 Blender 本机往返。交付范围为模型生成与文件检查，不要求安装或运行游戏引擎。
 
 ## 盘点与局改
 

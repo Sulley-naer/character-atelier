@@ -180,4 +180,4 @@ def compare(a,b):
     return dict(status='fail' if errors else 'pass',errors=errors[:20],blender=a['blender'],
                 frames=len(a['frames']),fps=a['fps'],bones=len(a['hierarchy']),skinned_meshes=len(a['meshes']),
                 morph_channels=len(next(iter(a['frames'].values()))['morph']) if a['frames'] else 0,
-                max_abs_delta=maxima,skin=skin,tolerance=.0005,scope='Blender round trip only',target_engine='untested')
+                max_abs_delta=maxima,skin=skin,tolerance=.0005,scope='Blender round trip only')

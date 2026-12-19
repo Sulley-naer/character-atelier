@@ -12,7 +12,7 @@ src=cfg.get('src')
 op=cfg['op']
 D=b.data
 if src and op not in ('reimport','rig-import'):
-    b.ops.wm.open_mainfile(filepath=src,load_ui=op=='coat' or cfg.get('demo_file',False),use_scripts=False)
+    b.ops.wm.open_mainfile(filepath=src,load_ui=op in ('coat','wardrobe','compact','finish') or cfg.get('demo_file',False),use_scripts=False)
 else:
     b.ops.wm.read_factory_settings(use_empty=True)
 S=b.context.scene
@@ -165,7 +165,59 @@ def export(filename='Mio.glb'):
                                 export_animations=True,export_anim_scene_split_object=False,export_animation_mode='SCENE',export_frame_range=True,
                                 export_force_sampling=True,export_skins=True,export_morph=True,export_morph_animation=True)
     if res!={'FINISHED'}:raise RuntimeError('No glTF')
-if op in ('rig-source','rig-import'):
+def wardrobe_review():
+    import wardrobe as w
+    import couture
+    groups=cfg['groups']
+    for key,expected in groups.items():
+        if sorted(o.name for o in D.collections[key].objects)!=expected:
+            raise ValueError('Outfit collection mismatch: '+key)
+    write('after.json',snapshot())
+    clothes,details=D.collections[w.NAME],D.collections[w.DETAILS]
+    def state(a,d):
+        for col,on in [(clothes,a),(details,d)]:
+            col.hide_render=col.hide_viewport=not on
+        b.context.view_layer.update()
+        visible=sorted(o.name for o in S.objects if o.type=='MESH' and o.visible_get() and not o.hide_render)
+        expected=set(cfg['visible'])
+        if a:expected.update(groups[w.NAME])
+        if d:expected.update(groups[w.DETAILS])
+        if set(visible)!=expected:
+            raise ValueError('Unexpected visible mesh change')
+        return dict(visible=len(visible),digest=digest(visible))
+    states=dict(on=state(True,True),base=state(False,False),detail=state(False,True),
+                overdress=state(True,False),restored=state(True,True))
+    write('states.json',states)
+    S.render.use_persistent_data=True
+    for n in cfg['views']:
+        state(n not in ('base','detail'),n!='base')
+        couture.view('hero' if n in ('base','detail','restored') else n)
+        S.frame_set({'wave':23,'blink':19}.get(n,1))
+        S.render.resolution_x=cfg['size']
+        S.render.resolution_y=int(cfg['size']*1.2)
+        S.cycles.samples=cfg['samples']
+        S.render.filepath=str(root/(n+'.png'))
+        b.ops.render.render(write_still=True)
+    S.frame_set(1)
+    state(True,True)
+    export('character.glb')
+
+if op=='compact':
+    import compact
+    write('pieces.json',compact.merge())
+    save('character.blend')
+elif op=='wardrobe':
+    import wardrobe
+    S.frame_set(1)
+    b.context.view_layer.update()
+    write('before.json',snapshot())
+    visible=sorted(o.name for o in S.objects if o.type=='MESH' and o.visible_get() and not o.hide_render)
+    groups=wardrobe.dress(cfg['palette'])
+    write('outfit.json',dict(groups=groups,visible=visible))
+    save('character.blend')
+elif op=='wardrobe-review':
+    wardrobe_review()
+elif op in ('rig-source','rig-import'):
     from rig_audit import collect
     if op=='rig-import' and b.ops.import_scene.gltf(filepath=src)!={'FINISHED'}:
         raise RuntimeError('GLB import failed')

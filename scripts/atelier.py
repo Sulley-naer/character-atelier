@@ -108,7 +108,7 @@ def verify_demo(original,v1hash):
             'bones':len(bones(g)),'unchanged_baseline_objects':len(a['objects']),'material_order':names,
             'roughness':{'V1':roughness(b),'V2':roughness(c),'GLB':roughness(g)},'motion':m,'reimport_motion':r,
             'reimport_max_sample_center_difference':max(errors),'negative_and_positive_controls':controls,
-            'rollback':'V1 inventory restored','rendered':not args.no_render,'target_software':'untested','user_approval':'pending'}
+            'rollback':'V1 inventory restored','rendered':not args.no_render,'delivery_scope':'local model generation','user_approval':'pending'}
     write(root/'report.json',result)
     print(json.dumps(result,indent=2))
 def rig_check(src,glb):
@@ -144,20 +144,188 @@ def create(design):
         k='SM_Eye.'+side+'/Blink'
         need([frames[str(f)]['morph'][k] for f in [1,19,49]]==[0,1,0],'Blink missing')
     write(root/'report.json',dict(views=views,rig='pass',wave='pass',blink='pass',
-          restored='pass',art_review='pending',target_engine='untested'))
+          restored='pass',art_review='pending',scope='local model generation'))
+
+def protected_delta(before,after,groups):
+    for region in ('actions','armatures','images','libraries'):
+        need(before[region]==after[region],region+' changed')
+    names=[name for group in groups.values() for name in group]
+    extra=set(names)
+    need(extra and all(groups.values()) and len(names)==len(extra),'Empty or duplicated outfit pieces')
+    need(set(after['objects'])-set(before['objects'])==extra,'Unexpected new objects')
+    for region in ('objects','materials'):
+        for name,record in before[region].items():
+            need(after[region].get(name)==record,'Protected '+region+' changed: '+name)
+    for col,names in groups.items():
+        for name in names:
+            obj=after['objects'][name]
+            need(obj['armature'] in before['armatures'] and obj['collections']==[col],'Wrong binding or group: '+name)
+            need(len(obj['slots'])==1 and obj['slots'][0] in after['materials'],'Missing material: '+name)
+    return len(before['objects'])
+
+
+def compare_base(old, new, groups):
+    from rig_audit import compare
+    added={name for group in groups.values() for name in group}
+    for k in ('meshes','skin'):
+        need(set(new[k])==set(old[k])|added and not added.intersection(old[k]),'Unexpected skinned pieces')
+    prior=dict(new)
+    for k in ('meshes','skin'):
+        prior[k]={name:new[k][name] for name in old[k]}
+    result=compare(old, prior)
+    result['scope']='Original character before and after wardrobe'
+    require_same_counts(result)
+    return result
+
+
+def require_same_counts(result):
+    skin=result['skin']
+    if skin['source_vertices']!=skin['imported_vertices']:
+        result['errors'].append('Vertex count changed')
+        result['status']='fail'
+
+
+def wardrobe(src):
+    original=sha(src)
+    launch('rig-source',src)
+    (root/'rig-source.json').rename(root/'before-outfit.json')
+    launch('wardrobe',src,palette=args.palette)
+    dst=root/'character.blend'
+    meta=read(root/'outfit.json')
+    views=[] if args.no_render else ['hero','front','side','back','wave','blink','base','detail','restored']
+    launch('wardrobe-review',dst,**meta,views=views,size=args.size,samples=args.samples)
+    before,after=[read(root/f) for f in ('before.json','after.json')]
+    protected=protected_delta(before,after,meta['groups'])
+    states=read(root/'states.json')
+    need(states['on']==states['restored'],'Visible set not restored')
+    for view in views:
+        need((root/(view+'.png')).stat().st_size>3000,'Missing view '+view)
+    need(sha(src)==original,'Source changed during build')
+    rig_check(dst,root/'character.glb')
+    baseline=compare_base(read(root/'before-outfit.json'),read(root/'rig-source.json'),meta['groups'])
+    baseline.update(source_sha256=original,blend_sha256=sha(dst))
+    write(root/'base-report.json',baseline)
+    need(baseline['status']=='pass','Review base-report.json')
+    need(sha(src)==original,'Source changed during audit')
+    result=dict(scope='local model generation',source_sha256=original,blend_sha256=sha(dst),
+                glb_sha256=sha(root/'character.glb'),palette=args.palette,protected_objects=protected,
+                collections=meta['groups'],states=states,rig='pass',base_rig='pass',views=views,art_review='pending')
+    write(root/'report.json',result)
+
+
+def grouped_reference(a, pieces):
+    names=[n for group in pieces.values() for n in group]
+    need(len(set(names))==len(names) and set(names)==set(a['meshes']), 'Missing or duplicated pieces')
+    groups={}
+    skin={}
+    for key,old in pieces.items():
+        need(old,'Empty group')
+        groups[key]=sorted({g for k in old for g in a['meshes'][k]})
+        skin[key]=[row for k in old for row in a['skin'][k]]
+    return dict(a,meshes=groups,skin=skin)
+
+
+def compact(src):
+    from rig_audit import compare
+    original=sha(src)
+    launch('rig-source',src)
+    (root/'rig-source.json').rename(root/'before-merge.json')
+    launch('compact',src)
+    dst=root/'character.blend'
+    launch('portraits',dst,views=[],export=True)
+    rig_check(dst,root/'character.glb')
+    mapping=read(root/'pieces.json')
+    a=read(root/'before-merge.json')
+    b=read(root/'rig-source.json')
+    result=compare(grouped_reference(a,mapping),b)
+    result['scope']='Blender before and after grouping'
+    result.update(source_sha256=original,blend_sha256=sha(dst),glb_sha256=sha(root/'character.glb'),
+                  before_meshes=len(a['meshes']),after_meshes=len(b['meshes']))
+    require_same_counts(result)
+    if sha(src)!=original:
+        result['errors'].append('Source changed during grouping')
+        result['status']='fail'
+    write(root/'merge-report.json',result)
+    need(result['status']=='pass','Review merge-report.json')
+    print('Meshes',len(a['meshes']),'->',len(b['meshes']))
+
+
+def replay_value(base, current, edit, name, idx):
+    # Copy just the approved constant, never an object or graph from a stale file.
+    materials=[]
+    for record in (base,current,edit):
+        obj=record['objects'].get(name)
+        need(obj and obj['type']=='MESH' and 0<=idx<len(obj['slots']),'Target or slot missing')
+        mat=record['materials'].get(obj['slots'][idx])
+        need(mat and 'roughness' in mat and not mat['driven'],'Expected a fixed roughness')
+        materials.append(mat)
+    original,latest,selected=materials
+    value=selected['roughness']
+    need(math.isfinite(value) and 0<=value<=1 and abs(original['roughness']-value)>=.00001,
+         'Missing or invalid roughness change')
+    verdict=diff(base,edit,name,idx,value)
+    need(verdict=='pass','Edit must be an isolated finish result: '+verdict)
+    need(current['objects'][name]==base['objects'][name] and original==latest,
+         'Target object or material changed in current project')
+    need(current['armatures']==base['armatures'],'Rig changed in current project')
+    return value
+
+
+def finish_job(src, before, original):
+    obj=before['objects'].get(args.target)
+    need(obj and obj['type']=='MESH' and 0<=args.slot<len(obj['slots']),'Target or material slot not found')
+    need(not before['libraries'] and not any(not v['packed'] for v in before['images'].values()),
+         'External resources require a verified packed local copy first')
+    inputs={'source':src}
+    hashes={'source':original}
+    if args.cmd=='replay':
+        for key in ('base','edit'):
+            path=getattr(args,key).resolve()
+            need(path.is_file() and path.suffix.lower()=='.blend','Expected .blend for '+key)
+            inputs[key]=path
+            hashes[key]=sha(path)
+            launch('check',path,file=key+'.json')
+        try:
+            value=replay_value(read(root/'base.json'),before,read(root/'edit.json'),args.target,args.slot)
+        except RuntimeError as e:
+            write(root/'review.json',dict(field_check='blocked',reason=str(e),inputs_sha256=hashes,
+                                          target=args.target,slot=args.slot))
+            raise
+    else:
+        value=args.roughness
+    def stable():
+        need(all(sha(path)==hashes[key] for key,path in inputs.items()),'Input changed during edit')
+    stable()
+    launch('finish',src,target=args.target,slot=args.slot,roughness=value,dst='candidate.blend')
+    launch('check',root/'candidate.blend',file='reopened.json')
+    after=read(root/'reopened.json')
+    verdict=diff(before,after,args.target,args.slot,value)
+    stable()
+    write(root/'review.json',dict(source_hash=original,candidate_hash=sha(root/'candidate.blend'),
+          inputs_sha256=hashes,target=args.target,slot=args.slot,roughness=value,field_check=verdict,
+          visual='pending',scope='local model generation'))
+    need(verdict=='pass',verdict)
+
 
 def main():
     global exe,args,root
     ap=argparse.ArgumentParser(description=__doc__)
     ap.add_argument('--blender',default=os.getenv('BLENDER_EXE') or shutil.which('blender'))
     sub=ap.add_subparsers(dest='cmd',required=True)
-    for cmd in ['demo','inspect','finish','create','rig-check']:
+    for cmd in ['demo','inspect','finish','create','rig-check','wardrobe','compact','replay']:
         p=sub.add_parser(cmd);p.add_argument('--out',required=True,type=Path)
         if cmd!='demo':p.add_argument('source',type=Path)
         if cmd=='rig-check':p.add_argument('glb',type=Path)
+        if cmd in ('finish','replay'):
+            p.add_argument('--target',required=True)
+            p.add_argument('--slot',type=int,default=0)
         if cmd=='finish':
-            p.add_argument('--target',required=True);p.add_argument('--slot',type=int,default=0);p.add_argument('--roughness',required=True,type=float)
-        if cmd in ('demo','create'):
+            p.add_argument('--roughness',required=True,type=float)
+        if cmd=='replay':
+            p.add_argument('--base',required=True,type=Path)
+            p.add_argument('--edit',required=True,type=Path)
+        if cmd=='wardrobe':p.add_argument('--palette',choices=['midnight','apricot'],default='midnight')
+        if cmd in ('demo','create','wardrobe'):
             p.add_argument('--size',type=int,default=512);p.add_argument('--samples',type=int,default=8);p.add_argument('--no-render',action='store_true')
     args=ap.parse_args()
     if not args.blender:ap.error('Provide --blender, set BLENDER_EXE or add Blender to PATH')
@@ -165,34 +333,28 @@ def main():
     need(Path(exe).is_file(),'Set --blender to a Blender executable')
     root=args.out.resolve()
     need(not root.is_relative_to(HERE.parent),'Use a new directory outside the skill')
+    if args.cmd in ('demo','create','wardrobe'):
+        need(256<=args.size<=2048 and 1<=args.samples<=128,'Invalid render settings')
     if args.cmd not in ('demo','create'):
         src=args.source.resolve()
         need(src.is_file() and src.suffix.lower()=='.blend','Expected an existing .blend')
         if args.cmd=='rig-check':
             glb=args.glb.resolve()
             need(glb.is_file() and glb.suffix.lower()=='.glb','Expected a local .glb')
-    else:
-        need(256<=args.size<=2048 and 1<=args.samples<=128,'Invalid render settings')
-        if args.cmd=='create':
-            from design import validate
-            card=validate(read(args.source),args.source.resolve().parent)
+    elif args.cmd=='create':
+        from design import validate
+        card=validate(read(args.source),args.source.resolve().parent)
     root.mkdir(parents=True,exist_ok=False)
     if args.cmd=='rig-check':rig_check(src,glb);return
     if args.cmd=='create':create(card);return
+    if args.cmd=='wardrobe':wardrobe(src);return
+    if args.cmd=='compact':compact(src);return
     if args.cmd=='demo':demo();return
     original=sha(src)
     launch('check',src,file='inventory.json')
     before=read(root/'inventory.json')
-    if args.cmd=='finish':
-        obj=before['objects'].get(args.target)
-        need(obj and obj['type']=='MESH' and 0<=args.slot<len(obj['slots']),'Target or material slot not found')
-        need(not before['libraries'] and not any(not v['packed'] for v in before['images'].values()),'External resources require a verified packed local copy first')
-        launch('finish',src,target=args.target,slot=args.slot,roughness=args.roughness,dst='candidate.blend')
-        launch('check',root/'candidate.blend',file='reopened.json')
-        after=read(root/'reopened.json')
-        verdict=diff(before,after,args.target,args.slot,args.roughness)
-        write(root/'review.json',{'source_hash':original,'candidate_hash':sha(root/'candidate.blend'),'field_check':verdict,'visual':'pending','target_application':'untested'})
-        need(verdict=='pass',verdict)
+    if args.cmd in ('finish','replay'):
+        finish_job(src,before,original)
     need(original==sha(src),'Original file changed during job')
     print('Recorded',root)
 if __name__=='__main__':main()

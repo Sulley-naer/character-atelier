@@ -5,6 +5,7 @@ import tempfile
 from pathlib import Path
 from design import validate, rebuild_card
 from rig_audit import compare
+from atelier import compare_base, grouped_reference, protected_delta, replay_value
 
 
 class DesignTest(unittest.TestCase):
@@ -77,6 +78,78 @@ class AuditTest(unittest.TestCase):
             d=copy.deepcopy(self.src)
             change(d)
             self.assertEqual(compare(self.src,d)['status'],'fail')
+
+
+    def test_baseline(self):
+        self.dst['meshes']['dress']=['neck']
+        self.dst['skin']['dress']=[[1,2,3,{'neck':1}]]
+        def check():
+            return compare_base(self.src,self.dst,{'layer':['dress']})['status']
+        self.assertEqual(check(),'pass')
+        self.dst['skin']['hair']*=2
+        self.assertEqual(check(),'fail')
+        self.dst['skin']['hair'].pop()
+        self.dst['frames']['18']['pose']['head'][0]=.1
+        self.assertEqual(check(),'fail')
+        with self.assertRaises(RuntimeError):
+            compare_base(self.src,self.dst,{'layer':['hair','dress']})
+
+    def test_join_map(self):
+        self.src['meshes']['pin']=['head']
+        self.src['skin']['pin']=[[0,0,2,{'head':1}]]
+        result=grouped_reference(self.src,{'merged':['hair','pin']})
+        self.assertEqual(result['meshes'],{'merged':['head','neck']})
+        self.assertEqual(len(result['skin']['merged']),2)
+        for bad in [{'a':['hair']},{'a':['hair','pin'],'b':['hair']},
+                    {'a':['pin','hair'],'b':[]},{'a':['hair','bad']}]:
+            with self.subTest(bad=bad), self.assertRaises(RuntimeError):
+                grouped_reference(self.src,bad)
+
+
+class WardrobeTest(unittest.TestCase):
+    def setUp(self):
+        self.before=dict(armatures={'rig':{}},actions={'wave':'clip'},images={},libraries=[],
+                         objects={'face':{'geometry':'sculpt'},'hair':{'geometry':'curl'}},
+                         materials={'skin':{'base':'warm'}})
+        self.groups={'dress':['cuff']}
+        self.after=copy.deepcopy(self.before)
+        self.after['objects']['cuff']=dict(type='MESH',armature='rig',collections=['dress'],slots=['silk'])
+        self.after['materials']['silk']=dict(name='silk',roughness=.54,driven=False)
+
+    def test_protected_delta(self):
+        self.assertEqual(protected_delta(self.before,self.after,self.groups),2)
+        for change in [lambda d:d['objects']['face'].update(geometry='other'),
+                       lambda d:d['objects'].pop('hair'),
+                       lambda d:d['materials']['skin'].update(base='cold'),
+                       lambda d:d['actions'].clear(),
+                       lambda d:d['objects']['cuff'].update(armature='other'),
+                       lambda d:d['objects']['cuff'].update(collections=['hair']),
+                       lambda d:d['objects']['cuff'].update(slots=['missing'])]:
+            bad=copy.deepcopy(self.after)
+            change(bad)
+            with self.assertRaises(RuntimeError):
+                protected_delta(self.before,bad,self.groups)
+        with self.assertRaises(RuntimeError):
+            protected_delta(self.before,self.after,{'dress':['cuff','cuff']})
+
+    def test_replay(self):
+        current=copy.deepcopy(self.after)
+        current['objects']['hair']['geometry']='hand adjusted'
+        edit=copy.deepcopy(self.after)
+        edit['objects']['cuff']['slots']=['local']
+        edit['materials']['local']=dict(name='local',roughness=.78,driven=False)
+        self.assertEqual(replay_value(self.after,current,edit,'cuff',0),.78)
+        for change in [lambda d:d['objects']['cuff'].update(geometry='new'),
+                       lambda d:d['materials']['silk'].update(roughness=.2),
+                       lambda d:d['objects'].pop('cuff'),
+                       lambda d:d['armatures'].clear()]:
+            bad=copy.deepcopy(current)
+            change(bad)
+            with self.assertRaises(RuntimeError):
+                replay_value(self.after,bad,edit,'cuff',0)
+        edit['objects']['face']['geometry']='stale'
+        with self.assertRaises(RuntimeError):
+            replay_value(self.after,current,edit,'cuff',0)
 
 
 if __name__=='__main__':
