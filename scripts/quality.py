@@ -1,0 +1,276 @@
+"""Stage evidence and human review for local character projects. No Blender needed."""
+import argparse
+import hashlib
+import json
+import os
+from datetime import datetime, timezone
+from pathlib import Path
+
+STAGES = {
+    'form': ('基础白模', dict(silhouette='正侧背、身高、头身、站姿和辨识度',
+                        portrait='正脸、斜侧和侧脸，发际线、五官和气质',
+                        movement='高风险动作、活动余量和遮挡，静态项目写明范围')),
+    'sculpt': ('形体精修', dict(anatomy='头颈、肩肘、骨盆、膝踝和皮肤曲面过渡',
+                           layers='发束层次、服装受力、厚薄及角色专属部件')),
+    'topology': ('拓扑与分件', dict(pieces='分件、衣下范围、可编辑性和回退母版',
+                             flow='关节布线、接缝、法线、极限姿势和穿插')),
+    'surface': ('UV 与材质', dict(uv='展开、拉伸、接缝和烘焙，纯色项目注明免测项',
+                           light='中性灯与目标灯下的分色、反射和材质层次')),
+    'rig': ('骨骼与物理', dict(binding='层级、权重、关节、眼睑闭合、回位和往返',
+                         dynamics='头发、服装及附件动态，未做物理要注明范围')),
+    'final': ('最终呈现', dict(match='同机位与目标对照，远近景和转面复核',
+                         reopen='重开最终文件，列出已测、未测、限制和回退位置')),
+}
+ORDER = list(STAGES)
+REQUIRED = {'front','quarter','side','back','face','cheek','profile'}
+DECISIONS = ('confirmed','delegated','checked','rejected')
+SCHEMA = 'atelier-review-1'
+
+
+def digest(path):
+    h = hashlib.sha256()
+    with path.open('rb') as stream:
+        for block in iter(lambda:stream.read(1048576),b''):
+            h.update(block)
+    return h.hexdigest()
+
+
+def require(ok, message):
+    if not ok:
+        raise ValueError(message)
+
+
+def read(path):
+    return json.loads(path.read_text('utf-8-sig'))
+
+
+def write(path, data):
+    with path.open('x',encoding='utf8') as f:
+        json.dump(data,f,ensure_ascii=False,indent=2)
+
+
+def label(path, folder):
+    try:
+        return Path(os.path.relpath(path, folder)).as_posix()
+    except ValueError:  # Windows volumes
+        return path.as_posix()
+
+
+def fingerprint(folder, files):
+    result = {}
+    for path in files:
+        p = path.resolve(strict=True)
+        require(p.is_file() and p.stat().st_size > 0,'Empty evidence: '+str(p))
+        result[label(p,folder)] = digest(p)
+    return result
+
+
+def verify(folder, evidence):
+    require(evidence,'Missing evidence')
+    for name, expected in evidence.items():
+        p = folder/name
+        require(p.is_file() and digest(p)==expected, 'Evidence changed or missing: '+name)
+
+
+def start(folder, source, report, prior=None):
+    """Freeze the reviewed blend and evidence, never infer approval from a render."""
+    files = [source, folder/'report.json']
+    if not prior and report.get('rig')=='pass':
+        files.extend([folder/'rig-report.json',folder/'character.glb'])
+        if (folder/'surfaces.json').exists():
+            files.append(folder/'surfaces.json')
+    if prior is None:
+        files.append(folder/'clay.json')
+        if (folder/'proportions.json').exists():
+            files.append(folder/'proportions.json')
+        if (folder/'design.json').exists():
+            files.extend([folder/'design.json',folder/'rebuild.json'])
+    else:
+        files.extend([folder/'rig-report.json', folder/'character.glb', folder/'palette.json'])
+        if (folder/'design.json').is_file():
+            files.append(folder/'design.json')
+        for name in ['proportions.json','surfaces.json']:
+            if (folder/name).exists():
+                files.append(folder/name)
+    files.extend(folder/(view+'.png') for view in report['views'])
+    snap = dict(schema=SCHEMA, source=label(source,folder), prior=prior,
+                evidence=fingerprint(folder,files), stages={
+                    k:dict(title=title, checks=checks) for k,(title,checks) in STAGES.items()
+                })
+    write(folder/'quality.json',snap)
+
+
+def validate_decision(stage, decision, basis, checks):
+    require(isinstance(basis,str) and basis.strip(),'Give the reason or authorization')
+    require(decision in DECISIONS,'Unknown decision')
+    if decision == 'rejected':
+        return
+    if stage in ('form','final'):
+        require(decision in ('confirmed','delegated'),'Requires user selection or explicit delegation')
+    expected = STAGES[stage][1]
+    require(set(checks)==set(expected) and all(isinstance(x,str) and x.strip() for x in checks.values()),
+            'Record each check: '+', '.join(expected))
+
+
+def filename(stage):
+    return f'{ORDER.index(stage)+1:02d}-{stage}.json'
+
+
+CORE_BLINK = {'SM_'+part+'.'+side for side in ('L','R')
+              for part in ('White','Eye','Iris','Pupil','Lash','Wing')}
+
+
+def clay_blockers(info):
+    issues = []
+    views = info['views']
+    required = REQUIRED | ({'motion','blink','halfblink','bend'} if info['atelier'] else set())
+    missing = required - set(views)
+    if missing:
+        issues.append('缺少检查视图 ' + ', '.join(sorted(missing)))
+    if info['geometry']['status'] != 'pass':
+        issues.append('网格检查失败，请查看 clay.json 中的 geometry.blockers')
+    if not info['atelier'] or missing:
+        return issues
+    if not info.get('stress_pose'):
+        issues.append('未记录屈膝转头测试')
+    if not isinstance(views, dict):
+        return issues + ['缺少双眼眨眼数据，请重新运行 clay']
+    for name, frame, target in [('halfblink',17.5,.5), ('blink',19,1.)]:
+        sample = views[name]
+        values = sample.get('blink_values', {})
+        if sample.get('frame') != frame:
+            issues.append(f'{name} 取帧有误，应为 {frame:g}')
+        failed = CORE_BLINK - set(values)
+        for part, value in values.items():
+            if type(value) not in (float,int) or not abs(value-target) <= .001:
+                failed.add(part)
+        if failed:
+            issues.append(f'{name} 眨眼缺失或不同步 ' + ', '.join(sorted(failed)))
+    return issues
+
+
+def state(folder, *, parent=False):
+    folder = folder.resolve()
+    manifest = folder/'quality.json'
+    snap = read(manifest)
+    require(snap.get('schema')==SCHEMA,'Unexpected review format')
+    verify(folder,snap['evidence'])
+    source = folder/snap['source']
+    require(snap['source'] in snap['evidence'] and source.suffix.lower()=='.blend','Missing reviewed source')
+    report = read(folder/'report.json')
+    issues = []
+    prior = snap['prior']
+    require(not (parent and prior),'Cannot chain two presentation folders')
+    for n in ['report.json',*[v+'.png' for v in report['views']]]:
+        require(n in snap['evidence'],'Review file missing: '+n)
+    if report.get('measurements') is not None:
+        require('proportions.json' in snap['evidence']
+                and read(folder/'proportions.json')==report['measurements'],'Mismatched proportions')
+    if report.get('rig')=='pass':
+        require(all(k in snap['evidence'] for k in ('rig-report.json','character.glb')),'Missing rig evidence')
+        rig=read(folder/'rig-report.json')
+        require(rig['status']=='pass' and rig['blend_sha256']==snap['evidence'][snap['source']]
+                and rig['glb_sha256']==snap['evidence']['character.glb'],'Mismatched rig audit')
+        if 'surfaces' in rig:
+            require('surfaces.json' in snap['evidence'] and rig['surfaces'].get('status')=='pass'
+                    and read(folder/'surfaces.json')==rig['surfaces'],'Missing or failed surface audit')
+    if prior:
+        p = state(folder/prior['folder'],parent=True)
+        require(p['head']==prior['head'] and p['ready_to_develop'],'Stale shape review')
+        require(report['source_sha256']==p['source_sha256'],'Wrong approved master')
+        require(report.get('measurements')==read(folder/prior['folder']/'report.json').get('measurements'),
+                'Proportions differ from approved master')
+        require('palette.json' in snap['evidence'] and report.get('rig')=='pass','Missing technical evidence')
+        require({'front','side','back','hero','blink','wave'} <= set(report['views']),'Incomplete color views')
+        reviews = p['reviews'].copy()
+        stages = ORDER[3:]
+        ready = True
+        can_develop = False
+    else:
+        require('clay.json' in snap['evidence'],'Missing clay report')
+        info = read(folder/'clay.json')
+        require(set(info['views'])==set(report['views']),'Wrong clay views')
+        require(report.get('blend_sha256')==snap['evidence'][snap['source']],'Wrong clay master')
+        issues = clay_blockers(info)
+        ready = not issues
+        can_develop = info['deferred'] and info['atelier'] and not info.get('collection')
+        reviews = {}
+        stages = ORDER[:3]
+    head = digest(manifest)
+    rejected, pending = None, None
+    for stage in stages:
+        path = folder/filename(stage)
+        if not path.exists():
+            if not pending and not rejected:
+                pending = stage
+            continue
+        require(not pending and not rejected,'Out-of-order stage decision')
+        row = read(path)
+        require(row['stage']==stage and row['previous']==head,'Stale decision: '+stage)
+        validate_decision(stage,row['decision'],row['basis'],row['checks'])
+        if row.get('attachments'):
+            verify(folder,row['attachments'])
+        if row['decision']=='rejected':
+            rejected = stage
+        else:
+            require(ready,'Missing review renders or failed geometry audit')
+        reviews[stage] = row['decision']
+        head = digest(path)
+    valid = not pending and not rejected and ready
+    return dict(source=str(source.resolve()),source_sha256=snap['evidence'][snap['source']],head=head,
+                reviews=reviews,rejected=rejected,pending=pending,evidence_ready=ready,blockers=issues,
+                next_checks=STAGES[pending][1] if pending else {},
+                geometry=info['geometry']['status'] if not prior else p['geometry'],
+                ready_to_develop=bool(valid and can_develop),technical=report.get('rig','untested'),
+                art_review=reviews.get('form','pending'),
+                delivery='review_complete' if prior and valid else 'pending')
+
+
+def record(folder,stage,decision,basis,checks,attachments=()):
+    current = state(folder)
+    require(stage in STAGES and stage==current['pending'],'Stage blocked, already decided or out of order')
+    validate_decision(stage,decision,basis,checks)
+    require(current['evidence_ready'] or decision=='rejected', ' / '.join(current['blockers']))
+    row = dict(stage=stage,previous=current['head'],decision=decision,basis=basis,checks=checks,
+               attachments=fingerprint(folder,attachments),utc=datetime.now(timezone.utc).isoformat())
+    write(folder/filename(stage),row)
+    return state(folder)
+
+
+def approved(folder):
+    current = state(folder)
+    require(current['ready_to_develop'],'Review required: '+str(current['rejected'] or
+            ' / '.join(current['blockers']) or current['pending'] or 'ineligible source'))
+    return Path(current['source']),current['head']
+
+
+def cli():
+    ap=argparse.ArgumentParser(description=__doc__)
+    commands=ap.add_subparsers(dest='op',required=True)
+    for name in ('status','record'):
+        p=commands.add_parser(name)
+        p.add_argument('folder',type=Path)
+        if name=='record':
+            p.add_argument('stage',choices=ORDER)
+            p.add_argument('--decision',choices=DECISIONS,required=True)
+            p.add_argument('--basis',required=True)
+            p.add_argument('--check',action='append',default=[],metavar='KEY=OBSERVATION')
+            p.add_argument('--evidence',action='append',default=[],type=Path)
+    args=ap.parse_args()
+    try:
+        if args.op=='status':
+            result=state(args.folder)
+        else:
+            checks={}
+            for item in args.check:
+                k,sep,v=item.partition('=')
+                require(sep and k not in checks,'Expected a unique key=observation')
+                checks[k]=v
+            result=record(args.folder,args.stage,args.decision,args.basis,checks,args.evidence)
+    except (OSError,TypeError,KeyError,ValueError) as exc:
+        ap.error(str(exc))
+    print(json.dumps(result,ensure_ascii=False,indent=2))
+
+
+if __name__=='__main__':
+    cli()

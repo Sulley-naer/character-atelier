@@ -11,6 +11,7 @@ SIGNALS=[
 ('截图|录屏|只有视频|渲染图','A06 F01 H08 I08'),
 ('图|立绘|原画|照片|参考','A02 C14 G01 J03'),
 ('角色|人物|女孩|男孩|少女|从零|新建|想做|设计','A01 B01 C01'),
+('白模|灰模|造型|精雕|高精度|高质量|精细|转面','C04 C08 C11 D04 G01 H06 I08'),
 ('已有|旧|模型|改|工程|blend|glb|fbx|vrm','A04 F01 H06'),
 ('套装|换装|外套|雨衣|衣服|能脱|脱下|穿上','D02 D03 D17 F12 F13 G04 K01 K02'),
 ('映射|骨架|骨骼|绑定|蒙皮','F04 F19 G03 G04 M01'),
@@ -49,6 +50,7 @@ def cli():
     if args.new:
         if not args.request:parser.error('--new requires --request')
         d=deepcopy(DB['task_template'])
+        d['quality_stages']=['form','sculpt','topology','surface','rig','final']
         d.update(user_words=args.request,request_id=datetime.now(timezone.utc).isoformat(),suggested_rules=ids,selected_rules=[],scope_authorized=[],unverified=['本轮尚未执行'])
         with args.new.open('x',encoding='utf8') as f:json.dump(d,f,ensure_ascii=False,indent=2)
     print(json.dumps({'notes':'候选条目，不自动确认、代选、上传或执行。','rules':[RULE[k] for k in ids],'cases':scenarios} if ids else DB['routes'],ensure_ascii=False,indent=2))

@@ -133,7 +133,7 @@ def face(c):
     lip('Nose',[(.001,.3,.1),(.009,.289,1),(.017,.288,.01)],.004,'rose')
 
 
-def swept(lock):
+def swept(lock,sculpt=None):
     """Short cut with an exposed temple, tapered nape and broken part."""
     for s,t in SIDES:
         for i in range(7):
@@ -154,6 +154,10 @@ def swept(lock):
             (.05,-.247,-.37,.446,.091),(.119,-.132,-.291,.515,.091),
             (.153,.004,-.191,.468,.079),(.116,.078,-.061,.584,.066),
             (.194,.245,.34,.535,.082),(.156,.189,.302,.616,.056)]):
+        if sculpt and i in (1,2):
+            # Keep the tips clear of the moving lashes on raised eyes.
+            z=max(z,.524+sculpt['eye_level']+.026*(i==1))
+            end+=.032 if i==2 else -.016
         def y(x): return -.422+1.13*x*x
         lock('Sweep',[(root,-.114,1.031,.35),(.6*mid+.4*root,-.283,.968,.95),
             (mid,y(mid)+.038,.795+.008*i,1.12),(.64*mid+.36*end,y(.64*mid+.36*end),.695,.87),
@@ -185,7 +189,7 @@ def hair(c):
     def lock(n,pts,w,m='hair',depth=.52):
         return path(n,[(x,y,C+z,r) for x,y,z,r in pts],w,m,H,depth,14,6)
     if c['hair']=='swept':
-        return swept(lock)
+        return swept(lock,c.get('sculpt'))
     short=c['hair']=='bob'
     for s,t in SIDES:
         for i in range(6):
@@ -221,6 +225,9 @@ def hair(c):
     for i,(origin,mid,x,z,w) in enumerate([(-.06,-.235,-.33,.379,.086),(.067,.227,.309,.487,.093),
                (-.05,-.116,-.234,.503,.094),(.058,.128,.204,.546,.09),
                (.035,.048,-.062,.404,.082),(-.036,-.056,.014,.524,.06)]):
+        if 'sculpt' in c and i in (2,3,4):
+            z=max(z,(.49 if i==4 else .55)+c['sculpt']['eye_level'])
+            if i==4:x=-.046
         def yy(x):return -.422+x*x*1.02
         lock('Fringe',[(origin,-.087,1.043,.23),(mid*.73,-.29+mid*mid*.58,.94,.89),
              (mid,yy(mid)+.037,.779,1),(mid,yy(mid)-.007,.644,.93),

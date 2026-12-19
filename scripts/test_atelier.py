@@ -1,5 +1,6 @@
 """Fast tests for design parsing and round-trip regressions. No Blender required."""
 import copy
+import json
 import unittest
 import tempfile
 from pathlib import Path
@@ -51,7 +52,7 @@ class DesignTest(unittest.TestCase):
     def test_examples(self):
         folder=Path(__file__).resolve().parent.parent/'references'
         import json
-        for name in ('claude','sora','ren','mizuki','akane','kaito','nagi'):
+        for name in ('claude','sora','ren','mizuki','akane','kaito','nagi','kaito-07','nagi-07','akane-07'):
             card=validate(json.loads((folder/(name+'.json')).read_text('utf8')))
             self.assertEqual(card,rebuild_card(card))
 
@@ -234,6 +235,291 @@ class WardrobeTest(unittest.TestCase):
         edit['objects']['face']['geometry']='stale'
         with self.assertRaises(RuntimeError):
             replay_value(self.after,current,edit,'cuff',0)
+
+
+class RefinedTest(unittest.TestCase):
+    base = dict(name='Fixture',request='造型测试',inferred='参数卡',style='anime')
+
+    def test_new_limits_and_rebuild(self):
+        from design import SCULPT, PHYSIQUE
+        self.assertEqual((len(SCULPT),len(PHYSIQUE)),(10,11))
+        for group,fields in [('sculpt',SCULPT),('physique',PHYSIQUE)]:
+            for field,(lo,hi) in fields.items():
+                for x in (lo,hi):
+                    card=validate({**self.base,group:{field:x}})
+                    self.assertEqual(card[group][field],x)
+                    self.assertEqual(card,rebuild_card(card))
+                for x in [lo-.001,hi+.001,True,None,'1',float('nan'),float('inf')]:
+                    with self.subTest(field=field,x=x),self.assertRaises(ValueError):
+                        validate({**self.base,group:{field:x}})
+            for value in (False,[],None,{'typo':1}):
+                with self.assertRaises(ValueError):
+                    validate({**self.base,group:value})
+            with self.assertRaises(ValueError):
+                validate({**self.base,'style':'chibi',group:{}})
+
+    def test_opt_in(self):
+        original=validate(self.base)
+        self.assertTrue({'physique','sculpt','mark'}.isdisjoint(original))
+        for mark in ['freckles','left','right','none']:
+            card=validate(dict(self.base,sculpt={},mark=mark))
+            self.assertEqual(card['mark'],mark)
+            self.assertNotIn('physique',card)
+        for extra in [dict(mark='none'),dict(sculpt={},mark='both')]:
+            with self.assertRaises(ValueError):
+                validate({**self.base,**extra})
+        self.assertNotIn('sculpt',validate(dict(self.base,physique={})))
+
+    def test_proportion_mapping(self):
+        from anatomy import form
+        import math
+        card=validate(dict(self.base,physique=dict(reach=1.06,stance=1.25,shoulder_drop=.09),
+                           identity={'shoulders':1.15}))
+        a=(.702,.005,5.847)
+        for region,p in [('arm',a),('leg',(.343,.015,.341)),('torso',(.33,-.3,4.51))]:
+            x,y,z=form(p,card,region)
+            self.assertEqual(form((-p[0],*p[1:]),card,region),(-x,y,z))
+        self.assertAlmostEqual(form(a,card,'arm')[0],.702*1.15)
+        self.assertAlmostEqual(form(a,card,'arm')[2],5.847-.09)
+        self.assertAlmostEqual(form((.343,.015,.341),card,'leg')[0],.343*1.25)
+        wrist=[p+q*2.31/math.sqrt(.276**2+.065**2+.959**2) for p,q in zip(a,(.276,-.065,-.959))]
+        self.assertAlmostEqual(math.dist(form(a,card,'arm'),form(wrist,card,'arm')),2.31*1.06)
+        second=copy.deepcopy(card)
+        second['physique']['inseam']=1.07
+        self.assertEqual(form(wrist,card,'arm'),form(wrist,second,'arm'))
+
+    def test_preserve_reviewed_measurements(self):
+        from atelier import reviewed_size
+        original=dict(style='anime',heads=7.7)
+        edited=dict(heads=7.5104,traits=dict(jaw_cm=14.886))
+        self.assertEqual(reviewed_size(original,edited,copy.deepcopy(edited)),edited)
+        self.assertIsNone(reviewed_size(dict(style='chibi'),None,None))
+        for stale in (None,dict(edited,heads=7.7),dict(edited,traits=dict(jaw_cm=15.507))):
+            with self.assertRaises(RuntimeError):
+                reviewed_size(original,edited,stale)
+
+    def test_section_after_hand_edit(self):
+        from anatomy import section_width
+        pts=[(-1,0,0),(1,0,0),(-3,0,1),(3,0,1)]
+        edges=[(0,1),(1,3),(3,2),(2,0)]
+        self.assertAlmostEqual(section_width(pts,edges,.25),3)
+        self.assertAlmostEqual(section_width(pts,edges,0),2)
+        self.assertAlmostEqual(section_width(pts,edges,1),6)
+        with self.assertRaises(ValueError):
+            section_width(pts,edges,2)
+
+    def test_sewn_pants(self):
+        from tailor import trousers,bind
+        from collections import Counter
+        for cut in (False,True):
+            points,faces=trousers(cut)
+            self.assertEqual(len(points),len(set(points)))
+            edges=Counter((a,b) for face in faces for a,b in zip(face,face[1:]+face[:1]))
+            self.assertEqual(len(points)-len(edges)//2+len(faces),2)
+            self.assertTrue(all(n==1 and edges[b,a]==1 for (a,b),n in edges.items()))
+            for p in points:
+                weights=bind(p)
+                self.assertAlmostEqual(sum(weights.values()),1)
+                self.assertTrue(0<=min(weights.values())<=max(weights.values())<=1)
+                if p[0]==0:
+                    self.assertAlmostEqual(weights['thigh.L'],weights['thigh.R'])
+
+
+class ReviewTest(unittest.TestCase):
+    def setUp(self):
+        import quality as q
+        self.q=q
+        tmp=tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root=Path(tmp.name)
+        self.folder=self.root/'白模'
+        self.views=sorted(q.REQUIRED|{'motion','blink','halfblink','bend'})
+        self.make(self.folder)
+
+    def make(self,d,views=None,geometry='pass',deferred=True,prior=None):
+        d.mkdir()
+        views=self.views if views is None else views
+        src=d/'character.blend'
+        src.write_bytes(b'fixture')
+        report=dict(views=views,rig='untested',blend_sha256=self.q.digest(src))
+        for view in views:
+            (d/(view+'.png')).write_bytes(view.encode())
+        if prior:
+            report.update(rig='pass',source_sha256=self.q.digest(self.folder/'character.blend'))
+            (d/'character.glb').write_bytes(b'glb')
+            self.q.write(d/'rig-report.json',dict(status='pass',blend_sha256=self.q.digest(src),
+                                                  glb_sha256=self.q.digest(d/'character.glb')))
+            self.q.write(d/'palette.json',{})
+        else:
+            samples={v:{} for v in views}
+            for v,frame,target in [('halfblink',17.5,.5),('blink',19,1.)]:
+                if v in samples:
+                    samples[v]=dict(frame=frame,blink_values=dict.fromkeys(self.q.CORE_BLINK,target))
+            self.q.write(d/'clay.json',dict(views=samples,atelier=True,deferred=deferred,
+                                            stress_pose=True,geometry=dict(status=geometry)))
+        self.q.write(d/'report.json',report)
+        self.q.start(d,src,report,prior)
+
+    def decide(self,stage,decision='checked',folder=None):
+        return self.q.record(folder or self.folder,stage,decision,'test fixture only',
+                             {k:'synthetic observation' for k in self.q.STAGES[stage][1]})
+
+    def shape(self):
+        self.decide('form','delegated')
+        self.decide('sculpt')
+        self.decide('topology')
+
+    def test_no_approval_or_skipping(self):
+        for op in [lambda:self.q.approved(self.folder),lambda:self.decide('form'),
+                   lambda:self.decide('topology'),lambda:self.q.record(self.folder,'form','confirmed','',{}),
+                   lambda:self.q.record(self.folder,'form','confirmed','fixture',{})]:
+            with self.assertRaises(ValueError):
+                op()
+        self.decide('form','confirmed')
+        with self.assertRaises(ValueError):
+            self.q.approved(self.folder)
+        with self.assertRaises(ValueError):
+            self.decide('form','confirmed')
+
+    def test_failure_and_no_render(self):
+        for d,opts in [('no-render',dict(views=[])),('bad-weights',dict(geometry='fail')),
+                       ('missing-bend',dict(views=sorted(set(self.views)-{'bend'})))]:
+            folder=self.root/d
+            self.make(folder,**opts)
+            with self.assertRaises(ValueError):
+                self.decide('form','confirmed',folder)
+        self.decide('form','rejected')
+        self.assertEqual(self.q.state(self.folder)['rejected'],'form')
+        with self.assertRaises(ValueError):
+            self.decide('sculpt')
+        with self.assertRaises(ValueError):
+            self.q.approved(self.folder)
+
+    def test_stale_input_or_evidence(self):
+        self.shape()
+        self.assertEqual(self.q.approved(self.folder)[0],self.folder.resolve()/'character.blend')
+        for n in ['character.blend','front.png','clay.json','01-form.json','02-sculpt.json','quality.json']:
+            p=self.folder/n
+            before=p.read_bytes()
+            p.write_bytes(before+b' ')
+            with self.assertRaises(ValueError):
+                self.q.approved(self.folder)
+            p.write_bytes(before)
+        (self.folder/'face.png').unlink()
+        with self.assertRaises(ValueError):
+            self.q.approved(self.folder)
+
+    def test_extra_evidence_and_existing_source(self):
+        f=self.root/'measurement.csv'
+        f.write_bytes(b'1')
+        self.q.record(self.folder,'form','confirmed','fixture',{k:'test' for k in self.q.STAGES['form'][1]},[f])
+        f.write_bytes(b'2')
+        with self.assertRaises(ValueError):
+            self.q.state(self.folder)
+        ext=self.root/'existing'
+        self.make(ext,deferred=False)
+        for s in self.q.ORDER[:3]:
+            self.decide(s,'confirmed',ext)
+        with self.assertRaises(ValueError):
+            self.q.approved(ext)
+
+    def test_bad_or_missing_blink_layer(self):
+        info=self.q.read(self.folder/'clay.json')
+        self.assertEqual(self.q.clay_blockers(info),[])
+        for bad in (None,0.,float('nan'),False,.26):
+            sample=copy.deepcopy(info)
+            sample['views']['halfblink']['blink_values']['SM_Eye.R']=bad
+            self.assertIn('SM_Eye.R',self.q.clay_blockers(sample)[0])
+        del info['views']['blink']['blink_values']['SM_Lash.L']
+        self.assertIn('SM_Lash.L',self.q.clay_blockers(info)[0])
+        info['views']['halfblink']['frame']=17
+        self.assertIn('17.5',self.q.clay_blockers(info)[0])
+
+    def test_static_and_missing_evidence(self):
+        info=self.q.read(self.folder/'clay.json')
+        info['views']={v:{} for v in self.q.REQUIRED}
+        info['atelier']=False
+        self.assertEqual(self.q.clay_blockers(info),[])
+        info['atelier']=True
+        self.assertIn('bend',self.q.clay_blockers(info)[0])
+        info['views']=self.views
+        self.assertIn('双眼',self.q.clay_blockers(info)[0])
+
+    def test_partial_review_does_not_unlock_color(self):
+        path=self.folder/'clay.json'
+        data=self.q.read(path)
+        data['collection']='Only a sleeve'
+        path.write_text(json.dumps(data),'utf8')
+        manifest=self.folder/'quality.json'
+        d=self.q.read(manifest)
+        d['evidence']['clay.json']=self.q.digest(path)
+        manifest.write_text(json.dumps(d),'utf8')
+        self.shape()
+        self.assertFalse(self.q.state(self.folder)['ready_to_develop'])
+
+    def test_orthographic_target_depth(self):
+        from gallery import framing
+        f=dict(angle=0,frame=1,ortho_scale=2.,target=[0,-.4,1])
+        g=dict(f,target=[0,.8,1])
+        self.assertEqual(framing(f),framing(g))
+        self.assertNotEqual(framing(dict(f,angle=90)),framing(dict(g,angle=90)))
+        self.assertIsNone(framing({}))
+
+    def test_review_sheet(self):
+        import gallery
+        out=self.root/'index.html'
+        gallery.build([self.folder],out,['</script>'])
+        s=out.read_text('utf8')
+        self.assertIn('face.png',s)
+        self.assertNotIn('"name": "</script>',s)
+        with self.assertRaises(FileExistsError):
+            gallery.build([self.folder],out)
+        with self.assertRaises(ValueError):
+            gallery.build([self.folder],self.root/'other.html',['a','b'])
+        d=self.root/'empty'
+        self.make(d,[])
+        with self.assertRaises(ValueError):
+            gallery.build([d],self.root/'empty.html')
+
+    def test_changing_decision_or_replacing_report(self):
+        self.shape()
+        d=self.root/'new'
+        self.make(d,['front','side','back','hero','blink','wave'],prior=dict(
+            folder='../白模',head=self.q.approved(self.folder)[1]))
+        src=d/'rig-report.json'
+        before=src.read_bytes()
+        src.write_bytes(b'{}')
+        with self.assertRaises(ValueError):
+            self.q.state(d)
+        src.write_bytes(before)
+        stage=self.folder/'03-topology.json'
+        stage.write_bytes(stage.read_bytes()+b' ')
+        with self.assertRaises(ValueError):
+            self.q.state(d)
+
+    def test_rejected_topology(self):
+        self.decide('form','confirmed')
+        self.decide('sculpt')
+        self.decide('topology','rejected')
+        self.assertEqual(self.q.state(self.folder)['rejected'],'topology')
+        with self.assertRaises(ValueError):
+            self.q.approved(self.folder)
+
+    def test_chained_candidate(self):
+        self.shape()
+        d=self.root/'candidate'
+        prior=dict(folder='../白模',head=self.q.approved(self.folder)[1])
+        self.make(d,['front','side','back','hero','blink','wave'],prior=prior)
+        self.assertEqual(self.q.state(d)['pending'],'surface')
+        self.decide('surface','checked',d)
+        self.decide('rig','checked',d)
+        self.assertEqual(self.q.state(d)['delivery'],'pending')
+        with self.assertRaises(ValueError):
+            self.decide('final','checked',d)
+        self.assertEqual(self.decide('final','confirmed',d)['delivery'],'review_complete')
+        (self.folder/'face.png').write_bytes(b'new')
+        with self.assertRaises(ValueError):
+            self.q.state(d)
 
 
 if __name__=='__main__':

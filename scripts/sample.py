@@ -20,7 +20,12 @@ def material(n,h,r=.58,m=0):
     x.use_nodes=True
     x.diffuse_color=rgb(h)
     bs=x.node_tree.nodes.get('Principled BSDF')
-    for k,v in [('Base Color',rgb(h)),('Roughness',r),('Metallic',m)]:
+    if S.get('atelier_clay'):
+        from clay import GREY
+        x['atelier_swatch'],x['atelier_roughness'],x['atelier_metallic']=rgb(h),r,m
+        x.diffuse_color=GREY
+        r,m=.78,0
+    for k,v in [('Base Color',tuple(x.diffuse_color)),('Roughness',r),('Metallic',m)]:
         bs.inputs[k].default_value=v
     return x
 

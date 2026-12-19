@@ -21,6 +21,33 @@ IDENTITY = {
 }
 
 
+# An omitted group preserves the legacy geometry. An empty group opts into
+# the new construction with neutral offsets.
+SCULPT = {
+    'cheeks': (.89, 1.09), 'jaw_angle': (-1, 1), 'chin_depth': (-1, 1),
+    'eye_level': (-.032, .032), 'iris': (.74, 1.1), 'lid_curve': (-1, 1),
+    'bridge': (.55, 1.5), 'lip_height': (-.021, .021), 'smirk': (-.018, .018),
+    'brow_lift': (-.022, .022)
+}
+PHYSIQUE = {
+    'inseam': (.93, 1.07), 'pelvis': (.90, 1.15), 'ribcage': (.90, 1.16),
+    'shoulder_drop': (-.09, .14), 'reach': (.93, 1.08), 'hands': (.90, 1.15),
+    'upper_arm': (.88, 1.33), 'forearm': (.90, 1.26), 'thigh': (.90, 1.17),
+    'calf': (.86, 1.21), 'stance': (.83, 1.48)
+}
+
+
+def detail(group, data, limits):
+    check_fields(data, limits, group)
+    result = {}
+    for key, (low, high) in limits.items():
+        value = data.get(key, 0 if low < 0 else 1)
+        require(type(value) in (int,float) and low <= value <= high,
+                f'{group}.{key} range {low} to {high}')
+        result[key] = value
+    return result
+
+
 def identity(values):
     check_fields(values, IDENTITY, 'identity')
     result = {}
@@ -74,12 +101,19 @@ def validate(card, folder=Path('.')):
         earrings=('drop','stud','none'),blush=('lines','none'),
         pin=('left','right','none'),expression=CHOICES['expression'])
     scales=SCALES if not anime else dict(heads=(6.8,8.0),height_cm=(150,195),width_scale=(.93,1.10),eye_scale=(.9,1.06))
-    check_fields(card, [*choices,*(['identity'] if anime else []),'name','request','inferred','palette',*scales,'references','style'], 'design')
+    check_fields(card, [*choices,*(['identity','sculpt','physique','mark'] if anime else []),'name','request','inferred','palette',*scales,'references','style'], 'design')
     result = {k:note(card.get(k),k) for k in ('name','request','inferred')}
     require(len(result['name'].encode()) <= 36, 'Use a short character name')
     result["style"]=style
     if anime:
         result['identity']=identity(card.get('identity',{}))
+        for group,limits in [('sculpt',SCULPT),('physique',PHYSIQUE)]:
+            if group in card:
+                result[group]=detail(group,card[group],limits)
+        if 'mark' in card or 'sculpt' in card:
+            require('sculpt' in result,'mark requires sculpt')
+            result['mark']=card.get('mark','none')
+            require(result['mark'] in ('none','freckles','left','right'),'Invalid mark')
     for key, options in choices.items():
         default = 'plain' if key=='back' and result['outfit']!='gown' else options[0]
         v = card.get(key, default)

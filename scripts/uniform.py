@@ -1,6 +1,6 @@
 """Tailored jacket, navigation insignia, flared skirt or trousers and walking boots."""
-from math import sin,cos,pi
-from couture import X,Y,Z,V,H,B,TAU,SIDES,grid,oval,spindle,path,collection,side0
+from math import sin,cos,pi,exp
+from couture import X,Y,Z,V,H,B,S,TAU,SIDES,grid,oval,spindle,path,collection,side0
 from figure import arm,palm,digits,WRIST,ELBOW
 from sample import loft
 
@@ -58,7 +58,20 @@ def sleeve(s,t):
             return blend('clavicle'+t,upper,.48+.52*smooth((d+.15)/.42))
         return blend(upper,lower,smooth((d-ELBOW+.19)/.38))
     def tube(n,rings,mat,bone):
-        grid(n+t,[[a+v*d+rot@V((cos(k*TAU/36)*r,sin(k*TAU/36)*r,0)) for k in range(36)]
+        def point(d,r,angle):
+            x,y=cos(angle)*r,sin(angle)*r
+            if S.get('atelier_physique'):
+                # Lift the sleeve cap towards the neck, taper into the wrist
+                # and keep the band on the curved surface of the same sleeve.
+                bicep=exp(-((d-.61)/.32)**2)
+                elbow=exp(-((d-ELBOW)/.20)**2)
+                forearm=exp(-((d-1.56)/.28)**2)
+                crown=exp(-((d-.02)/.29)**2)
+                y=y*(1+.082*bicep+.064*forearm)+.042*elbow-.022*bicep
+                x=x*(1-.055*forearm)+s*(.021*forearm-.057*crown)
+                d+=.18*s*x*crown
+            return a+v*d+rot@V((x,y,0))
+        grid(n+t,[[point(d,r,k*TAU/36) for k in range(36)]
              for d,r in reversed(rings)],mat,bone,sub=1)
     tube('Sleeve',[(-.125,.043),(-.064,.157),(.116,.199),(.327,.174),(.658,.156),(.919,.144),
          (1.067,.131),(1.179,.15),(1.301,.141),(1.52,.153),(1.847,.146),(2.007,.154),(2.111,.097),
@@ -77,7 +90,7 @@ def sleeve(s,t):
     hands(s,t)
 
 
-def legs(s,t,pants,straight=False):
+def legs(s,t,pants,straight=False,joined=False):
     x=.343*s
     shin='shin'+t
     foot='foot'+t
@@ -92,9 +105,10 @@ def legs(s,t,pants,straight=False):
           (3.581,.299,.319,.009),(3.789,.273,.297,0),(3.985,.196,.209,0)]
     if straight:
         rows=[(z,max(w,.193) if 1<z<2.5 else w,max(d,.216) if 1<z<2.5 else d,y) for z,w,d,y in rows]
-    loft('Trouser'+t if pants else 'Tight'+t,
-         [(x,y,z,w+(.031 if pants and z>1 else 0),d+(.041 if pants and z>1 else 0)) for z,w,d,y in rows],
-         'ribbon' if pants else 'Stocking',weight,N=40)
+    if not joined:
+        loft('Trouser'+t if pants else 'Tight'+t,
+             [(x,y,z,w+(.031 if pants and z>1 else 0),d+(.041 if pants and z>1 else 0)) for z,w,d,y in rows],
+             'ribbon' if pants else 'Stocking',weight,N=40)
     top=.91 if pants else 1.49
     shaft=[(.152,.151,.192,-.039),(.312,.154,.177,.009),(.493,.133,.16,.017),
            (.713,.154,.179,.02)]
@@ -211,10 +225,16 @@ def courier():
 def outfit(c):
     pants=c['outfit'] in ('trousers','courier')
     collection('05   LOWER  |  '+('Trousers' if pants else 'Tights'))
-    spindle('Hip',[(3.437,.362,.224),(3.563,.599,.32),(3.828,.626,.368),
-            (4.125,.55,.331),(4.511,.419,.265)],'ribbon',PELVIS)
+    joined=pants and 'physique' in c
+    if joined:
+        from tailor import trousers,bind
+        from sample import mesh
+        mesh('Trousers',*trousers(c['outfit']=='courier'),'ribbon',bind,sub=1)
+    else:
+        spindle('Hip',[(3.437,.362,.224),(3.563,.599,.32),(3.828,.626,.368),
+                (4.125,.55,.331),(4.511,.419,.265)],'ribbon',PELVIS)
     for s,t in SIDES:
-        legs(s,t,pants,c['outfit']=='courier')
+        legs(s,t,pants,c['outfit']=='courier',joined)
     if c['outfit']=='courier':
         return courier()
     if not pants:

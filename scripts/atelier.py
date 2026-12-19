@@ -135,6 +135,63 @@ def rig_check(src,glb):
     print(json.dumps(report,indent=2))
     need(report['status']=='pass','Review rig-report.json')
 
+def validate_export(src,design):
+    rig_check(src,root/'character.glb')
+    frames=read(root/'rig-source.json')['frames']
+    need(frames['1']==frames['49'],'Rest pose not restored')
+    need(frames['1']['pose']['hand.R']!=frames['23']['pose']['hand.R'],'Wave missing')
+    for side in ['L','R']:
+        k='SM_Eye.'+side+'/Blink'
+        need([frames[str(f)]['morph'][k] for f in [1,19,49]]==[0,1,0],'Blink missing')
+    if design['style']=='anime':
+        audit=read(root/'rig-report.json')
+        need(audit['bones']==52 and audit['surfaces']['status']=='pass','Anime surface check incomplete')
+
+
+def reviewed_size(design, approved, measured):
+    """The sculpted master is authoritative after review, including edited proportions."""
+    if design['style']=='anime':
+        need(approved and measured==approved,'Proportions changed from reviewed clay')
+        return measured
+    need(approved is None and measured is None,'Unexpected measurements')
+
+
+def check_size(design):
+    if design and design['style']=='anime':
+        measurement=read(root/'proportions.json')
+        need(abs(measurement['heads']-design['heads'])<=.003 and
+             abs(measurement['height_cm']-design['height_cm'])<.05,'Size mismatch')
+        return measurement
+
+
+def clay_job(src, design=None):
+    import quality
+    before=sha(src)
+    launch('clay',src,size=args.size,samples=args.samples,no_render=args.no_render,
+           rest_frame=getattr(args,'rest_frame',None),motion_frame=getattr(args,'motion_frame',None),
+           collection=getattr(args,'collection',None),face_object=getattr(args,'face_object',None))
+    info=read(root/'clay.json')
+    views=list(info['views'])
+    for view in views:
+        need((root/(view+'.png')).stat().st_size>3000,'Incomplete view '+view)
+    measure=check_size(design) if design else (read(root/'proportions.json') if (root/'proportions.json').exists() else None)
+    report=dict(views=views,measurements=measure,blend_sha256=before,
+                scope='clay review only',art_review='pending',rig='untested',delivery='pending',
+                geometry=info['geometry']['status'])
+    if getattr(args,'diagnostics',False):
+        launch('portraits',src,views=[],export=True,diagnostics=True)
+        validate_export(src,design)
+        report.update(rig='pass',wave='pass',blink='pass',restored='pass',
+                      exchange='neutral GLB for technical tests only')
+    need(sha(src)==before,'Source changed while reviewing')
+    write(root/'report.json',report)
+    quality.start(root,src,report)
+    if views:
+        import gallery
+        gallery.build([root],root/'review.html')
+    print('Clay only. Review pending:',root/'quality.json')
+
+
 def create(design):
     from design import rebuild_card
     for ref in design['references'].values():
@@ -143,29 +200,37 @@ def create(design):
     for ref in design['references'].values():
         need(ref['sha256']==sha(Path(ref['file'])),'Reference changed')
     write(root/'rebuild.json',rebuild_card(read(root/'design.json')))
+    clay_job(root/'character.blend',design)
+
+
+def develop(folder, approved_src, head):
+    import quality
+    original=sha(approved_src)
+    launch('develop',approved_src)
     src=root/'character.blend'
-    views=[] if args.no_render else ['hero','front','side','back','wave','blink']
-    anime=design['style']=='anime'
-    if anime and views:
+    design=read(root/'design.json')
+    views=['hero','front','side','back','wave','blink']
+    if design['style']=='anime':
         views+=['face','profile','bust']
+        if 'sculpt' in design:
+            views.append('halfblink')
     launch('portraits',src,views=views,size=args.size,samples=args.samples,export=True)
     for view in views:
         need((root/(view+'.png')).stat().st_size>3000,'Incomplete view '+view)
-    rig_check(src,root/'character.glb')
-    frames=read(root/'rig-source.json')['frames']
-    need(frames['1']==frames['49'],'Rest pose not restored')
-    need(frames['1']['pose']['hand.R']!=frames['23']['pose']['hand.R'],'Wave missing')
-    for side in ['L','R']:
-        k='SM_Eye.'+side+'/Blink'
-        need([frames[str(f)]['morph'][k] for f in [1,19,49]]==[0,1,0],'Blink missing')
-    measurement=read(root/'proportions.json') if anime else None
-    if anime:
-        audit=read(root/'rig-report.json')
-        need(audit['bones']==52 and audit['surfaces']['status']=='pass','Anime surface check incomplete')
-        need(abs(measurement['heads']-design['heads'])<=.003 and abs(measurement['height_cm']-design['height_cm'])<.05,'Size mismatch')
-    write(root/'report.json',dict(views=views,measurements=measurement,design={k:v for k,v in design.items() if k not in ('palette','references','request','inferred')},
-          rig='pass',wave='pass',blink='pass',
-          restored='pass',art_review='pending',scope='local model generation'))
+    validate_export(src,design)
+    need(sha(approved_src)==original and quality.approved(folder)==(approved_src,head),
+         'Approval changed during build')
+    approved=read(folder/'report.json').get('measurements')
+    measured=read(root/'proportions.json') if (root/'proportions.json').exists() else None
+    report=dict(views=views,measurements=reviewed_size(design,approved,measured),source_sha256=original,
+                rig='pass',wave='pass',blink='pass',restored='pass',art_review='pending',
+                delivery='pending',scope='material and exchange candidates')
+    write(root/'report.json',report)
+    quality.start(root,src,report,dict(folder=quality.label(folder,root),head=head))
+    import gallery
+    gallery.build([root],root/'review.html')
+    print('Candidate only. Surface, rig and final review pending:',root/'quality.json')
+
 
 def protected_delta(before,after,groups):
     for region in ('actions','armatures','images','libraries'):
@@ -333,7 +398,7 @@ def main():
     ap=argparse.ArgumentParser(description=__doc__)
     ap.add_argument('--blender',default=os.getenv('BLENDER_EXE') or shutil.which('blender'))
     sub=ap.add_subparsers(dest='cmd',required=True)
-    for cmd in ['demo','inspect','finish','create','rig-check','wardrobe','compact','replay']:
+    for cmd in ['demo','inspect','finish','create','rig-check','wardrobe','compact','replay','clay','develop']:
         p=sub.add_parser(cmd);p.add_argument('--out',required=True,type=Path)
         if cmd!='demo':p.add_argument('source',type=Path)
         if cmd=='rig-check':p.add_argument('glb',type=Path)
@@ -346,17 +411,30 @@ def main():
             p.add_argument('--base',required=True,type=Path)
             p.add_argument('--edit',required=True,type=Path)
         if cmd=='wardrobe':p.add_argument('--palette',choices=['midnight','apricot'],default='midnight')
-        if cmd in ('demo','create','wardrobe'):
-            p.add_argument('--size',type=int,default=512);p.add_argument('--samples',type=int,default=8);p.add_argument('--no-render',action='store_true')
+        if cmd=='create':
+            p.add_argument('--diagnostics',action='store_true',help='Also run a neutral GLB rig check')
+        if cmd=='clay':
+            p.add_argument('--collection')
+            p.add_argument('--face-object')
+            p.add_argument('--rest-frame',type=int)
+            p.add_argument('--motion-frame',type=int)
+        if cmd in ('demo','create','wardrobe','clay','develop'):
+            p.add_argument('--size',type=int,default=512);p.add_argument('--samples',type=int,default=8)
+            if cmd!='develop':p.add_argument('--no-render',action='store_true')
     args=ap.parse_args()
     if not args.blender:ap.error('Provide --blender, set BLENDER_EXE or add Blender to PATH')
     exe=str(Path(args.blender).expanduser().resolve())
     need(Path(exe).is_file(),'Set --blender to a Blender executable')
     root=args.out.resolve()
     need(not root.is_relative_to(HERE.parent),'Use a new directory outside the skill')
-    if args.cmd in ('demo','create','wardrobe'):
+    if args.cmd in ('demo','create','wardrobe','clay','develop'):
         need(256<=args.size<=2048 and 1<=args.samples<=128,'Invalid render settings')
-    if args.cmd not in ('demo','create'):
+    if args.cmd=='develop':
+        import quality
+        folder=args.source.resolve()
+        try:src,head=quality.approved(folder)
+        except (ValueError,OSError,KeyError,TypeError) as exc:ap.error(str(exc))
+    elif args.cmd not in ('demo','create'):
         src=args.source.resolve()
         need(src.is_file() and src.suffix.lower()=='.blend','Expected an existing .blend')
         if args.cmd=='rig-check':
@@ -368,6 +446,8 @@ def main():
     root.mkdir(parents=True,exist_ok=False)
     if args.cmd=='rig-check':rig_check(src,glb);return
     if args.cmd=='create':create(card);return
+    if args.cmd=='clay':clay_job(src);return
+    if args.cmd=='develop':develop(folder,src,head);return
     if args.cmd=='wardrobe':wardrobe(src);return
     if args.cmd=='compact':compact(src);return
     if args.cmd=='demo':demo();return

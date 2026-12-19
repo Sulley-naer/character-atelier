@@ -17,15 +17,29 @@ def dimensions(c):
     # Chest and leg lengths change independently of the head.
     total=c['heads']
     leg=(HIP+(total-7.25)*.60)/HIP
+    if 'physique' in c:
+        leg*=c['physique']['inseam']
     top=(total-1-HIP*leg)/(CHIN-HIP)
     return leg,top,c['height_cm']*.01/total
 
 
-def mapped(p,c,head=False):
+def mapped(p,c,head=False,region="torso"):
     x,y,z=p
     leg,top,unit=dimensions(c)
     if head:
         return V((x,y,z+c['heads']-7.25))*unit
+    if 'physique' in c:
+        from anatomy import form
+        x,y,z=form(p,c,region)
+        # Lengthen the legs below the pelvis, never deform the boot sole.
+        if region=='arm':
+            shoulder_z=5.847-c['physique']['shoulder_drop']
+            z=HIP*leg+(shoulder_z-HIP)*top+(z-shoulder_z)*c['heads']/7.25
+        elif z<HIP:
+            z+=max(0,z-.38)*HIP*(leg-1)/(HIP-.38)
+        else:
+            z=HIP*leg+(z-HIP)*top
+        return V((x*c['width_scale'],y,z))*unit
     # Use one continuous map for skin, clothes and joint centres. Keep the
     # hanging arms displaced with their shoulders, without widening fingers.
     shape=c['identity']
@@ -58,8 +72,14 @@ def fit(c):
         if H in obj.vertex_groups:
             obj.data.transform(tr,shape_keys=True)
         else:
+            groups=[g.name.split('.')[0] for g in obj.vertex_groups]
+            region='torso'
+            if any(g in ('thigh','shin','foot','toe') for g in groups):
+                region='leg'
+            elif obj.users_collection[0].name.startswith('07 '):
+                region='arm'
             for v in obj.data.vertices:
-                v.co=mapped(v.co,c)
+                v.co=mapped(v.co,c,region=region)
         obj.data.update()
 
 
@@ -96,8 +116,11 @@ def rig(c):
     b.ops.object.mode_set(mode='EDIT')
     def bone(n,a,end,parent=None):
         x=ar.edit_bones.new(n)
-        x.head=mapped(a,c,n==H)
-        x.tail=mapped(end,c,n in (H,'neck'))
+        region='torso'
+        if n.endswith(('.L','.R')):
+            region='leg' if n.split('.')[0] in ('thigh','shin','foot','toe') else 'arm'
+        x.head=mapped(a,c,n==H,'torso' if n.startswith('clavicle') else region)
+        x.tail=mapped(end,c,n in (H,'neck'),region)
         if parent:
             x.parent=ar.edit_bones[parent]
     bone('root',(0,0,0),(0,0,HIP))
@@ -159,10 +182,20 @@ def measurements():
     bones=rig.data.bones
     shoulder=(bones['upper_arm.L'].head_local-bones['upper_arm.R'].head_local).length
     chin=min(head)
-    row=[v.co.x for v in S.objects['SM_Face'].data.vertices
-         if abs(v.co.z-chin-.184*(max(head)-chin))<.0001]
-    traits=dict(shoulder_joints_cm=round(100*shoulder,3),jaw_cm=round(100*(max(row)-min(row)),3),
+    from anatomy import section_width
+    mesh=S.objects['SM_Face'].data
+    jaw=section_width([v.co for v in mesh.vertices], (e.vertices for e in mesh.edges),
+                      chin+.184*(max(head)-chin))
+    traits=dict(shoulder_joints_cm=round(100*shoulder,3),jaw_cm=round(100*jaw,3),
                 eye_height_cm=span('White.L',2),mouth_width_cm=span('Mouth',0))
+    if S.get('atelier_refined'):
+        def joint(n):
+            return bones[n+'.L'].head_local
+        traits.update(hip_height_cm=round(joint('thigh').z*100,3),
+                      knee_height_cm=round(joint('shin').z*100,3),
+                      ankle_span_cm=round((joint('foot')-bones['foot.R'].head_local).length*100,3),
+                      arm_length_cm=round(100*(bones['upper_arm.L'].length+bones['forearm.L'].length),3),
+                      palm_length_cm=round(100*bones['hand.L'].length,3))
     return dict(traits=traits,height_cm=round((max(head)-base)*100,3),head_cm=round((max(head)-min(head))*100,3),
                 heads=round((max(head)-base)/(max(head)-min(head)),4),
                 with_hair_cm=round((highest-base)*100,3),ground_cm=round(base*100,4))

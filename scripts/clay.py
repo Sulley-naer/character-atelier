@@ -1,0 +1,253 @@
+"""Neutral, orthographic review renders in a disposable Blender worker."""
+import math
+import bpy
+from mathutils import Vector, Quaternion
+
+V = Vector
+S = bpy.context.scene
+D = bpy.data
+GREY = (.54, .54, .54, 1.0)
+
+
+def restore_palette():
+    """Apply the deferred swatches to this exact edited master, never rebuild it."""
+    if S.get('atelier_clay') != 1 or not S.get('design'):
+        raise ValueError('Expected an editable Atelier clay master')
+    import anime
+    changed = []
+    for mat in D.materials:
+        if 'atelier_swatch' not in mat:
+            continue
+        rgb = tuple(mat['atelier_swatch'])
+        bs = next(n for n in mat.node_tree.nodes if n.type == 'BSDF_PRINCIPLED')
+        for field, value in [('Base Color', rgb), ('Roughness', mat['atelier_roughness']),
+                             ('Metallic', mat['atelier_metallic'])]:
+            socket = bs.inputs[field]
+            expected = {'Base Color': GREY, 'Roughness': .78, 'Metallic': 0.}[field]
+            current = tuple(socket.default_value) if field == 'Base Color' else socket.default_value
+            delta = math.dist(current, expected) if field == 'Base Color' else abs(current-expected)
+            if socket.is_linked or delta > 1e-5:
+                raise ValueError('Manual material change, preserve it: '+mat.name)
+            socket.default_value = value
+        mat.diffuse_color = rgb
+        if S.get('atelier_anime') and mat.name not in ('Ground', 'Porcelain'):
+            anime.cel(mat)
+        changed.append(mat.name)
+        for key in ('atelier_swatch', 'atelier_roughness', 'atelier_metallic'):
+            del mat[key]
+    if not changed:
+        raise ValueError('No deferred material slots')
+    del S['atelier_clay']
+    return sorted(changed)
+
+
+def bounds(objects):
+    deps = bpy.context.evaluated_depsgraph_get()
+    points = []
+    for obj in objects:
+        ev = obj.evaluated_get(deps)
+        points.extend(ev.matrix_world @ V(pt) for pt in ev.bound_box)
+    lo = V(tuple(min(p[i] for p in points) for i in range(3)))
+    hi = V(tuple(max(p[i] for p in points) for i in range(3)))
+    if not all(math.isfinite(v) for v in (*lo, *hi)) or hi.z-lo.z <= 1e-6:
+        raise ValueError('Cannot frame the character')
+    return (lo+hi)*.5, hi-lo
+
+
+def studio(height, center, size, samples):
+    # Discard the original lamps, world and effects in memory only.
+    for obj in S.objects:
+        if obj.type == 'LIGHT':
+            obj.hide_render = True
+    S.render.engine = 'CYCLES'
+    S.render.use_compositing = False
+    S.render.use_sequencer = False
+    S.render.use_border = S.render.use_stamp = S.render.use_freestyle = False
+    S.render.use_stamp_filename = False
+    S.render.film_transparent = False
+    S.render.use_motion_blur = False
+    S.render.resolution_percentage = 100
+    S.render.resolution_x, S.render.resolution_y = size, round(size*1.2)
+    S.render.pixel_aspect_x = S.render.pixel_aspect_y = 1.
+    S.render.image_settings.file_format = 'PNG'
+    S.render.image_settings.color_mode = 'RGB'
+    S.render.image_settings.color_depth = '8'
+    S.cycles.device = 'CPU'
+    S.cycles.samples = samples
+    S.cycles.max_bounces = 2
+    S.render.use_persistent_data = True
+    S.cycles.use_denoising = True
+    S.cycles.use_adaptive_sampling = False
+    S.cycles.seed = 85
+    S.view_settings.view_transform = 'AgX'
+    S.view_settings.look = 'AgX - Medium High Contrast'
+    S.view_settings.exposure = 0
+    S.view_settings.gamma = 1
+    S.view_settings.use_curve_mapping = False
+    S.world = D.worlds.new('Clay Studio')
+    S.world.use_nodes = True
+    bg = next(n for n in S.world.node_tree.nodes if n.type == 'BACKGROUND')
+    bg.inputs[0].default_value = (.32, .35, .40, 1)
+    bg.inputs[1].default_value = .29
+    mat = D.materials.new('Neutral plaster')
+    mat.use_nodes = True
+    bs = next(n for n in mat.node_tree.nodes if n.type == 'BSDF_PRINCIPLED')
+    bs.inputs['Base Color'].default_value = GREY
+    bs.inputs['Roughness'].default_value = .78
+    for layer in S.view_layers:
+        layer.use = layer == bpy.context.view_layer
+        layer.material_override = mat
+    lamps = []
+    for pos, power, radius in [((-1.22,-1.18,1.3), 85, .81),
+                               ((1.1,-1.07,.35), 19, 1.25),
+                               ((.46,.92,.86), 74, .70)]:
+        light = D.lights.new('Softbox', 'AREA')
+        light.energy, light.size = power*height**2, radius*height
+        obj = D.objects.new('Softbox', light)
+        S.collection.objects.link(obj)
+        lamps.append((obj, V(pos)*height))
+    cam = D.objects.new('Clay review', D.cameras.new('Orthographic'))
+    S.collection.objects.link(cam)
+    cam.data.type = 'ORTHO'
+    cam.data.clip_start, cam.data.clip_end = height*.001, height*30
+    def frame(target, angle, scale):
+        S.camera = cam
+        cam.data.ortho_scale = scale
+        a = math.radians(angle)
+        q = Quaternion((0,0,1),a)
+        cam.location = target+q @ V((0,-6*height,0))
+        cam.rotation_euler = (target-cam.location).to_track_quat('-Z','Y').to_euler()
+        for obj, offset in lamps:
+            obj.location = center + q @ offset
+            obj.rotation_euler = (center-obj.location).to_track_quat('-Z','Y').to_euler()
+    return frame
+
+
+def bend(rig):
+    # Disposable FK stress pose, independent of the saved greeting clip.
+    rig.animation_data_clear()
+    for p in rig.pose.bones:
+        p.location = (0,0,0)
+        p.scale = (1,1,1)
+        p.rotation_mode = 'QUATERNION'
+        p.rotation_quaternion = Quaternion()
+    def turn(name, axis, degrees):
+        p = rig.pose.bones[name]
+        base = p.bone.matrix_local.to_quaternion()
+        p.rotation_quaternion = base.inverted() @ Quaternion(axis,math.radians(degrees)) @ base
+    x, z = (1,0,0), (0,0,1)
+    turn('spine_01', x, 13)
+    turn('head', z, 32)
+    for side in ('.L','.R'):
+        turn('thigh'+side, x, -43)
+        turn('shin'+side, x, 78)
+        turn('foot'+side, x, -35)
+        turn('upper_arm'+side, x, -42)
+        turn('forearm'+side, x, -31)
+    bpy.context.view_layer.update()
+
+
+def review(cfg, folder):
+    atelier = bool(S.get('design') and S.get('portrait_scale') and 'SM_Face' in S.objects)
+    first = cfg.get('rest_frame')
+    if first is None:
+        first = 1 if atelier else S.frame_start
+    motion = cfg.get('motion_frame')
+    if motion is None and atelier:
+        motion = 23
+    for f in (first, motion):
+        if f is not None and not S.frame_start <= f <= S.frame_end:
+            raise ValueError('Frame outside scene range')
+    S.frame_set(first)
+    selected = None
+    if cfg.get('collection'):
+        selected = {o.name for o in D.collections[cfg['collection']].all_objects}
+    objs = []
+    for o in S.objects:
+        if o.type not in ('MESH','CURVE','SURFACE','FONT','META','CURVES','VOLUME'):
+            continue
+        if ((selected is not None and o.name not in selected) or
+                (atelier and any(c.name.startswith(('90 ', '91 ')) for c in o.users_collection))):
+            o.hide_render = True
+        if not o.hide_render and o.visible_get() and o.type in ('MESH','CURVE','SURFACE'):
+            objs.append(o)
+    if not objs:
+        raise ValueError('No visible geometry')
+    center, span = bounds(objs)
+    height = span.z
+    face = cfg.get('face_object') or ('SM_Face' if atelier else None)
+    if face:
+        if S.objects.get(face) not in objs:
+            raise ValueError('Face mesh missing or hidden')
+        fc, fs = bounds([S.objects[face]])
+        face_scale = max(fs.z*1.75, max(fs.x,fs.y)*1.65)
+        fc.z -= .04*fs.z
+    else:
+        fc = center+V((0,0,.365*height))
+        face_scale = .36*height
+    def full_scale(s):
+        return max(height*1.10, s.z*1.10, 1.30*math.hypot(s.x,s.y))
+    scale = full_scale(span)
+    mesh = [o for o in objs if o.type == 'MESH']
+    report = dict(blender=bpy.app.version_string, atelier=atelier,
+                  deferred=bool(S.get('atelier_clay')), face_object=face, first=first,
+                  collection=cfg.get('collection'),
+                  meshes=len(mesh), vertices=sum(len(o.data.vertices) for o in mesh),
+                  faces=sum(len(o.data.polygons) for o in mesh),
+                  with_uv=sum(bool(o.data.uv_layers) for o in mesh),
+                  span=list(span), views={}, motion_frame=motion, stress_pose=False,
+                  notes=['Render review only. No automatic collision or likeness verdict.'])
+    from mesh_review import audit, pixels
+    report['geometry']=audit(mesh,atelier)
+    if selected is not None:
+        report['notes'].append('Partial selection. Review the whole asset before developing it.')
+    if not face:
+        report['notes'].append('Face crop estimated. Check framing or specify --face-object.')
+    if motion is None:
+        report['notes'].append('No motion sample specified.')
+    if cfg.get('no_render'):
+        report['notes'].append('No visual evidence. Approval disabled.')
+        return report
+    frame = studio(height, center, cfg['size'], cfg['samples'])
+    def shot(name, target, angle, framing):
+        frame(target, angle, framing)
+        S.render.filepath = str(folder/(name+'.png'))
+        if bpy.ops.render.render(write_still=True) != {'FINISHED'}:
+            raise RuntimeError('Render failed '+name)
+        report['views'][name] = dict(angle=angle, frame=S.frame_current+S.frame_subframe,
+                                     contrast=pixels(S.render.filepath),
+                                     ortho_scale=round(framing,6), target=list(target))
+    for name, angle in [('front',0),('quarter',45),('side',90),('back',180)]:
+        shot(name,center,angle,scale)
+    for name, angle in [('face',0),('cheek',45),('profile',90)]:
+        shot(name,fc,angle,face_scale)
+    if atelier:
+        # Record the actual shape keys of every visible blinking layer.
+        # A missing, muted or frozen right eye must not pass on the left eye's value.
+        def blink_layers():
+            layers = {}
+            for ob in mesh:
+                keys = ob.data.shape_keys
+                key = keys.key_blocks.get('Blink') if keys else None
+                if key:
+                    layers[ob.name] = None if key.mute else round(key.value,6)
+            return layers
+        for name, f in [('halfblink',17),('blink',19)]:
+            S.frame_set(f, subframe=.5 if name=='halfblink' else 0)
+            shot(name,fc,0,face_scale)
+            values = blink_layers()
+            report['views'][name]['blink_values'] = values
+            report['views'][name]['blink_value'] = values.get('SM_Eye.L')
+    if motion is not None:
+        S.frame_set(motion)
+        mc, ms = bounds(objs)
+        shot('motion',mc,-15,max(scale,full_scale(ms)))
+    if atelier:
+        S.frame_set(first)
+        rig = S.objects['SM_Face'].find_armature()
+        if rig and all(k in rig.pose.bones for k in ('thigh.L','shin.L','head','forearm.R')):
+            bend(rig)
+            mc, ms = bounds(objs)
+            shot('bend',mc,62,max(scale,full_scale(ms)))
+            report['stress_pose'] = True
+    return report

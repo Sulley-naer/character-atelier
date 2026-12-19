@@ -1,6 +1,56 @@
-# 本地执行与复核 · v0.6.0
+# 本地执行与复核 · v0.7.0
 
 本版测试组合为 Windows、Python 3.10 以上标准库、Blender 5.3.1 和 Blender 自带的 glTF 导入导出功能。示例使用 Cycles CPU，不需要外部账号。在技能文件夹中调用以下命令。优先传 --blender 指向可执行文件，也可设置进程环境变量 BLENDER_EXE，或从 PATH 查找 Blender。每个 --out 必须指向全新、可写、非技能目录的路径，避免覆盖。
+
+## 白模先行与分阶段验收
+
+0.7 改动了新建命令。旧卡继续可用，`create` 现在默认保存白模工程和检查视图。原有的彩图与导出流程移到 `develop`。预设的骨架、基础动作、服装及色板数据用于早期验证，精修前只显示统一灰色。原画仍可按旧卡打包。生成网格与真实的雕刻、布线、材质制作各自验收。
+
+```powershell
+python -X utf8 scripts/atelier.py create references/kaito-07.json --out ../review/kaito07 --size 900 --samples 12
+python -X utf8 scripts/atelier.py create references/nagi-07.json --out ../review/nagi07 --diagnostics
+python -X utf8 scripts/gallery.py ../review/kaito07 ../review/nagi07 --out ../review/compare.html
+python -X utf8 scripts/quality.py status ../review/kaito07
+```
+
+- 打开 `review.html`。比较同名的不同版本时，gallery.py 可按输入顺序重复给出 `--label "人物 0.6" --label "人物 0.7"`。正面、45°、侧面、背面、正脸、斜侧脸、侧脸、半闭眼、闭眼、抬臂、屈膝转头共 11 张。模型朝向 −Y，Z 向上。正交相机按包围盒构图，宽体或长附件会影响画面比例。数值比例请查 proportions.json。典型动作在第 23 帧，半闭眼取第 17.5 帧，闭眼取第 19 帧。半闭和全闭时分别检查双眼各层的 Blink 数值。眼白、眼球、虹膜、瞳孔、睫毛和眼尾都要在场，缺失、禁用或数值不同步时，status 的 blockers 会指出对应对象。屈膝转头由临时 FK 姿势生成，供检查肩、肘、髋、膝及衣物，未写入母版。动作图仍需逐项看穿插。
+- 多人或多版审阅页可选择「拖动对比」。左右各选一个角色，拖动画面或滑块看差异。数值只比较双方都已测量的静置尺寸，按右图减左图计算。白模页比较正交投影的角度、画面中心、取景范围与帧号。沿正交镜头方向的平移不影响对齐，取景或帧号不同会显示提醒。按 Esc 回到并排模式。
+- `--no-render` 可仅生成模型与网格清单。缺图不能批准。加 `--diagnostics` 可提前导出中性材质 GLB，在 Blender 中检查骨架、蒙皮与动作，正常头身再核对逐帧变形。只作技术诊断，默认不导出。无需测试其他引擎。
+- `clay.json` 记录机位、帧号、图片对比度、可见网格、UV 层数量和几何检查。空网格、无效坐标、孤立点线、非正常多面共边、相邻面绕序冲突、零面积面、模板权重或关节衔接错误均需处理。头脸主网格和连体裤要求闭合。发片、眼层、裙片等的敞边另列，需逐件判断。没有 UV 的纯色资产仍应明确说明范围。无自动审美评分、完整自交检查或任意动作防穿插保证。
+- `quality.json` 保存该版本的证据摘要。每项通过前填实际观察与依据。前一项退回、证据缺失、检查失败或文件已改时停止。保留原件和失败记录，在新目录另做一版。手改用 `clay` 复查，不要照旧卡重建。下颌宽度按下巴上方 18.4% 头高处与网格边的交点测量。启用色板前后以这份白模的实测尺寸核对，允许经审阅的造型与初版设计卡不同。相同文件的已记录选择无需重复询问。改过形体时重新出图，原反馈用于对照，不能直接当作新版确认。
+- `report.json` 与 HTML 是生成当时的快照。最新进度读取 `quality.py status`。正式审查记录保存在同目录，按顺序新增，不会覆盖。涉及前后两个目录或外部附件时保留相对位置。摘要用于发现版本漂移，不验证签字人的身份或文字内容。只使用可信的本地工程与记录。
+
+| 阶段 | 必须写的检查项 | 暂停或回退条件 |
+| --- | --- | --- |
+| form 基础白模 | silhouette 全身轮廓、portrait 脸与气质、movement 代表动作 | 比例、关键视角或身份不对。静态目标注明动作范围 |
+| sculpt 形体精修 | anatomy 人体和面部过渡、layers 发束与服装层次及特征件 | 体块生硬、受力不明、靠花纹或灯光遮问题 |
+| topology 拓扑与分件 | pieces 可编辑性及衣下结构、flow 关节布线和接缝 | 缺面、结构互穿、变形破坏轮廓 |
+| surface UV 与材质 | uv 展开与烘焙范围、light 不同光照及颜色 | 拉伸、接缝、材质遮盖形体问题。纯色项目按实际范围记录 |
+| rig 骨骼与物理 | binding 绑定动作与往返、dynamics 附件动态 | 漂移、穿插、表情丢失、目标要求的物理未测 |
+| final 最终呈现 | match 对照目标与多角度、reopen 重开交付文件和限制 | 关键要求未证实或尚未选择最终外观 |
+
+`quality.py record 目录 阶段 --decision 决定 --basis "实际依据" --check "键=具体观察"` 可重复给各个键传入 `--check`。需要补充截图或报告时加一项或多项 `--evidence 本地文件`，相对路径从执行命令的目录算起。逐阶段提交。实际工作有失败、关键项未测或需返修时，先停下，保留待审或用 rejected 退回并写清原因，不要填写通过记录。示例只演示退回分支，另用练习目录。
+
+```powershell
+python -X utf8 scripts/quality.py record ../review/trial form --decision rejected --basis "侧脸下颌与原画不符，抬臂后袖口和手掌相交"
+```
+
+- confirmed 只用于确有用户明确选择的版本。delegated 只用于已有明确审美代选授权且实际看图之后，写清授权范围。form 和 final 必须满足其中一项才能通过。不得替用户填写虚构决定。checked 用于中间四项的实际专业复核，不需要每一步找用户确认。
+- 通过前三项后，在新目录运行下方命令。工具直接读取经复核的白模文件，在副本中启用设计色板，生成彩图和 GLB 候选并实测。该步不会把待审的材质、物理或最终画面记为通过。后面三项在候选目录按序记录。技术测试不能替代审美确认。任一依赖过期都需要复核。只有六项齐全时 `delivery` 才会显示 `review_complete`。
+
+```powershell
+python -X utf8 scripts/atelier.py develop ../review/kaito07 --out ../review/kaito-color --size 900 --samples 12
+python -X utf8 scripts/quality.py status ../review/kaito-color
+```
+
+### 复查已有工程
+
+```powershell
+python -X utf8 scripts/atelier.py clay ../review/edited.blend --out ../review/clay02 --size 900 --samples 12
+python -X utf8 scripts/atelier.py clay ../review/other.blend --out ../review/clay03 --collection "Character" --face-object "Head" --rest-frame 1 --motion-frame 24
+```
+
+独立进程禁用自动运行。在内存中换中性灯光和材质，保留原件。优先使用打包完整、没有外链的可信副本。普通工程手工指定面部网格、动作帧和角色集合，避免舞台或其他人物影响构图。常规工程未指定面部时按上方区域估算特写，未指定动作时只出静态图。透明贴片会按实体显示，实例、体积、隐藏件、未打包的外部资源和依赖脚本的变形需要单独核对。普通文件只支持白模审阅。只有 0.7 生成、保留原始色板标记和完整模板结构的白模才支持自动启色。局部集合预览不能代表整个角色。已配色的旧版分件工程可沿用原有局改、换装和合并命令。
 
 ## 正常头身的日系角色
 
@@ -24,6 +74,21 @@ python -X utf8 scripts/atelier.py create ../review/moon/rebuild.json --out ../re
 | `pin`、`expression` | 月牙饰在人物本人左 left、右 right 或禁用 none，微笑 smile 或安静 quiet。默认 left 和 smile |
 | `earrings`、`blush` | 耳坠 drop、耳钉 stud 或无 none，腮红线 lines 或无 none。默认 drop 和 lines |
 | `identity` | 可选对象，未填字段使用原版比例。仅限 anime |
+
+### 新版面部与身体
+
+参考 [Kaito](kaito-07.json)、[Nagi](nagi-07.json) 和 [Akane](akane-07.json)。两组参数只用于 anime。省略整组保留原构造，写空对象选择新构造和默认值。正数区间默认 1，跨零区间默认 0。相对位移按一个头长计算。mark 需有 sculpt，取 none、freckles、left 或 right，左右依角色本人。
+
+| 所在组 | 字段与范围 | 部位与检查 |
+| --- | --- | --- |
+| sculpt | cheeks 0.89～1.09，jaw_angle 与 chin_depth −1～1 | 颧颊宽度、下颌角和下巴前后，查看斜侧面 |
+| sculpt | eye_level ±0.032，iris 0.74～1.10，lid_curve −1～1 | 眼位、虹膜与睑缘弧度。核对半闭眼和闭眼 |
+| sculpt | bridge 0.55～1.50，lip_height ±0.021，smirk ±0.018，brow_lift ±0.022 | 鼻梁、唇位、嘴角高差和双眉高差 |
+| physique | inseam 0.93～1.07，pelvis 0.90～1.15，ribcage 0.90～1.16，shoulder_drop −0.09～0.14 | 髋高、骨盆、胸廓、肩斜度 |
+| physique | reach 0.93～1.08，hands 0.90～1.15，upper_arm 0.88～1.33，forearm 0.90～1.26 | 臂展、手掌、上臂与前臂轮廓 |
+| physique | thigh 0.90～1.17，calf 0.86～1.21，stance 0.83～1.48 | 大腿、小腿和站距。检查裤筒与靴口 |
+
+新版脸以连续截面、局部起伏和独立眼部层表现。眼白和虹膜随眼睑裁切，闭眼由形态键驱动。身体、衣装和骨骼共享静置坐标变换。新版长裤使用一张从腰口到两条裤腿的连续网格。traits 另列髋高、膝高、踝距、臂长与掌长。衣下未制作完整人体，面部线条、耳朵和手指等有独立部件，没有生产级口腔、全脸表情系统、自动重拓扑、纹理展开和布料仿真。设计参数不保证任意极值组合都自然。
 
 ### 定制五官和体型
 
@@ -49,9 +114,9 @@ python -X utf8 scripts/atelier.py create ../review/moon/rebuild.json --out ../re
 这里不接受 back、leg_scale 或 head_scale。按下文的通用字段填写颜色与参考图。运行后检查以下内容。
 
 - `proportions.json` 从重开的分件工程读取静置网格，包含身高、头长、头身、含发饰总高和鞋底位置。核对报告与设计卡。含发饰高度用于检查构图。
-- `character.blend` 的三段明暗和边缘色由节点生成。GLB 保留基础色与标准材质，环境光和显示软件会影响观感。分色材质不支持 finish 或 replay，wardrobe 只支持 Q 版礼裙。compact 可在副本上使用。
+- develop 生成的 `character.blend` 的三段明暗和边缘色由节点生成。GLB 保留基础色与标准材质，环境光和显示软件会影响观感。分色材质不支持 finish 或 replay，wardrobe 只支持 Q 版礼裙。compact 可在副本上使用。
 - 52 根 FK 骨骼含左右各 15 根指骨，姿态模式下可逐节旋转。动作按 24 fps 制作，第 19 帧眨眼，第 23 帧挥手，第 49 帧回位。保留动作副本再改姿势。没有 IK、自动口型、发衣物理或任意姿态防穿插。
-- 常规六张图外增加 face、profile 和 bust。blink 在正常比例版为近景。检查下颌、眼睑闭合、发梢与肩膀、手指、袖口和脚底。使用 --no-render 仍会导出和检查数据。下文的重建、单独复查与文件保护说明也适用。
+- develop 在常规六张图外增加 face、profile 和 bust。有 sculpt 时另出半闭眼。blink 在正常比例版为近景。检查下颌、眼睑闭合、发梢与肩膀、手指、袖口和脚底。仅 create 加 --diagnostics 时提前提供中性导出。下文的重建、单独复查与文件保护说明也适用。
 
 ## 用设计卡制作 Q 版角色
 
@@ -100,19 +165,19 @@ python -X utf8 scripts/atelier.py create references/sora.json --out ../review/so
 
 路径相对于设计卡，也可以用本机绝对路径。每张 PNG 或 JPEG 最大 32 MiB。参考图打包进 .blend。sheet 要求宽高比 2:1，按正面、侧面、背面横排。它会创建三个默认禁用的 91 GUIDE 集合，分别启用对应集合并切换到 Compare.front、Compare.side 或 Compare.back 相机叠看。相机位置按示例版式预设，构图不同需手调。单张 front、side、back 仅打包和采色。原画不会随 GLB 导出。
 
-- `character.blend` 保留网格、材质、骨架、形态键和关键帧。`character.glb` 含一段 24 fps 的站立挥手，首尾同姿态。第 19 帧眨眼，第 23 帧抬手，第 49 帧回位。播放器应读取首个关键帧时间，避免从 0 秒起算造成一帧偏移。
-- `hero`、`front`、`side`、`back`、`wave`、`blink` 六张 PNG 用于人工检查。宽度 256 至 2048，采样 1 至 128。`--no-render` 跳过图片，仍生成模型并检查。重点看正脸、剪影、发饰左右、裙摆与手臂穿插。
+- develop 的 `character.blend` 保留网格、材质、骨架、形态键和关键帧。`character.glb` 含一段 24 fps 的站立挥手，首尾同姿态。第 19 帧眨眼，第 23 帧抬手，第 49 帧回位。播放器应读取首个关键帧时间，避免从 0 秒起算造成一帧偏移。
+- develop 的 `hero`、`front`、`side`、`back`、`wave`、`blink` 六张 PNG 用于人工检查。宽度 256 至 2048，采样 1 至 128。重点看正脸、剪影、发饰左右、裙摆与手臂穿插。
 - `design.json` 记录已解析颜色和参考图摘要。`rebuild.json` 可以直接作为输入，保留最终颜色，省去原画和采样指令。它可重建模板造型，无法保留随后在 Blender 中的手工编辑。需要原画辅助线时使用原始卡和图片。
 - `report.json` 记录动作和回位检查，审美选择单列。Q 版模板未制作手指分控、发丝与布料物理、各引擎控制器或移动端性能优化。
 
 ## 给已有礼裙添加两组独立附件
 
 ```powershell
-python -X utf8 scripts/atelier.py wardrobe ../review/lady01/character.blend --palette midnight --size 850 --samples 14 --out ../review/night
-python -X utf8 scripts/atelier.py wardrobe ../review/lady01/character.blend --palette apricot --no-render --out ../review/day
+python -X utf8 scripts/atelier.py wardrobe ../review/lady-color/character.blend --palette midnight --size 850 --samples 14 --out ../review/night
+python -X utf8 scripts/atelier.py wardrobe ../review/lady-color/character.blend --palette apricot --no-render --out ../review/day
 ```
 
-从兼容的 `create` 分件版开始。两种配色分别从同一份基准制作。保留角色的手调结果，避免用 rebuild.json 重建。输入应在模板空间内，有原始的 22 骨骨架、设计记录、关键裙面、袖口和靴子，外图已打包。重复安装、关键部件缺失、部分顶点数或面数变化会被拒绝。即使数量一致，人体改形、换拓扑或新动作仍可能穿插，需逐角度检查。
+从兼容的上色分件版开始。示例假设已用 develop 生成 lady-color 目录。两种配色分别从同一份基准制作。保留角色的手调结果，避免用 rebuild.json 重建。输入应在模板空间内，有原始的 22 骨骨架、设计记录、关键裙面、袖口和靴子，外图已打包。重复安装、关键部件缺失、部分顶点数或面数变化会被拒绝。即使数量一致，人体改形、换拓扑或新动作仍可能穿插，需逐角度检查。
 
 - `10   ATELIER` 包含罩裙、刺绣、珠饰和袖口。`11   ATELIER` 包含靴饰，长发时带附加卷发，有发饰时带装饰。各自在大纲视图切换显示器和相机图标，必要时从筛选器打开。都关闭可恢复原装。GLB 保存全部开启的状态，集合开关留在 Blender 里。
 - `before.json`、`after.json` 记录网格、动作和材质等字段。`outfit.json`、`states.json` 记录新增件和五次可见状态检查。`base-report.json` 比对输入和重开后所有旧蒙皮网格、静置顶点和权重、逐帧骨骼与表情。`rig-report.json` 另查新工程和 GLB。两者通过后才生成 `report.json`。
@@ -146,7 +211,7 @@ python -X utf8 scripts/test_atelier.py -v
 
 1. 另起 Blender 进程分别读取两个文件，检查骨骼层级、局部静置矩阵和每个整数帧的世界姿态、形态键数值。矩阵元素与形态键绝对误差上限为 0.0005。
 2. 核对每个蒙皮网格对应的骨骼，检查每个原始顶点有 1 到 4 个正权重且总和接近 1。把骨架切到静置状态，在起始帧读取经过修改器计算的顶点。双向匹配世界坐标和对应骨骼的权重，位置容差为 0.00001 场景单位，权重容差为 0.0001。允许缝线处重复顶点。此项不比较面连接和逐帧的变形后表面。
-3. 带 atelier_anime 标记的正常比例工程通过前两项后，额外核对逐帧变形和手指权重。每帧对同名网格比较世界坐标，序号对应失败时按双向最近点检查，距离容差 0.00001 米。30 根指骨各需至少一个权重大于 0.05 的顶点。查看 `surfaces.json` 的最大偏差、网格和帧号。检查不判断穿插和面连接。静置顶点数乘帧数超过 800 万时跳过这一项并标明 skipped，create 对新正常头身角色要求该项通过。
+3. 带 atelier_anime 标记的正常比例工程通过前两项后，额外核对逐帧变形和手指权重。每帧对同名网格比较世界坐标，序号对应失败时按双向最近点检查，距离容差 0.00001 米。30 根指骨各需至少一个权重大于 0.05 的顶点。查看 `surfaces.json` 的最大偏差、网格和帧号。检查不判断穿插和面连接。静置顶点数乘帧数超过 800 万时跳过这一项并标明 skipped，正常头身角色在 create 的诊断模式和 develop 中要求该项通过。
 4. 阅读 `rig-report.json` 的 status、errors、max_abs_delta 和 skin.mismatched_meshes。两个 SHA-256 用于确认复查的文件。详细数据在 rig-source.json 和 rig-import.json。失败时保留副本排查。缺报告、非零退出或 fail 均不能判为通过。
 
 这项检查只覆盖 Blender 本机往返。交付范围为模型生成与文件检查，不要求安装或运行游戏引擎。

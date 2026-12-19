@@ -1,29 +1,38 @@
 # Character Atelier · 角色制作工坊
 
-一个在本地 Blender 中制作和返修角色的 Codex Skill。v0.6.0 为 6.8 到 8 头身的日系人物增加 12 个独立的五官和体型参数。新增成年男性邮差、偏分短发和斜襟制服。正常比例使用带独立手指的 52 骨骨架，Q 版继续使用 22 骨骨架。保留旧版设计卡、可拆罩裙、局部材质返修和合并网格。交付范围为角色模型和本地文件检查。
+在本地 Blender 中制作和返修日系角色的 Codex Skill。v0.7.0 增加 10 个面部和 11 个身体参数、连续长裤拓扑、白模审阅页和六阶段验收。正常头身保留 52 骨骨架与独立指骨，Q 版保留 22 骨骨架。
+
+**升级提醒**　create 默认先出白模。旧卡继续支持，原有彩图和材质版 GLB 移到 develop。确认基础白模并复核精修形体、拓扑分件之后才可启色。--diagnostics 允许提前用中性材质测试 GLB 往返。旧项目的 inspect、finish、wardrobe、compact 和 replay 仍可单独使用。
 
 ## 从造型开始
 
 | 示例卡 | 造型 |
 | --- | --- |
-| [Kaito](references/kaito.json) | 183 cm · 7.7 头身，宽肩、方下颌、浓眉与狭长眼 |
-| [Nagi](references/nagi.json) | 183 cm · 7.7 头身，同款夜航制服，窄肩、尖下巴、细眉与圆眼 |
+| [Kaito](references/kaito-07.json) | 183 cm · 7.7 头身，宽肩、方下颌、浓眉与狭长眼 |
+| [Nagi](references/nagi-07.json) | 183 cm · 7.7 头身，同款夜航制服，窄肩、尖下巴、细眉与圆眼 |
 | [Mizuki](references/mizuki.json) | 168 cm · 7.25 头身，深蓝长发、月牙发饰与星轨裙 |
-| [Akane](references/akane.json) | 175 cm · 7.65 头身，栗红短发、短外套与长裤 |
+| [Akane](references/akane-07.json) | 175 cm · 7.65 头身，栗红短发、短外套与长裤 |
 | [Claude](references/claude.json) | 长卷发、礼裙、花饰 |
 | [Ren](references/ren.json) | 碎短发、护目镜、飞行夹克、长裤 |
 | [Sora](references/sora.json) | 双丸子头、水手领、百褶裙 |
 
-正常比例用 `style: anime`，三种发型和三套服装可以交叉组合。Kaito 和 Nagi 的身高、服装、发型、颜色、表情和相机相同。分别生成两张卡，比较 face、profile 和 front 图，以及 proportions.json 中的 traits。复制 identity 到其他正常头身设计卡即可复用相对比例。具体数值范围见[设计说明](references/run.md)。
+正常比例用 `style: anime`，三种发型和三套服装可以交叉组合。Kaito 和 Nagi 的身高、服装、发型、颜色、表情和相机相同。分别生成两张卡，比较 face、profile 和 front 图，以及 proportions.json 中的 traits。可复用 identity、sculpt、physique 和 mark 保留体貌特征。具体数值范围见[设计说明](references/run.md)。
 
 ```sh
-python -X utf8 scripts/atelier.py create references/kaito.json --out ../kaito --size 900 --samples 8
-python -X utf8 scripts/atelier.py create references/nagi.json --out ../nagi --size 900 --samples 8
+python -X utf8 scripts/atelier.py create references/kaito-07.json --out ../kaito --size 900 --samples 8
+python -X utf8 scripts/atelier.py create references/nagi-07.json --out ../nagi --size 900 --samples 8
 python -X utf8 scripts/atelier.py create references/mizuki.json --out ../mizuki --size 900 --samples 12
-python -X utf8 scripts/atelier.py create references/akane.json --out ../akane --size 900 --samples 12
+python -X utf8 scripts/atelier.py create references/akane-07.json --out ../akane --size 900 --samples 12
 ```
 
-在 `proportions.json` 查看鞋底到头顶的高度和含发高度。九张渲染包含脸部与侧脸特写。Blender 保留三段色材质，导出的 GLB 使用标准基础材质。手指可以在姿态模式下逐节旋转。当前没有自动 IK、口型和发衣物理。罩裙、粗糙度返修各有适用条件，不能直接套到新款分色服装上。
+打开每个输出目录的 review.html 查看 11 张白模图。也可以同时切换多个角色的角度，用「拖动对比」叠看两版的轮廓和实测尺寸差值。proportions.json 记录身高、含发高度、肩距、髋高、臂长等实测值。
+
+```sh
+python -X utf8 scripts/gallery.py ../kaito ../nagi ../akane --out ../compare.html
+python -X utf8 scripts/quality.py status ../kaito
+```
+
+按[验收说明](references/run.md)记录实际选择和证据。基础白模、形体精修、拓扑分件齐全后用 develop 产生上色候选，再核对 UV 与材质、骨骼与物理、最终呈现。缺图、双眼眨眼不同步、退回、漏项或输入文件改变时会阻止进入上色。手改形体后可用 `clay` 复查，启色时沿用验收过的实际比例。模板只提供穿衣草稿和动作探针，服装下没有完整人体。交付级高雕、UV 纹理、口型与物理需按目标另做。
 
 ## 沿用 Q 版设计卡
 
@@ -32,7 +41,7 @@ python -X utf8 scripts/atelier.py create references/ren.json --out ../pilot --si
 python -X utf8 scripts/atelier.py create references/sora.json --out ../sailor --size 780 --samples 12
 ```
 
-复制任一 Q 版设计卡，独立修改 `hair`、`outfit`、`pin`、`head_scale`、`leg_scale` 和 `width_scale`。将礼裙换成其他衣服时去掉 `back` 或设成 `plain`。脚本同步调整头部形态键、骨骼和相机构图。先看完整六视图再决定是否继续调整。
+复制任一 Q 版设计卡，独立修改 `hair`、`outfit`、`pin`、`head_scale`、`leg_scale` 和 `width_scale`。将礼裙换成其他衣服时去掉 `back` 或设成 `plain`。脚本同步调整头部形态键、骨骼和相机构图。先看多角度白模再决定是否继续调整。
 
 ## 制作一位 Q 版礼裙角色
 
@@ -40,17 +49,23 @@ python -X utf8 scripts/atelier.py create references/sora.json --out ../sailor --
 
 ```sh
 python -X utf8 scripts/atelier.py create references/claude.json --out ../dress-01 --size 800 --samples 12
-python -X utf8 scripts/atelier.py rig-check ../dress-01/character.blend ../dress-01/character.glb --out ../audit-01
+python -X utf8 scripts/quality.py status ../dress-01
 ```
 
-打开 `character.blend`，第 19 帧看眨眼，第 23 帧看挥手，第 49 帧看回位。第一条命令已自动检查导出的 GLB。第二条用于独立复查，例如换过导出设置后重新核对文件。每次运行请使用新的输出目录。
+打开 `character.blend`，第 19 帧看眨眼，第 23 帧看挥手，第 49 帧看回位。第二条查看当前验收进度。前三项通过后运行下面的命令。独立复查适用于换过导出设置后核对文件。每次运行请使用新的输出目录。
+
+
+```sh
+python -X utf8 scripts/atelier.py develop ../dress-01 --out ../dress-color
+python -X utf8 scripts/atelier.py rig-check ../dress-color/character.blend ../dress-color/character.glb --out ../audit-01
+```
 
 ## 在原角色上加新装
 
 从上面的分件版继续，在新目录试做夜蓝罩裙。想看杏橙色时，从同一份分件版另跑一次，改用 `--palette apricot` 和新目录。
 
 ```sh
-python -X utf8 scripts/atelier.py wardrobe ../dress-01/character.blend --palette midnight --out ../night-01
+python -X utf8 scripts/atelier.py wardrobe ../dress-color/character.blend --palette midnight --out ../night-01
 python -X utf8 scripts/atelier.py finish ../night-01/character.blend --target SM_AT_Cuff.L --roughness 0.78 --out ../cuff-01
 python -X utf8 scripts/atelier.py compact ../night-01/character.blend --out ../grouped-01
 ```
@@ -97,7 +112,11 @@ python -X utf8 scripts/atelier.py finish ../mio-demo/V1.blend --target SM_Cuff.L
 | 命令 | 结果 |
 | --- | --- |
 | `brief.py` | 检索 158 条制作规则与 64 个设计用例，支持创建任务草稿 |
-| `create` | 从设计卡生成正常头身角色（九张视图）或 Q 版角色（六张视图）、可选参考图辅助相机、GLB、重建卡和检查报告 |
+| `create` | 从新旧设计卡生成可编辑白模、重建卡、审阅页与检查报告，可选中性 GLB 诊断 |
+| `clay` | 在独立进程对已有可信工程出无贴图多视角和几何报告 |
+| `gallery.py` | 同步比较同一角色的不同版本或多个角色的共同视角 |
+| `quality.py` | 查询进度，按阶段保存带版本和证据摘要的复核记录 |
+| `develop` | 由已复核的白模副本产生上色候选、6 至 10 张彩图和 GLB，实测本机往返 |
 | `wardrobe` | 从兼容的分件工程加装罩裙和配饰，检查旧对象、可见状态、旧骨架与导出文件 |
 | `replay` | 对照三份工程，单独复用一次粗糙度调整，目标已变时停止 |
 | `compact` | 保留带形态键的网格，按集合和材质合并兼容部件，输出来源映射和检查报告 |

@@ -1,0 +1,223 @@
+"""Make a lightweight offline, synchronized review sheet from one or more runs."""
+from pathlib import Path
+from urllib.parse import quote
+import argparse
+import json
+import math
+import quality
+
+
+LABELS = {
+    'front':('正面','比较肩宽、腰线、腿长与站姿，留意对称部位的高低。'),
+    'quarter':('斜侧','沿额头、颧骨、下颌到肩袖看体块转折。'),
+    'side':('侧面','看颈部前倾、胸廓、骨盆和重心，检查脚底。'),
+    'back':('背面','看后脑、发尾与衣领的关系，复核背部接缝。'),
+    'face':('正脸','核对眼距、眉弓、鼻翼、唇线、脸宽和标志性特征。'),
+    'cheek':('斜侧脸','看远侧眼睛的遮挡，核对鬓发与下颌。'),
+    'profile':('侧脸','沿鼻梁、嘴唇到下巴检查轮廓，注意眼睑和刘海。'),
+    'halfblink':('半闭眼','检查虹膜、睫毛与眼白是否同时收拢。'),
+    'blink':('闭眼','看上下眼睑是否闭合，有没有露出眼白或断线。'),
+    'motion':('动作','检查抬臂时肩袖、手腕和头发的间隙。'),
+    'bend':('屈膝转头','观察肩胯、袖口、膝部和鞋筒。临时姿势只用于暴露问题。'),
+    'hero':('全身斜侧','查看照明下的整体轮廓与主次。'),
+    'bust':('半身','复查领口、肩部和饰品。'),
+    'wave':('挥手','检查肩袖和手指。')
+}
+
+
+def framing(view):
+    """Orthographic alignment only depends on the two screen axes and scale."""
+    if not all(view.get(k) is not None for k in ('angle','ortho_scale','target','frame')):
+        return None
+    x,y,z=view['target']
+    angle=math.radians(view['angle'])
+    return [view['angle'],view['frame'],view['ortho_scale'],x*math.cos(angle)+y*math.sin(angle),z]
+
+
+def entry(folder, base):
+    folder=folder.resolve()
+    status=quality.state(folder)
+    data=quality.read(folder/'report.json')
+    card=quality.read(folder/'design.json') if (folder/'design.json').exists() else {}
+    info=quality.read(folder/'clay.json') if (folder/'clay.json').exists() else {}
+    dims=data.get('measurements') or {}
+    traits=dims.get('traits',{})
+    def link(file):
+        return quote(quality.label(folder/file,base),safe='/:')
+    def pretty(number):
+        return f'{number:g}'
+    metrics=[f"{pretty(dims['height_cm'])} cm",f"{pretty(dims['heads'])} 头身"] if dims else []
+    for key,name in [('shoulder_joints_cm','肩距'),('hip_height_cm','髋高'),('arm_length_cm','臂长')]:
+        if key in traits:
+            metrics.append(f'{name} {traits[key]:.1f} cm')
+    phase=status['rejected'] or status['pending']
+    title=quality.STAGES[phase][0] if phase else ''
+    review=('退回 · ' if status['rejected'] else '待审 · ')+title if title else (
+        '六项已复核' if status['delivery']=='review_complete' else '前三项已复核')
+    if not status['evidence_ready']:
+        review='检查未通过，展开查看原因'
+    rig='骨骼往返通过' if status['technical']=='pass' else '骨骼往返未测'
+    detail=[]
+    if info and 'meshes' in info:
+        detail=[f"{info['meshes']} 个网格",f"{info['vertices']:,} 个编辑顶点",
+                f"{info['with_uv']} 个网格带 UV"]
+    cameras = info.get('views', {})
+    frames = {k:framing(v) for k,v in cameras.items()} if isinstance(cameras,dict) else {}
+    return dict(name=card.get('name') or folder.name,metrics=metrics,detail=detail,
+                traits=traits,frames=frames,
+                review=review,rig=rig,report=link('report.json'),clay=bool(info),
+                checklist=status['blockers']+list(status['next_checks'].values()),
+                geometry=link('clay.json') if info else link('rig-report.json'),
+                views={k:link(k+'.png') for k in data['views'] if k in LABELS},
+                viewer=link('viewer.html') if (folder/'viewer.html').is_file() else None)
+
+
+def build(folders,out,labels=None):
+    entries=[entry(d,out.parent.resolve()) for d in folders]
+    if labels:
+        if len(labels)!=len(entries):raise ValueError('One label per folder required')
+        for item,name in zip(entries,labels):item['name']=name
+    shared={k:v for k,v in LABELS.items() if all(k in rec['views'] for rec in entries)}
+    if not shared:
+        raise ValueError('No shared views, render the models first')
+    if len({item['clay'] for item in entries})!=1:
+        raise ValueError('Compare clay to clay or color to color')
+    # Model names can contain arbitrary markup. Keep them in JSON and textContent.
+    payload=json.dumps(dict(entries=entries,views=shared,stages=[x[0] for x in quality.STAGES.values()]),
+                       ensure_ascii=False).replace('<',r'\u003c')
+    with out.open('x',encoding='utf8') as f:
+        f.write(PAGE.replace('__DATA__',payload))
+
+
+PAGE="""<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Character Atelier · 角色审阅</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f3f0e8;color:#172c34;font:15px/1.6 'Microsoft YaHei',sans-serif}
+main{max-width:1440px;width:94%;margin:auto;padding:26px 0}header,nav,footer,.row{display:flex;align-items:center;justify-content:space-between;gap:9px;flex-wrap:wrap}
+header{border-bottom:1px solid #a4aba4;padding-bottom:12px}small{font:12px Georgia,serif;letter-spacing:.21em;color:#925630}
+h1,h2,p{margin:0}h1{font:600 clamp(21px,2.7vw,35px)/1.4 'Songti SC',SimSun,serif;letter-spacing:.07em}h2{font:normal 28px/1.3 Georgia,serif}
+nav{justify-content:start;gap:5px;padding:13px 0 8px}button,a{color:inherit;font:inherit;cursor:pointer}a{color:#195b57;text-underline-offset:4px}
+button{border:1px solid #c4c5bc;padding:6px 12px;background:none;border-radius:4px}
+button:hover{border-color:#125e56}button[aria-pressed=true]{background:#164b46;color:#fff;border-color:#164b46}
+#tip{color:#675445;font-size:14px;margin:0 0 12px}
+#grid{display:flex;justify-content:center;align-items:flex-start;flex-wrap:wrap;gap:15px}
+article{flex:1 1 245px;max-width:min(100%,58vh);min-width:0}article[hidden]{display:none}
+img{width:100%;display:block;aspect-ratio:5/6;object-fit:contain;cursor:zoom-in;border-radius:4px;background:#454c52}
+.row{margin:8px 0}article p,footer,article a,article span{font-size:13px}article p{color:#465557}article span{color:#924824}
+details{border-top:1px solid #c4c5bc;margin-top:10px;padding-top:8px;font-size:13px}summary{cursor:pointer;color:#195b57}details p{margin:5px 0}.datum{display:inline-block;font-style:normal;margin-right:12px}
+footer{padding-top:13px;border-top:1px solid #c4c5bc;margin-top:20px;color:#57605e}
+dialog{padding:0;border:none;background:transparent;max-width:98vw;max-height:98vh}dialog::backdrop{background:#12232ee8}
+dialog img{height:95dvh;max-width:94vw;cursor:zoom-out}#select{display:flex;flex-wrap:wrap;gap:5px}
+#grid[hidden],#pair[hidden]{display:none}
+#pair{max-width:810px;margin:0 auto}#pair .row{justify-content:center}
+#pair select{background:#fffdf6;border:1px solid #bbbbb1;border-radius:4px;color:inherit;font:inherit;max-width:32%;padding:5px}
+#split{width:min(100%,53vh);margin:auto;position:relative;overflow:hidden;--cut:50%;cursor:ew-resize;touch-action:pan-y}
+#split img{pointer-events:none;user-select:none}#left{position:absolute;inset:0;clip-path:inset(0 calc(100% - var(--cut)) 0 0)}
+#split:after{content:"";position:absolute;inset:0 auto 0 var(--cut);width:2px;background:#fff9dd;box-shadow:0 0 3px #253333}
+#position{display:block;margin:6px auto;width:min(100%,53vh);accent-color:#164b46}
+#framing,#difference{font-size:14px;text-align:center}#framing{color:#805234}#difference{font-variant-numeric:tabular-nums}
+@media(max-width:825px){#grid{gap:10px}article{flex:0 1 calc((100% - 10px)/2)}#grid.single article,article:only-child{flex-basis:100%}}
+@media(max-width:690px){main{padding-top:12px}article span{font-size:12px}button{font-size:13px;padding:6px 9px}h2{font-size:22px}.row{gap:4px}article p,footer{font-size:12px}}
+</style>
+<main><header><div><small>CHARACTER ATELIER　 /　 07</small><h1 id="title"></h1></div><div class="row"><div id="select"></div><button id="wipe" aria-pressed="false" hidden>拖动对比</button></div></header>
+<nav aria-label="同步切换视角"></nav><p id="tip" aria-live="polite"></p><section id="grid"></section>
+<section id="pair" aria-label="同视角对比" hidden>
+<div class="row">左<select id="a" aria-label="左侧版本"></select><button id="swap">互换</button>右<select id="b" aria-label="右侧版本"></select></div>
+<div id="split"><img id="right" alt=""><img id="left" alt=""></div>
+<input id="position" aria-label="左侧画面占比" type="range" min="0" max="100" value="50">
+<p id="difference"></p><p id="framing"></p></section>
+<footer><div id="flow"></div><div>审阅页保存生成时的状态。选择图片可放大，方向键可切换视角。</div></footer></main>
+<dialog aria-label="放大查看"><img alt="放大查看"></dialog>
+<script>
+const data=__DATA__, $=s=>document.querySelector(s), keys=Object.keys(data.views);
+const add=(parent,tag,txt='')=>{const e=document.createElement(tag);e.textContent=txt;parent.append(e);return e};
+$('#title').textContent=data.entries[0].clay?'白模审阅':'材质候选审阅';
+$('#flow').textContent=data.stages.join('　/　');
+let view=keys[0], zoom=0;
+const dlg=$('dialog'), large=$('dialog img');
+dlg.onclick=()=>dlg.close();
+const cards=data.entries.map((rec,i)=>{
+ const el=add($('#grid'),'article'),img=add(el,'img'),row=add(el,'div');row.className='row';
+ img.tabIndex=0;img.setAttribute('role','button');
+ function open(){zoom=i;large.src=img.src;large.alt=img.alt;dlg.showModal()}
+ img.onclick=open;img.onkeydown=e=>{if(e.key==='Enter')open()};
+ add(row,'h2',rec.name);add(row,'span',rec.review);
+ for(const arr of [rec.metrics,rec.detail])if(arr.length){
+  const line=add(el,'p');arr.forEach(txt=>add(line,'em',txt).className='datum')
+ }
+ const ops=add(el,'div');ops.className='row';
+ add(ops,'p',rec.rig);add(ops,'a','报告').href=rec.report;
+ if(rec.viewer)add(ops,'a','旋转查看').href=rec.viewer;
+ const detail=add(el,'details');add(detail,'summary','本阶段检查项');
+ rec.checklist.forEach(t=>add(detail,'p',t));add(detail,'a',rec.clay?'网格与机位记录':'骨骼检查记录').href=rec.geometry;
+ return {el,img,rec};
+});
+const pair=$('#pair'), wipe=$('#wipe'), a=$('#a'), b=$('#b'), slider=$('#position'), split=$('#split');
+function overlay(){
+ if(pair.hidden)return;
+ const first=cards[+a.value].rec, second=cards[+b.value].rec;
+ for(const [id,rec] of [['#left',first],['#right',second]]){
+  $(id).src=rec.views[view];$(id).alt=rec.name+' · '+data.views[view][0];
+ }
+ const f=first.frames[view],g=second.frames[view];
+ const match=f&&g&&f[0]===g[0]&&f[1]===g[1]&&f.slice(2).every((v,i)=>Math.abs(v-g[i+2])<=f[2]*1e-5);
+ $('#framing').textContent=match?'正交取景与帧号一致。可直接拖动画面。':
+  (f&&g?'取景或帧号不同，请按实测尺寸比较。':'缺少机位记录，画面可能未对齐。');
+ const labels=['face','cheek','profile','halfblink','blink'].includes(view)?
+    {jaw_cm:'下颌宽',eye_height_cm:'眼白高',mouth_width_cm:'嘴宽'}:
+    {shoulder_joints_cm:'肩距',hip_height_cm:'髋高',arm_length_cm:'臂长',ankle_span_cm:'踝距'};
+ const diff=[];
+ for(const [key,name] of Object.entries(labels)){
+  const delta=second.traits[key]-first.traits[key];
+  if(Number.isFinite(delta))diff.push(name+' '+(delta>=.005?'+':'')+(Math.abs(delta)<.005?0:delta).toFixed(2)+' cm');
+ }
+ $('#difference').textContent=diff.length?'静置尺寸（右减左）　'+diff.join('　'):'';
+}
+function togglePair(on){
+ pair.hidden=!on;$('#grid').hidden=on;wipe.setAttribute('aria-pressed',on);
+ wipe.textContent=on?'返回并排':'拖动对比';overlay();
+}
+if(cards.length>1){
+ wipe.hidden=false;wipe.onclick=()=>togglePair(pair.hidden);
+ for(const s of [a,b]){
+  cards.forEach((c,i)=>add(s,'option',c.rec.name).value=i);
+  s.onchange=()=>{if(a.value===b.value)(s===a?b:a).value=(+s.value+1)%cards.length;overlay()};
+ }
+ b.value=1;
+ $('#swap').onclick=()=>{[a.value,b.value]=[b.value,a.value];overlay()};
+ slider.oninput=()=>split.style.setProperty('--cut',slider.value+'%');
+ function drag(e){
+  const box=split.getBoundingClientRect();
+  slider.value=100*(e.clientX-box.left)/box.width;slider.oninput();
+ }
+ split.onpointerdown=e=>{split.setPointerCapture(e.pointerId);drag(e)};
+ split.onpointermove=e=>{if(split.hasPointerCapture(e.pointerId))drag(e)};
+ const options=['全部',...data.entries.map(r=>r.name)];
+ options.forEach((name,i)=>{const b=add($('#select'),'button',name);b.setAttribute('aria-pressed',i===0);
+ b.onclick=()=>{togglePair(false);for(const x of $('#select').children)x.setAttribute('aria-pressed',x===b);
+ $('#grid').classList.toggle('single',i>0);cards.forEach((c,j)=>c.el.hidden=i>0&&j!==i-1)}});
+}
+function show(key){
+ view=key;for(const b of $('nav').children)b.setAttribute('aria-pressed',b.dataset.view===key);
+ $('#tip').textContent=data.views[key][1];
+ cards.forEach(({img,rec})=>{img.src=rec.views[key];img.alt=rec.name+' · '+data.views[key][0]});
+ if(dlg.open){large.src=cards[zoom].img.src;large.alt=cards[zoom].img.alt}
+ overlay();
+}
+keys.forEach(k=>{const b=add($('nav'),'button',data.views[k][0]);b.dataset.view=k;b.onclick=()=>show(k)});
+document.onkeydown=e=>{if(e.key==='Escape'&&!pair.hidden)togglePair(false);
+ if(e.target.matches('select,input'))return;
+ if(['ArrowLeft','ArrowRight'].includes(e.key)){e.preventDefault();
+ show(keys[(keys.indexOf(view)+(e.key==='ArrowLeft'?-1:1)+keys.length)%keys.length])}};
+show(view);
+</script></html>"""
+
+
+if __name__=='__main__':
+    parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('folders',nargs='+',type=Path)
+    parser.add_argument('--out',type=Path,required=True)
+    parser.add_argument('--label',action='append',help='One per folder, in input order')
+    args=parser.parse_args()
+    build(args.folders,args.out,args.label)

@@ -16,6 +16,8 @@ if src and op not in ('reimport','rig-import'):
 else:
     b.ops.wm.read_factory_settings(use_empty=True)
 S=b.context.scene
+if S.get('atelier_clay') and op in ('wardrobe','compact','finish','coat'):
+    raise ValueError('Clay review pending. Use develop after the three shape reviews.')
 b.context.preferences.filepaths.save_version=0
 def write(name,obj):
     with (root/name).open('x',encoding='utf8') as f:
@@ -205,7 +207,18 @@ def wardrobe_review():
     state(True,True)
     export('character.glb')
 
-if op=='compact':
+if op=='clay':
+    import clay
+    if S.get('atelier_anime') and 'SM_Face' in S.objects and 'SM_Sole.L' in S.objects and not cfg.get('diagnostics'):
+        import figure
+        write('proportions.json',figure.measurements())
+    write('clay.json',clay.review(cfg,root))
+elif op=='develop':
+    import clay
+    write('design.json',json.loads(S['design']))
+    write('palette.json',dict(slots=clay.restore_palette()))
+    save('character.blend')
+elif op=='compact':
     import compact
     write('pieces.json',compact.merge())
     save('character.blend')
@@ -253,22 +266,29 @@ elif op=='create':
         ref['file']=path.name
     write('design.json',design)
     S['design']=json.dumps(design,ensure_ascii=False)
+    S['atelier_clay']=1
     couture.create(design)
     if sheet:couture.align_sheet(sheet)
     save('character.blend')
 elif op=='portraits':
+    if S.get('atelier_clay') and (not cfg.get('diagnostics') or cfg.get('views')):
+        raise ValueError('Pending white model is only available for neutral diagnostics')
     import couture
-    if S.get('atelier_anime') and 'SM_Face' in S.objects and 'SM_Sole.L' in S.objects:
+    if S.get('atelier_anime') and 'SM_Face' in S.objects and 'SM_Sole.L' in S.objects and not cfg.get('diagnostics'):
         import figure
         write('proportions.json',figure.measurements())
     for n in cfg['views']:
         couture.view(n)
-        S.frame_set({'wave':23,'blink':19}.get(n,1))
+        S.frame_set({'wave':23,'blink':19,'halfblink':17}.get(n,1),subframe=.5 if n=='halfblink' else 0)
         S.render.resolution_x=cfg['size']
         S.render.resolution_y=int(cfg['size']*1.2)
         S.cycles.samples=cfg['samples']
         S.render.filepath=str(root/(n+'.png'))
-        b.ops.render.render(write_still=True)
+        S.render.use_stamp_filename=False
+        if b.ops.render.render(write_still=True)!={'FINISHED'}:
+            raise RuntimeError('Render failed '+n)
+        from mesh_review import pixels
+        pixels(S.render.filepath)
     S.frame_set(1)
     if cfg.get('export'):export('character.glb')
 elif op=='base':

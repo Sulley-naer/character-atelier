@@ -25,12 +25,13 @@ def cel(mat):
     steps.color_ramp.interpolation='CONSTANT'
     tree.links.new(dot.outputs['Value'],steps.inputs[0])
     skin=mat.name=='skin'
+    refined=skin and S.get('atelier_sculpt')
     dark=(.90,.71,.74) if skin else (.60,.62,.77)
     stops=steps.color_ramp.elements
     stops[0].color=(*(a*f for a,f in zip(rgb,dark)),1.)
-    stops[1].position=.65
+    stops[1].position=.51 if refined else .65
     stops[1].color=(*(a*1.08 for a in rgb),1.)
-    stops.new(.07 if skin else .18).color=(*(a*.94 for a in rgb),1.)
+    stops.new(.015 if refined else (.07 if skin else .18)).color=(*(a*.94 for a in rgb),1.)
     facing=node('LayerWeight',-735,-135)
     border=node('ValToRGB',-514,-125)
     border.color_ramp.elements[0].position=.77
@@ -62,7 +63,7 @@ def view(key):
     head=h/S['head_count']
     angle,el,scale={'hero':(15,.041,1.139),'front':(0,0,1.117),'side':(90,0,1.117),
         'back':(180,0,1.117),'wave':(-9,.025,1.14),'blink':(0,0,.30),
-        'face':(11,.015,.32),'profile':(75,.0,.32),'bust':(-12,.047,.542)}[key]
+        'halfblink':(0,0,.30),'face':(11,.015,.32),'profile':(75,.0,.32),'bust':(-12,.047,.542)}[key]
     cam=S.camera
     cam.data.type='ORTHO'
     cam.data.ortho_scale=h*scale
@@ -77,14 +78,24 @@ def create(c):
     S['height_m']=h=c['height_cm']/100
     S['head_count']=c['heads']
     S['portrait_scale']=h/3.04
+    if 'sculpt' in c:
+        S['atelier_sculpt']=True
     palette=dict(c['palette'],Ink='211934',Ivory='FFFEFA',Lip='9A3B46',rose='EE8A88',
                  Stocking='464058',Porcelain='F2E3CA',Ground='F8EEDD')
     for name,color in palette.items():
         mat=core.material(name,color,.38 if name=='gold' else .63,.46 if name=='gold' else 0)
-        if name not in ('Ground','Porcelain'):
+        if not S.get('atelier_clay') and name not in ('Ground','Porcelain'):
             cel(mat)
     figure.rig(c)
-    portrait.face(c)
+    if 'sculpt' in c or 'physique' in c:
+        S['atelier_refined']=True
+    if 'physique' in c:
+        S['atelier_physique']=True
+    if 'sculpt' in c:
+        from sculpt import portrait_mesh
+        portrait_mesh(c)
+    else:
+        portrait.face(c)
     portrait.hair(c)
     portrait.ornaments(c)
     uniform.outfit(c)
