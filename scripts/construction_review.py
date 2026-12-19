@@ -38,7 +38,7 @@ def components(count,edges):
 def inventory(objects,card):
     counts=Counter(o['atelier_role'] for o in objects)
     missing=dict(CORE)
-    missing['skirt' if card['outfit']=='orbit' else 'trousers']=1
+    missing['skirt' if card['outfit'] in ('orbit','haori') else 'trousers']=1
     if card['outfit']=='courier':
         missing.update(scarf=2,placket=1)
     else:

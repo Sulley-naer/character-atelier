@@ -231,7 +231,7 @@ def review(cfg, folder):
         report['construction_required']=True
         inspection=Inspection(mesh,card)
         report['construction']=inspection.data
-        if 'relief' in card or S.get('atelier_construction')=='0.9':
+        if 'relief' in card or S.get('atelier_construction') in ('0.9','0.10'):
             from sculpt_review import Review
             report['relief_required']=True
             sculpt=Review(inspection.objects,folder/'sculpt.glb' if cfg.get('check_motion') else None)
@@ -340,9 +340,15 @@ def review(cfg, folder):
                 isolated('nails',covered,hand.lerp(tip,.49),10,palm_scale*.68)
                 isolated('cuff',lambda o:covered(o) or o.get('atelier_role') in ('sleeve','cuff')
                          or o.name.startswith('SM_Stud'),joint('hand').lerp(joint('forearm'),.22),-24,unit*1.345)
-                long=card['hair']=='long'
+                long=card['hair'] in ('long','pony')
                 target=V((0,(.72 if long else .235)*unit,
                           top-(2.65 if long else .59 if card['hair']=='swept' else .69)*unit))
+                if card['hair']=='pony':
+                    target.z=top-unit*(.06+2.39*card['silhouette']['tail_length'])
+                    target.x=unit*.57*card['silhouette']['swing']
+                    target.y=unit
+                if card['hair']=='chignon':
+                    target.z=top-.385*unit
                 isolated('tips',lambda o:o.get('atelier_role')=='hair',target,166,
                          unit*(2.85 if long else 1.61))
     if atelier:

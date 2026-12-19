@@ -21,7 +21,8 @@ def hair(card):
     c=card['construction']
     relief=card.get('relief')
     layers=relief['layering'] if relief else 1.
-    short=card['hair']=='swept'
+    bound=card['hair'] in ('pony','chignon')
+    short=card['hair']=='swept' or bound
     long=card['hair']=='long'
     volume,flow,part=c['volume'],c['flow'],c['part']
     direction=-1 if part<0 else 1
@@ -183,8 +184,11 @@ def hair(card):
     # and tangent directions break the comb-like silhouette at the nape.
     collection('03   HAIR  |  Occipital')
     edges=[-.16,.034,.238,.462,.644,.859,1.057,1.25,1.465,1.66]
+    if bound:
+        from gathered import tie
+        tie(card,lock)
     for s,t in SIDES:
-        for i in range(9):
+        for i in range(0 if bound else 9):
             a=(edges[i]+edges[i+1])*.5+.043+.028*sin(4*i+s)
             if short and i==8:continue
             if i==0:a=.079+.014*s
@@ -301,7 +305,21 @@ def hair(card):
                 (s*.413,-.042,.594,1),(s*.392,.067,.48,.88),
                 (s*.398,.148,.352,.58),(s*.374,.201,.234,.019)],
                 .119,.51,s*.32,mat='shadow')
-        if short:
+        if bound:
+            side=card['silhouette']['fringe']
+            length=.03+.088*(s*side)
+            if card['outfit']=='courier':
+                length=max(.04,length)
+            lock('SideSweep'+t,[(s*.124,-.078,1.014,.27),(s*.293,-.17,.856,.75),
+                (s*.376,-.165,.636,1),(s*.369,-.211,.421,.94),
+                (s*.364,-.235,.252,.75),(s*.329,-.25,.149+.55*length,.42),
+                (s*(.355+.025*s),-.272,length,.02)],.073,.61,s*.54)
+            lock('SideWisp'+t,[(s*.315,-.177,.621,.34),(s*.385,-.221,.441,.94),
+                (s*.392,-.231,.286,.84),(s*.381,-.27,.206+.24*length,.62),
+                (s*.408,-.283,.127+.41*length,.02)],.029,.51,s*.56)
+            lock('Nape'+t,[(s*.165,.23,.584,.48),(s*.244,.315,.344,1),
+                (s*.216,.29,.223,.76),(s*.245,.265,.079,.02)],.066,.57,s*.24)
+        elif short:
             if relief:
                 for i in range(2):
                     h=.789-.129*i
@@ -388,7 +406,11 @@ def hair(card):
     h=card['sculpt']['eye_level']
     def front(x,z):
         return .024-.444*sqrt(max(.105,1-(x/.445)**2-((z-.529)/.602)**2))
-    if short:
+    if bound:
+        bangs=[(-.302,-.382,.347,.09),(-.251,-.344,.475,.085),(-.161,-.298,.582,.101),
+               (-.047,-.217,.574,.086),(.017,-.126,.602,.062),(.107,.198,.599,.088),
+               (.194,.287,.533,.088),(.27,.362,.372,.08)]
+    elif short:
         bangs=[(-.329,-.392,.405,.079),(-.264,-.353,.522,.094),(-.162,-.296,.539,.106),
                (-.057,-.237,.56,.085),(.064,-.089,.530,.063),(.211,.332,.55,.088),
                (.306,.376,.387,.074)]
@@ -402,6 +424,10 @@ def hair(card):
         shift=(part-.115)*direction
         root=mid*.44+part*direction*.56
         z+=h+.022*sin(i*3.51+.6)
+        if 'silhouette' in card:
+            bias=card['silhouette']['fringe']
+            z+=bias*.067*cos(i*.88)
+            end+=.027*bias*direction*sin(i*.53)
         if abs(end)<.30 and abs(end)>.08:
             z=max(z,.541+h)
         def p(x,y,d,r):
@@ -431,12 +457,12 @@ def hair(card):
             lock('FringeTip',[(*pts[2][:3],.18),p(x+.022,.737,-.047,1),
                 p(.65*end+.35*x+.029,z+.077,-.069,.68),p(x2,z-.021,-.064,.012)],
                 .023,.39,.42,res=5,n=10)
-    if short:
+    if short and not bound:
         for s,t in SIDES:
             lock('Sideburn'+t,[(s*.316,-.112,.818,.34),(s*.357,-.185,.623,.96),
                  (s*.348,-.186,.466,.7),(s*.332,-.176,.291+.035*s,.012)],.064,.59,.19)
     p=part*direction
-    for i in range(2 if short else 1):
+    for i in range(0 if bound else (2 if short else 1)):
         lock('Whorl',[(p,-.023,1.012,.16),(p-.111*direction,-.043,1.105-.017*i,.91),
             (p-(.238+i*.067)*direction,-.065,1.119-.04*i,.59),
             (p-(.446+i*.055)*direction,-.084,1.079-.056*i,.008)],

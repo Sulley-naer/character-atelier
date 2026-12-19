@@ -5,22 +5,11 @@ from mathutils import Matrix, Vector as V, Quaternion as Q
 import sample as core
 from couture import X,Y,Z,H,B,S,D,SIDES,collection
 
-CHIN=6.25
-HIP=3.74
+from calibrate import CHIN, HIP, dimensions
 WRIST=2.31
 ELBOW=1.20
 PALM=.345
 FINGERS=('index','middle','ring','little','thumb')
-
-
-def dimensions(c):
-    # Chest and leg lengths change independently of the head.
-    total=c['heads']
-    leg=(HIP+(total-7.25)*.60)/HIP
-    if 'physique' in c:
-        leg*=c['physique']['inseam']
-    top=(total-1-HIP*leg)/(CHIN-HIP)
-    return leg,top,c['height_cm']*.01/total
 
 
 def mapped(p,c,head=False,region="torso"):

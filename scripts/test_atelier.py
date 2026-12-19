@@ -9,6 +9,107 @@ from rig_audit import compare
 from atelier import compare_base, grouped_reference, protected_delta, replay_value
 
 
+class ShapeAndFitTest(unittest.TestCase):
+    def setUp(self):
+        import calibrate
+        self.m=calibrate
+        self.ref=Path(__file__).resolve().parents[1]/'references'
+        self.c=validate(dict(style='anime',name='Fit',request='study',inferred='test',relief={},
+                      heads=7.68,width_scale=1.035,physique=dict(inseam=1.018,pelvis=1.042,
+                      stance=1.159,shoulder_drop=.067,reach=1.016),identity=dict(shoulders=1.187)))
+        self.target=dict(schema='atelier-front-1',width=900,height=1400,
+                         points=self.m.project(self.c,450,1350,1300))
+
+    def test_both_designs_round_trip(self):
+        for name in ('ruri','itsuki'):
+            data=json.loads((self.ref/(name+'-10.json')).read_text('utf8'))
+            card=validate(data)
+            self.assertEqual(validate(card),card)
+            self.assertIn('silhouette',card)
+            self.assertIn('relief',card)
+
+    def test_compatibility(self):
+        c=dict(style='anime',name='Old',request='study',inferred='test',relief={})
+        self.assertNotIn('silhouette',validate(c))
+        for k,v in [('hair','pony'),('hair','chignon'),('outfit','haori'),('outfit','gi')]:
+            d=validate(dict(c,**{k:v}))
+            self.assertEqual(d['silhouette']['swing'],0)
+            self.assertIn('construction',d)
+            self.assertIn('physique',d)
+        with self.assertRaises(ValueError):
+            validate(dict(c,style='chibi',silhouette={}))
+
+    def test_silhouette_controls_are_bounded(self):
+        import design
+        for k,(lo,hi) in design.SILHOUETTE.items():
+            for value in (lo-.0001,hi+.0001,False,float('nan')):
+                with self.assertRaisesRegex(ValueError,k):
+                    validate(dict(self.c,silhouette={k:value}))
+
+    def test_fit_and_reproject(self):
+        base=validate(dict(self.c,heads=7.25,identity={},physique={}))
+        before=copy.deepcopy(base)
+        result,info=self.m.solve(base,self.target)
+        self.assertEqual(base,before)
+        self.assertEqual(result,self.c)
+        self.assertFalse(info['check_pose'])
+        self.assertEqual(info['worst_px'],0)
+        self.assertEqual(result['height_cm'],base['height_cm'])
+
+    def test_block_incomplete_asymmetric_or_bad_labels(self):
+        for key,p in [('crown',[0,350]),('shoulderL',[300,150]),('kneeL',[450,1300]),
+                      ('hipL',[5000,540]),('ankleR',[False,1000]),('wristR',[110,float('nan')]),
+                      ('ankleR',[float('inf'),100])]:
+            t=copy.deepcopy(self.target)
+            t['points'][key]=p
+            with self.assertRaises(ValueError):
+                self.m.solve(self.c,t)
+        del self.target['points']['wristR']
+        with self.assertRaisesRegex(ValueError,'wristR'):
+            self.m.solve(self.c,self.target)
+
+    def test_no_unreported_clipping(self):
+        self.target['points']['chin'][1]-=18
+        with self.assertRaisesRegex(ValueError,'Outside'):
+            self.m.solve(self.c,self.target)
+        result,info=self.m.solve(self.c,self.target,True)
+        self.assertEqual(result['heads'],8)
+        self.assertIn('heads',info['clamped'])
+        self.assertTrue(info['check_pose'])
+
+    def test_residual_without_free_knee(self):
+        for side in 'LR':
+            self.target['points']['knee'+side][1]+=25
+        result,info=self.m.solve(self.c,self.target)
+        self.assertEqual(info['worst_px'],25)
+        self.assertTrue(info['check_pose'])
+
+    def test_image_binding_and_preserve_palette_samples(self):
+        import contextlib,hashlib,io
+        with tempfile.TemporaryDirectory() as tmp,contextlib.redirect_stdout(io.StringIO()):
+            root=Path(tmp)
+            image=root/'示例.png'
+            image.write_bytes(b'\x89PNG\r\n\x1a\n'+bytes(8)+(900).to_bytes(4,'big')+(1400).to_bytes(4,'big'))
+            card=root/'c.json'
+            card.write_text(json.dumps(dict(self.c,palette={'eyes':'395F6A'},references={
+                'front':dict(file=image.name,observed='Blue',samples={'hair':[.1,.4]})})),'utf8')
+            marks=root/'m.json'
+            marks.write_text(json.dumps(self.target),'utf8')
+            output=root/'out'
+            args=[str(p) for p in (card,image,marks,'--out',output)]
+            with self.assertRaisesRegex(ValueError,'mismatch'):
+                self.m.main(args)
+            self.assertFalse(output.exists())
+            self.target['sha256']=hashlib.sha256(image.read_bytes()).hexdigest()
+            marks.write_text(json.dumps(self.target),'utf8')
+            self.m.main(args)
+            selected=validate(json.loads((output/'fitted.json').read_text('utf8')),output)
+            self.assertEqual(selected['palette']['eyes'],'395F6A')
+            self.assertEqual(selected['references']['front']['samples'],{'hair':[.1,.4]})
+            with self.assertRaises(FileExistsError):
+                self.m.main(args)
+
+
 class SculptMotionTest(unittest.TestCase):
     def test_output_is_separate_and_never_overwritten(self):
         import contextlib,io,sculpt_motion

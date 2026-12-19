@@ -39,7 +39,7 @@ class Jacket:
         waist=bump((z-4.57)/.65)
         loose=(.080*(self.slack-1)-(.0 if self.courier else .045)*waist)*ease((6.08-z)/.38)
         # The waist must enclose both the foundation and the inner garment.
-        allowance=(.069 if self.card['outfit']=='orbit' else .019)*ease((4.39-z)/.277)
+        allowance=(.069 if self.card['outfit'] in ('orbit','haori') else .019)*ease((4.39-z)/.277)
         return w+loose+allowance,d+loose*.66+allowance*.85,mid
 
     def opening(self,s,z):
@@ -61,7 +61,7 @@ class Jacket:
         if v<0:
             crease+=.019*bump((ax-.36)/.101)*bump((z-5.09)/.66)
         lift+=self.amp*crease
-        drop=.031 if self.card['outfit']=='orbit' else .070
+        drop=.031 if self.card['outfit'] in ('orbit','haori') else .070
         z+=(-drop*(1-v)+.04*ax+.027*u)*bump((z-self.hem)/.24)
         z+=lift*.37*ease((z-5.78)/.26)
         return (u*(w+lift),mid-v*(d+lift),z)
@@ -180,6 +180,12 @@ class Jacket:
                 h+=.008*bump((d-1.199)/.177)
                 # Ease is always positive, even for close cuts with deep folds.
                 fold=max(-.017,fold)
+            if 'silhouette' in card:
+                gain=.055 if card['outfit'] in ('haori','gi') else .0
+                fullness=gain+.085*(card['silhouette']['sleeve']-1)
+                puff=ease((d-1.18)/.53)*ease((2.076-d)/.21)
+                r+=fullness*puff*(.97+.28*u+.134*cos(6*a+d))
+                h+=fullness*puff*(1+.147*sin(5*a-d))
             delta=(self.slack-1)*.054+self.amp*fold
             return r+delta,h+delta
         def ring(d,a,r,h,thickness=.011):
@@ -577,12 +583,23 @@ def skirt(c):
         relief=lift+gravity*k['folds']*fold
         z=4.27-1.807*t+t*(.163*front-.061*side+.035*sin(3*a-.28))
         z+=release*(.028*cos(phase+.33)+.021*sin(6*a+1.7*t))
+        if 'silhouette' in c:
+            extra=.47 if c['outfit']=='haori' else 0.
+            z-=t*t*(extra+.59*(c['silhouette']['train']-1))*(.81-.34*front+.16*side)
+            r+=.123*extra*t*t
+            h+=.24*extra*t*t
         p=((r+relief)*side,.018-(h+relief)*front,z)
         # Follow the hips enough to clear a step without gluing the hem to
         # one thigh. This is an FK approximation, not cloth simulation.
         w=ease((t-.069)/.617)
         l=ease((side+.48)/.96)
         wt={'thigh.L':w*l,'thigh.R':w*(1-l),'spine_01':1-w}
+        if c['outfit']=='haori':
+            # Let the rear train hang from the pelvis at the knee. Transfer
+            # weights continuously across the pleats, hems and both skins.
+            hang=.625*ease((p[1]+.29)/.92)*ease((3.39-z)/1.39)
+            wt={'thigh.L':w*l*(1-hang),'thigh.R':w*(1-l)*(1-hang),
+                'spine_01':1-w,'root':w*hang}
         # Map by the pelvis, even though the skirt is driven by both
         # thighs. Leg mapping would displace the centre with ankle spacing.
         return mapped(p,c,region='torso'),wt
@@ -601,6 +618,10 @@ def skirt(c):
     ring('Underhem',[(j,-.060) for j in (.71,.78,.84,.90,.98,1.024,1.053)],'accent')
     for i,t in enumerate((.891,.968)):
         ring('HemBinding'+str(i),[(t,.008),(t+.012,.011),(t+.022,.008)],'gold')
+    if c['outfit']=='haori':
+        ring('Kasane',[(.729,.009),(.778,.014),(.837,.010)],'dress')
+        ring('LongBraid',[(.815,.016),(.832,.019),(.846,.016)],'accent')
+        return
     for i in range(13):
         pts=[]
         for j in range(13):
@@ -615,11 +636,15 @@ def skirt(c):
         obj['atelier_fitted']=True
 
 def outfit(c):
-    pants=c['outfit']!='orbit'
+    pants=c['outfit'] not in ('orbit','haori')
     collection('06   JACKET  |  Cut and sewn')
     coat=Jacket(c)
     coat.panels()
-    coat.details()
+    if c['outfit'] in ('haori','gi'):
+        from gathered import wrap
+        wrap(coat)
+    else:
+        coat.details()
     collection('08   LOWER  |  '+('Trousers' if pants else 'Circular cut'))
     if pants:
         trousers(c)

@@ -53,6 +53,13 @@ RELIEF = {
 }
 
 
+SILHOUETTE = {
+    'tie_height': (-1,1), 'swing': (-.84,.84), 'tail_length': (.72,1.25),
+    'fan': (.78,1.25), 'bow': (.72,1.12), 'sleeve': (.76,1.25),
+    'train': (.72,1.23), 'fringe': (-1,1)
+}
+
+
 def detail(group, data, limits):
     check_fields(data, limits, group)
     result = {}
@@ -113,16 +120,20 @@ def validate(card, folder=Path('.')):
     style=card.get('style','chibi')
     require(style in ('anime','chibi'),'Unknown style')
     anime=style=='anime'
-    choices=CHOICES if not anime else dict(hair=('long','bob','swept'),outfit=('orbit','trousers','courier'),
+    choices=CHOICES if not anime else dict(hair=('long','bob','swept','pony','chignon'),outfit=('orbit','trousers','courier','haori','gi'),
         earrings=('drop','stud','none'),blush=('lines','none'),
         pin=('left','right','none'),expression=CHOICES['expression'])
     scales=SCALES if not anime else dict(heads=(6.8,8.0),height_cm=(150,195),width_scale=(.93,1.10),eye_scale=(.9,1.06))
-    check_fields(card, [*choices,*(['identity','sculpt','physique','mark','construction','relief'] if anime else []),'name','request','inferred','palette',*scales,'references','style'], 'design')
+    check_fields(card, [*choices,*(['identity','sculpt','physique','mark','construction','relief','silhouette'] if anime else []),'name','request','inferred','palette',*scales,'references','style'], 'design')
     result = {k:note(card.get(k),k) for k in ('name','request','inferred')}
     require(len(result['name'].encode()) <= 36, 'Use a short character name')
     result["style"]=style
     if anime:
         result['identity']=identity(card.get('identity',{}))
+        if ('silhouette' in card or card.get('hair') in ('pony','chignon')
+                or card.get('outfit') in ('haori','gi')):
+            result['silhouette']=detail('silhouette',card.get('silhouette',{}),SILHOUETTE)
+            card={'relief':{},**card}
         if 'relief' in card:
             result['relief']=detail('relief',card['relief'],RELIEF)
             card={'construction':{},**card}

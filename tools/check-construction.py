@@ -1,4 +1,4 @@
-"""Blender integration test for the nine 0.8 or 0.9 template combinations. Use a new output root."""
+"""Blender integration test for the 0.8, 0.9 or expanded 0.10 template combinations. Use a new output root."""
 import argparse
 from itertools import product
 from pathlib import Path
@@ -39,6 +39,7 @@ def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('out',type=Path)
     parser.add_argument('--relief',action='store_true',help='Build the 0.9 designs and check both resolutions')
+    parser.add_argument('--silhouette',action='store_true',help='Test all 25 cuts including high ties and wraps')
     args=parser.parse_args()
     root=args.out.resolve()
     if root.is_relative_to(SCRIPTS.parent):
@@ -46,12 +47,20 @@ def main():
     root.mkdir(parents=True,exist_ok=False)
     results={}
     failures=[]
-    for hair,outfit in product(('swept','bob','long'),('courier','trousers','orbit')):
+    cuts=['swept','bob','long']
+    suits=['courier','trousers','orbit']
+    if args.silhouette:
+        args.relief=True
+        cuts=['pony','chignon',*cuts]
+        suits=['haori','gi',*suits]
+    for hair,outfit in product(cuts,suits):
         case=hair+'-'+outfit
         card=dict(style='anime',name=case,request='Test geometry',inferred='Default proportions',
                   construction={},hair=hair,outfit=outfit)
         if args.relief:
             card['relief']={}
+        if args.silhouette:
+            card['silhouette']={}
         try:
             results[case]=check(root,case,card)
         except (RuntimeError,subprocess.CalledProcessError) as error:

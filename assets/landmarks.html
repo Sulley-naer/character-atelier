@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src blob:; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>正面比例标定 · Character Atelier</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#232c35;background:#f3f2ec;font:15px/1.6 system-ui,"Microsoft YaHei",sans-serif}
+header,footer,.line{display:flex;align-items:center;justify-content:space-between;gap:12px}
+header{padding:14px 3vw;border-bottom:1px solid #d5d6cf;background:#fcfbf8}
+header strong{font:600 20px Georgia,serif;letter-spacing:-.4px}header small{margin-left:10px;color:#39726c}
+main{display:grid;grid-template-columns:1fr 330px;height:calc(100dvh - 70px)}
+section{display:grid;place-items:safe center;overflow:auto;background:#222b36;min-height:360px;position:relative}
+figure{margin:0;position:relative;max-width:100%;touch-action:manipulation}
+img{display:block;width:100%;height:auto;cursor:crosshair;user-select:none}
+#intro{text-align:center;padding:30px;color:#c7d1d9}#intro b{display:block;color:white;font-size:23px;margin:12px}
+aside{padding:22px;overflow-y:auto}h1{font-size:21px;margin:0}p{font-size:14px;color:#51616c;margin:9px 0 16px}
+button,label{font:inherit;border:1px solid #d4d9d4;color:#243443;background:#fcfbf8;border-radius:7px;cursor:pointer;padding:8px 14px}
+button:hover,label:hover{border-color:#17746b}button:focus-visible,label:focus-within{outline:3px solid #cb813e}
+button:disabled{cursor:default;opacity:.5}label,#save{background:#15685f;color:white;border-color:transparent;font-weight:600}
+input{width:1px;height:1px;position:absolute;opacity:0}
+#list{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:14px 0}#list button{display:flex;gap:8px;align-items:center;font-size:14px;padding:7px 9px}
+#list span{display:inline-grid;place-items:center;background:#e8eae5;color:#4e645d;border-radius:5px;width:24px}
+#list button:nth-child(-n+3){grid-column:1/-1}#list button[data-done] span{background:#157667;color:white}
+#list button[aria-pressed=true]{background:#fff2d7;box-shadow:inset 0 0 0 1px #bf7627;border-color:#bf7627}
+#count{font:600 14px system-ui;color:#15685f}progress{width:100%;height:6px;accent-color:#15685f}
+#message{display:block;min-height:28px;color:#803f17;font-weight:600;font-size:14px}
+#dots i{position:absolute;transform:translate(-50%,-50%);pointer-events:none;border:2px solid #fff;border-radius:50%;box-shadow:0 0 3px #121a22;width:11px;height:11px;background:#138875}
+#dots i:after{content:attr(data-n);position:absolute;bottom:7px;left:5px;border-radius:5px;padding:0 4px;color:white;background:#143139;font:600 12px/18px system-ui}
+#dots i.selected{background:#ffac4c;outline:2px solid #cd6a00}
+footer button{flex:1}footer{padding:8px 0}aside small{display:block;color:#506267}
+@media(max-width:730px){header small{display:none}main{height:calc(100dvh - 71px);display:grid;grid-template-columns:1fr;grid-template-rows:51% 49%}section{height:100%;min-height:0}aside{padding:16px}header strong{font-size:18px}#list{grid-template-columns:repeat(2,1fr)}}
+</style>
+<header><div><strong>Character Atelier</strong><small>正面比例标定</small></div>
+<label>打开正面图<input type="file" accept="image/png,image/jpeg" id="file"></label></header>
+<main><section id="stage"><div id="intro"><b>选择一张正面全身图</b>使用直立、双脚着地、双臂自然下垂的角色图<br>图片只在本机读取</div>
+<figure hidden id="paper"><img draggable="false" id="pic" alt="正面标定参考图"><div id="dots"></div></figure></section>
+<aside><div class="line"><h1>标记关节与身高</h1><span id="count"></span></div>
+<progress max="13" value="0"></progress>
+<p>按顺序点图。左右以人物本人为准，人物左侧在画面右边。头顶不含头发，地面点取两只脚底的中点。</p>
+<output id="message" aria-live="polite"></output><div id="list"></div>
+<footer><button id="undo">撤销</button><button id="save">保存标记</button></footer>
+<small>选中已标记的位置可重新点选。用方向键微调，按住 Shift 每次移动 5 像素。保存后用 calibrate.py 核对误差。</small></aside></main>
+<script>
+'use strict';
+const $=id=>document.getElementById(id);
+const names=['crown','chin','ground','shoulderL','shoulderR','hipL','hipR','kneeL','kneeR','ankleL','ankleR','wristL','wristR'];
+const titles=['头顶中心','下巴最低点','地面中点','左肩关节','右肩关节','左髋关节','右髋关节','左膝','右膝','左踝','右踝','左手腕','右手腕'];
+let index=0,data=null,historyStack=[],source='',ticket=0;
+const pic=$('pic'),stage=$('stage');
+function resize(){if(data)$('paper').style.width=Math.min(stage.clientWidth,stage.clientHeight*data.width/data.height)+'px'}
+new ResizeObserver(resize).observe(stage);
+const keys=names.map((name,i)=>{
+ const b=document.createElement('button'),s=document.createElement('span');
+ s.textContent=i+1;b.append(s,titles[i]);$('list').append(b);
+ b.onclick=()=>{index=i;paint()};return b
+});
+function paint(){
+ const pts=data?data.points:{},n=Object.keys(pts).length;
+ $('count').textContent=n+' / 13';document.querySelector('progress').value=n;
+ $('dots').replaceChildren();
+ keys.forEach((b,i)=>{
+   const p=pts[names[i]];
+   b.disabled=!data;b.setAttribute('aria-pressed',i===index?'true':'false');b.toggleAttribute('data-done',!!p);
+   if(!p)return;
+   const dot=document.createElement('i');dot.dataset.n=i+1;
+   dot.style.left=(100*p[0]/data.width)+'%';dot.style.top=(100*p[1]/data.height)+'%';
+   if(i===index)dot.className='selected';$('dots').append(dot)
+ });
+ $('undo').disabled=!historyStack.length;$('save').disabled=n!==names.length;
+ $('message').textContent=!data?'等待正面图':index<names.length?'请点选 · '+titles[index]:'标记完成，可以保存';
+}
+$('file').onchange=async e=>{
+ const f=e.target.files[0];if(!f)return;
+ e.target.value='';const id=++ticket;
+ if(!['image/png','image/jpeg'].includes(f.type)||f.size>32*1024*1024){$('message').textContent='请选择 32 MiB 以内的 PNG 或 JPEG';return}
+ const url=URL.createObjectURL(f);
+ try{
+  const test=new Image();test.src=url;await test.decode();
+  const digest=await crypto.subtle.digest('SHA-256',await f.arrayBuffer());
+  if(id!==ticket){URL.revokeObjectURL(url);return}
+  if(source)URL.revokeObjectURL(source);source=url;
+  data={schema:'atelier-front-1',width:test.naturalWidth,height:test.naturalHeight,
+        sha256:Array.from(new Uint8Array(digest),x=>x.toString(16).padStart(2,'0')).join(''),points:{}};
+  pic.src=url;$('intro').hidden=true;$('paper').hidden=false;index=0;historyStack=[];resize();paint();
+ }catch(err){URL.revokeObjectURL(url);if(id===ticket)$('message').textContent='图片读取失败，请使用本机新版浏览器'}
+};
+function change(x,y,advance){
+ if(!data||index>=names.length)return;
+ const co=(v,b)=>Math.max(0,Math.min(b-.01,Math.round(v*100)/100));
+ historyStack.push([index,data.points[names[index]]]);
+ data.points[names[index]]=[co(x,data.width),co(y,data.height)];
+ if(advance){const next=names.findIndex(k=>!data.points[k]);index=next<0?names.length:next}
+ paint()
+}
+pic.onclick=e=>{const r=pic.getBoundingClientRect();change((e.clientX-r.left)*data.width/r.width,(e.clientY-r.top)*data.height/r.height,true)};
+document.onkeydown=e=>{
+ const delta={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}[e.key];
+ if(delta&&data&&data.points[names[index]]){e.preventDefault();const p=data.points[names[index]],k=e.shiftKey?5:1;change(p[0]+k*delta[0],p[1]+k*delta[1],false)}
+};
+$('undo').onclick=()=>{if(!historyStack.length)return;const [i,prev]=historyStack.pop();index=i;
+ if(prev)data.points[names[i]]=prev;else delete data.points[names[i]];paint()};
+$('save').onclick=()=>{if($('save').disabled)return;
+ const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}));
+ a.download='front-marks.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),10000)};
+paint();
+</script></html>

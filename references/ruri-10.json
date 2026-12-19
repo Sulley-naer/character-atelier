@@ -1,0 +1,77 @@
+{
+  "name": "Ruri",
+  "request": "成年山寺风铃师。高束偏向左侧的深青马尾，红梅与垂铃，象牙白交领上衣和绯色宽腰带，深青长裙带双层饰边。",
+  "inferred": "以真实的宽袖、飘动发尾、交叠衣领和花结替代一体式制服。头发侧向偏移以角色本人为准。",
+  "style": "anime",
+  "hair": "pony",
+  "outfit": "haori",
+  "pin": "none",
+  "earrings": "stud",
+  "blush": "none",
+  "height_cm": 164,
+  "heads": 7.08,
+  "expression": "smile",
+  "identity": {
+    "jaw": 0.94,
+    "chin": 0.86,
+    "eye_open": 1.03,
+    "eye_tilt": 0.009,
+    "shoulders": 0.95,
+    "waist": 0.945,
+    "neck": 0.95,
+    "mouth_width": 1.04
+  },
+  "sculpt": {
+    "cheeks": 1.04,
+    "lid_curve": 0.61,
+    "iris": 1.04,
+    "chin_depth": -0.18,
+    "eye_level": -0.008,
+    "lip_height": 0.009,
+    "smirk": 0.003
+  },
+  "physique": {
+    "shoulder_drop": 0.025,
+    "hands": 0.945,
+    "calf": 0.96,
+    "stance": 0.92
+  },
+  "construction": {
+    "volume": 0.986,
+    "flow": 1.14,
+    "part": 0.158,
+    "flare": 1.14,
+    "definition": 0.79,
+    "folds": 1.14
+  },
+  "relief": {
+    "torso": 0.72,
+    "arms": 0.82,
+    "legs": 0.84,
+    "layering": 1.16,
+    "crease": 1.12
+  },
+  "silhouette": {
+    "swing": 0.69,
+    "tie_height": 0.53,
+    "tail_length": 1.03,
+    "fan": 1.12,
+    "bow": 1.04,
+    "train": 1.08,
+    "fringe": 0.62,
+    "sleeve": 1.16
+  },
+  "palette": {
+    "hair": "174752",
+    "shadow": "153140",
+    "highlight": "4BAEAB",
+    "dress": "FFF4DB",
+    "ribbon": "193B4E",
+    "accent": "D9433E",
+    "gold": "F0B554",
+    "boots": "342637",
+    "eyes": "AC4D30",
+    "iris_light": "FEBC58",
+    "skin": "FFDECB"
+  }
+}

@@ -1,6 +1,6 @@
 # Character Atelier · 角色制作工坊
 
-在本地 Blender 中制作和返修日系角色的 Codex Skill。v0.9.0 在连续贴身基础层上加入可编辑的三级多分辨率雕刻，细化肘袖、发根和发梢、掌弓、指节与甲缘。用离线转台固定镜头，比较雕刻前后的起伏。正常头身保留 52 骨骨架与独立指骨，Q 版保留 22 骨骨架。
+在本地 Blender 中制作和返修日系角色的 Codex Skill。v0.10.0 支持五种发型与五套衣装自由搭配，可以按正面图标定比例。连续贴身基础层保留可编辑的三级多分辨率雕刻。用离线转台固定镜头，比较雕刻前后的起伏。正常头身保留 52 骨骨架与独立指骨，Q 版保留 22 骨骨架。
 
 **升级提醒**　create 默认先出白模。旧卡继续支持，原有彩图和材质版 GLB 移到 develop。确认基础白模并复核精修形体、拓扑分件之后才可启色。--diagnostics 允许提前用中性材质测试 GLB 往返。旧项目的 inspect、finish、wardrobe、compact 和 replay 仍可单独使用。
 
@@ -14,6 +14,8 @@
 
 | 示例卡 | 造型 |
 | --- | --- |
+| [Ruri](references/ruri-10.json) | 164 cm · 7.08 头身，高马尾与垂铃、宽袖交领、后长裙摆 |
+| [Itsuki](references/itsuki-10.json) | 187 cm · 7.84 头身，发髻与簪、平眉、交领短衣与长裤 |
 | [Kaito](references/kaito-09.json) | 183 cm · 7.7 头身，宽肩、方下颌、浓眉与狭长眼 |
 | [Nagi](references/nagi-09.json) | 183 cm · 7.7 头身，同款夜航制服，窄肩、尖下巴、细眉与圆眼 |
 | [Mizuki](references/mizuki-09.json) | 168 cm · 7.25 头身，深蓝长发、月牙发饰与星轨裙 |
@@ -22,7 +24,7 @@
 | [Ren](references/ren.json) | 碎短发、护目镜、飞行夹克、长裤 |
 | [Sora](references/sora.json) | 双丸子头、水手领、百褶裙 |
 
-正常比例用 `style: anime`，三种发型和三套服装可以交叉组合。Kaito 和 Nagi 身高、头身、制服款式与配色相同，肩宽、腿长、发缝、发量和衣物松量各有区别。分别生成两张卡，比较 face、profile 和 front 图，以及 proportions.json 中的 traits。复用 identity、sculpt、physique、mark、construction 和 relief 可保留体貌与造型设置。具体数值范围见[设计说明](references/run.md)。
+正常比例用 `style: anime`，五种发型和五套服装可以交叉组合。Kaito 和 Nagi 身高、头身、制服款式与配色相同，肩宽、腿长、发缝、发量和衣物松量各有区别。分别生成两张卡，比较 face、profile 和 front 图，以及 proportions.json 中的 traits。复用 identity、sculpt、physique、mark、construction 和 relief 可保留体貌与造型设置。有正面站姿原画时，可用[离线标定页](assets/landmarks.html)标记 13 个位置，调用 calibrate.py 输出拟合卡和逐点误差。具体数值范围和示例见[设计说明](references/run.md)。
 
 ```sh
 python -X utf8 scripts/atelier.py create references/kaito-09.json --out ../kaito --size 900 --samples 8

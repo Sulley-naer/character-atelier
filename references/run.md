@@ -1,10 +1,10 @@
-# 本地执行与复核 · v0.9.0
+# 本地执行与复核 · v0.10.0
 
 本版测试组合为 Windows、Python 3.10 以上标准库、Blender 5.3.1 和 Blender 自带的 glTF 导入导出功能。示例使用 Cycles CPU，不需要外部账号。在技能文件夹中调用以下命令。优先传 --blender 指向可执行文件，也可设置进程环境变量 BLENDER_EXE，或从 PATH 查找 Blender。每个 --out 必须指向全新、可写、非技能目录的路径，避免覆盖。
 
 ## 白模先行与分阶段验收
 
-0.9 延续分阶段验收。旧卡继续可用，`create` 现在默认保存白模工程和检查视图。原有的彩图与导出流程移到 `develop`。预设的骨架、基础动作、服装及色板数据用于早期验证，精修前只显示统一灰色。原画仍可按旧卡打包。生成网格与真实的雕刻、布线、材质制作各自验收。
+0.10 延续分阶段验收。旧卡继续可用，`create` 现在默认保存白模工程和检查视图。原有的彩图与导出流程移到 `develop`。预设的骨架、基础动作、服装及色板数据用于早期验证，精修前只显示统一灰色。原画仍可按旧卡打包。生成网格与真实的雕刻、布线、材质制作各自验收。
 
 ```powershell
 python -X utf8 scripts/atelier.py create references/kaito-09.json --out ../review/kaito09 --size 900 --samples 12
@@ -61,7 +61,7 @@ python -X utf8 scripts/atelier.py clay ../review/edited.blend --out ../review/cl
 python -X utf8 scripts/atelier.py clay ../review/other.blend --out ../review/clay03 --collection "Character" --face-object "Head" --rest-frame 1 --motion-frame 24
 ```
 
-独立进程禁用自动运行。在内存中换中性灯光和材质，保留原件。优先使用打包完整、没有外链的可信副本。普通工程手工指定面部网格、动作帧和角色集合，避免舞台或其他人物影响构图。常规工程未指定面部时按上方区域估算特写，未指定动作时只出静态图。透明贴片会按实体显示，实例、体积、隐藏件、未打包的外部资源和依赖脚本的变形需要单独核对。普通文件只支持白模审阅。只有 0.7 至 0.9 生成、保留原始色板标记和完整模板结构的白模才支持自动启色。局部集合预览不能代表整个角色。已配色的旧版分件工程可沿用原有局改、换装和合并命令。
+独立进程禁用自动运行。在内存中换中性灯光和材质，保留原件。优先使用打包完整、没有外链的可信副本。普通工程手工指定面部网格、动作帧和角色集合，避免舞台或其他人物影响构图。常规工程未指定面部时按上方区域估算特写，未指定动作时只出静态图。透明贴片会按实体显示，实例、体积、隐藏件、未打包的外部资源和依赖脚本的变形需要单独核对。普通文件只支持白模审阅。只有 0.7 至 0.10 生成、保留原始色板标记和完整模板结构的白模才支持自动启色。局部集合预览不能代表整个角色。已配色的旧版分件工程可沿用原有局改、换装和合并命令。
 
 ## 正常头身的日系角色
 
@@ -81,10 +81,34 @@ python -X utf8 scripts/atelier.py create ../review/moon/rebuild.json --out ../re
 | `height_cm` | 168，范围 150 至 195。鞋底至头顶，不含头发 |
 | `heads` | 7.25，范围 6.8 至 8。按下巴至颅顶的长度计算，调整躯干与腿长并同步静置骨架 |
 | `width_scale`、`eye_scale` | 均默认 1，范围分别为 0.93 至 1.10 和 0.90 至 1.06 |
-| `hair`、`outfit` | 长发 long、短发 bob 或偏分碎短发 swept，星轨裙 orbit、长裤 trousers 或邮差夹克与长裤 courier，分别默认 long 和 orbit |
+| `hair`、`outfit` | 长发 long、短发 bob、偏分碎短发 swept、马尾 pony、发髻 chignon，星轨裙 orbit、长裤 trousers、邮差夹克与长裤 courier、交领长裙 haori、交领长裤 gi，分别默认 long 和 orbit |
 | `pin`、`expression` | 月牙饰在人物本人左 left、右 right 或禁用 none，微笑 smile 或安静 quiet。默认 left 和 smile |
 | `earrings`、`blush` | 耳坠 drop、耳钉 stud 或无 none，腮红线 lines 或无 none。默认 drop 和 lines |
 | `identity` | 可选对象，未填字段使用原版比例。仅限 anime |
+
+### 0.10 的造型与正面比例标定
+
+[Ruri](ruri-10.json) 身高 164 cm，7.08 头身。她的马尾偏向本人左侧，交领配宽袖，后裙摆长于前片。[Itsuki](itsuki-10.json) 身高 187 cm，7.84 头身。平眉、宽肩、簪发髻，穿交领上衣和长裤。发型和衣装可以独立搭配。使用 pony、chignon、haori、gi 任一项或加入 `"silhouette": {}` 会同时补全未指定的 relief、construction、sculpt 和 physique。原有值优先。
+
+| silhouette 参数 | 范围 | 适用部位 |
+| --- | --- | --- |
+| tie_height、fan | −1 至 1、0.78 至 1.25 | 束发点高低与束发蓬度 |
+| swing、tail_length | −0.84 至 0.84、0.72 至 1.25 | 马尾偏移与长度，偏移正值朝角色左边 |
+| fringe | −1 至 1 | 刘海方向与收尾 |
+| bow | 0.72 至 1.12 | 交领后腰结宽度 |
+| sleeve | 0.76 至 1.25 | 袖管松量，交领款另有灯笼袖余量 |
+| train | 0.72 至 1.23 | 裙摆长度与前后落差 |
+
+含负数的项默认 0，其他项默认 1。发饰和发束、前襟与腰封可能有设计叠放。除了静置，还要看侧面、屈膝、挥手与转头时的后裙、袖口和发梢。默认参数 25 组可在仓库根目录用 `python -X utf8 tools/check-construction.py ../all-cuts --silhouette` 复查。这组几何检查不含渲染，不能直接放行启色。
+
+**有清楚的正面图时**，可用 [离线标定页](../assets/landmarks.html) 打开本机 PNG 或 JPEG，在正面站姿图上标 13 个点。L 是人物本人左侧，在画面右边。头顶测颅顶，脚底取地面中点，两侧肩、髋、膝、踝与腕点关节中心。不要把发冠、肩甲和衣物外缘当作关节。保存 front-marks.json。也可由制作者按同一格式填写标记。坐标从图像左上角开始，x 向右，y 向下，单位为原图像素。
+
+```sh
+python -X utf8 scripts/calibrate.py references/ruri-10.json ../front.png ../front-marks.json --out ../fit
+python -X utf8 scripts/atelier.py create ../fit/fitted.json --out ../clay --diagnostics
+```
+
+程序核对参考图摘要、点位与左右顺序，依据正交站姿反推头身、肩宽、肩斜、髋高、骨盆宽、站距和臂长。保留卡中身高、整体宽度、其他体型和原有取色设置。标记图仅作测量，若需要在工程内保留参考图，另在设计卡 references 中声明。fit-report.json 列出目标、回投影与逐点误差。膝高和踝高用于检验，不能独立拟合。最大点误差超过全身高的 1.2% 时标记 check_pose。越界默认停止，明确添加 --allow-clamp 后才输出边界候选和 clamped 记录。请对照正面、斜面和侧面复核。透视、动作、遮挡及背面信息仍需人工判断。单张正面图没有绝对身高或景深信息。
 
 ### 0.9 的三级人体高雕、掌指、肘袖与发束
 
@@ -166,7 +190,7 @@ blender -b --factory-startup --disable-autoexec --python-exit-code 1 -P scripts/
 | volume | 0.9～1.15 | 发冠体积和发束宽度。检查脸侧和后脑 |
 | flow | 0.72～1.28 | 发束走向与发梢摆幅。看转头时的鬓角、肩背和衣领 |
 | part | −0.21～0.21 | 发缝偏移。负数向人物右侧，正数向人物左侧，过零会镜像刘海走向 |
-| flare | 0.90～1.20 | 仅 orbit 有效，调整裙摆展开程度。检查下摆内外层和屈膝姿态 |
+| flare | 0.90～1.20 | orbit 和 haori 有效，调整裙摆展开程度。检查下摆内外层和屈膝姿态 |
 
 part 默认 0，其他项默认 1。系数控制模板中的相对形变。先固定身高和头身，再调体型，随后逐项调松量、褶皱和头发。范围内的参数组合也可能需要返修。
 

@@ -4,8 +4,8 @@ const config=JSON.parse($('#config').textContent);
 const box=$('#stage'), scrub=$('#scrub'), report=$('#status');
 const play=$('#play'), auto=$('#auto');
 const stature=config.height, unit=stature/config.heads;
-const hairNames={swept:'偏分短发',bob:'齐颈短发',long:'长发'};
-const outfitNames={orbit:'星轨裙',courier:'邮差制服',trousers:'翻领外套与长裤'};
+const hairNames={swept:'偏分短发',bob:'齐颈短发',long:'长发',pony:'高马尾',chignon:'插簪盘发'};
+const outfitNames={orbit:'星轨裙',courier:'邮差制服',trousers:'翻领外套与长裤',haori:'交领重裙',gi:'交领袴装'};
 document.title=$('#title').textContent=config.name;
 document.title+=' · Character Atelier 白模';
 $('#details').textContent=+(stature*100).toFixed(2)+' cm　·　'+config.heads+' 头身　·　'+
@@ -15,7 +15,7 @@ const hints={
   sculpt:'仅显示贴身基础层，头和鞋独立。拖动滑块看起伏变化，镜头保持不动。预览不会改写母版。',
   body:'隐藏外衣和头发。转到背面看肩胛，播放挥手看肩肘、腕部和指根。',
   coat:'显示前后片、内襟、两袖与袖口。切到挥手，观察袖山和腋下的接缝。',
-  bottom:config.outfit==='orbit'?'转动查看前后落差、褶深和独立下摆层。':'从腰口、裆缝看到裤脚。留意膝部褶皱和两侧的差异。',
+  bottom:['orbit','haori'].includes(config.outfit)?'转动查看前后落差、褶深和独立下摆层。':'从腰口、裆缝看到裤脚。留意膝部褶皱和两侧的差异。',
   hair:'单独查看发冠、刘海与后脑层次。拖动旋转，观察发束交叠与发尖。'
 };
 function fail(err){
@@ -79,9 +79,9 @@ function init(T){
           'Mouth','Nose','Lash','Pupil','White','Waterline','BeautySpot','Freckle','Blush','Glint',
           'Halo','Fleck0','Fleck1','Fleck2'].includes(family)||/^SM_Wing\.[LR]$/.test(name))layer='body';
       if(['Crown','BackLock','CrownLayer','Feather','FringeTip','Sweep','Fringe','Temple','TempleFlare',
-          'Veil','Whorl','TempleBase','Sideburn','FrontTress','Tendril'].includes(family))layer='hair';
-      if(['Front','Back','Underlap','Sleeve','Cuff'].includes(family))layer='coat';
-      if(['Trousers','Skirt','Underhem','HemBinding0','HemBinding1'].includes(family))layer='bottom';
+          'Veil','Whorl','TempleBase','Sideburn','FrontTress','Tendril','Pony','PonyEnd','Coil','Gather','SideSweep','SideWisp','Nape'].includes(family))layer='hair';
+      if(['Front','Back','Underlap','Sleeve','Cuff','Tabard','Fold','Sash','SashEdge0','SashEdge1','ObiCord','HaoriEdge','SashBow','SashKnot'].includes(family))layer='coat';
+      if(['Trousers','Skirt','Underhem','HemBinding0','HemBinding1','Kasane','LongBraid'].includes(family))layer='bottom';
       if(family==='Eye'&&o.morphTargetInfluences)eye=o;
       o.material=clay;
       o.frustumCulled=false;
@@ -153,20 +153,23 @@ function init(T){
       let y=.505*stature;
       let extent=1.17*stature,width=.83*stature;
       if(part==='coat'){y=stature-2.3*unit;extent=3.94*unit;width=6.29*unit}
-      if(part==='bottom'){y=stature*(config.outfit==='orbit'?.45:.348);extent=stature*(config.outfit==='orbit'?.415:.615);width=3.4*unit}
+      if(part==='bottom'){y=stature*(['orbit','haori'].includes(config.outfit)?.45:.348);extent=stature*(['orbit','haori'].includes(config.outfit)?.415:.615);width=3.4*unit}
+      if(config.outfit==='haori'&&part==='bottom'){y=stature*.409;extent=stature*.504}
       if(part==='hair'){
-        y=stature-(config.hair==='long'?1.66:.51)*unit;
-        extent=(config.hair==='long'?4.2:1.66)*unit;
-        width=(config.hair==='long'?2.72:1.33)*unit;
+        y=stature-(['long','pony'].includes(config.hair)?1.66:.51)*unit;
+        extent=(['long','pony'].includes(config.hair)?4.2:1.66)*unit;
+        width=(['long','pony'].includes(config.hair)?2.72:1.33)*unit;
+        if(config.hair==='pony'){extent=4.8*unit;width=3.38*unit}
+        if(config.hair==='chignon'){extent=1.96*unit;width=1.66*unit}
       }
       if(focus==='face'){y=stature-.62*unit;extent=1.81*unit;width=1.45*unit}
       if(focus==='hand'){extent=1.31*unit;width=1.18*unit}
       if(focus==='elbow'){extent=2.52*unit;width=2.64*unit}
       if(focus==='cuff'){extent=1.62*unit;width=1.28*unit}
       if(focus==='tips'){
-        y=stature-(config.hair==='long'?2.66:.69)*unit;
-        extent=(config.hair==='long'?2.73:1.57)*unit;
-        width=(config.hair==='long'?2.32:1.43)*unit;
+        y=stature-(['long','pony'].includes(config.hair)?2.66:.69)*unit;
+        extent=(['long','pony'].includes(config.hair)?2.73:1.57)*unit;
+        width=(['long','pony'].includes(config.hair)?2.32:1.43)*unit;
       }
       let mark=new T.Vector3(0,y,0);
       if(part==='sculpt'){
