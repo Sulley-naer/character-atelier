@@ -1,0 +1,27 @@
+{
+  "name": "Akane",
+  "request": "成年旅行制图师，栗红短发、黄铜扣短外套、深色长裤和短靴。",
+  "inferred": "裁切利落，保留领结与腰间罗盘。",
+  "style": "anime",
+  "height_cm": 175,
+  "heads": 7.65,
+  "outfit": "trousers",
+  "hair": "bob",
+  "pin": "none",
+  "palette": {
+    "hair": "A34435",
+    "shadow": "5E2429",
+    "highlight": "F69764",
+    "skin": "FFDDC9",
+    "dress": "31555A",
+    "eyes": "9F4823",
+    "iris_light": "FFB632",
+    "ribbon": "202736",
+    "accent": "C4473C",
+    "gold": "F5C266",
+    "boots": "5C3530"
+  },
+  "eye_scale": 0.93,
+  "width_scale": 1.05,
+  "expression": "quiet"
+}

@@ -417,6 +417,9 @@ def clothes(c):
 
 
 def view(key):
+    if S.get('atelier_anime'):
+        import anime
+        return anime.view(key)
     angle,el,scale={'hero':(13,.085,3.48),'front':(0,0,3.42),'side':(90,0,3.42),
                     'back':(180,0,3.42),'wave':(-9,.039,3.52),'blink':(0,0,3.5)}[key]
     cam=S.camera
@@ -429,6 +432,9 @@ def view(key):
 
 
 def create(c):
+    if c.get('style')=='anime':
+        import anime
+        return anime.create(c)
     for name,color in {**c['palette'],'Amber':c['palette'].get('iris_light','FFAC38'),'Ivory':'FFFEF8','Cinnamon':'7E3D2E',
                        'Blush':'FFAC97','Ink':'371619','Porcelain':'FFF9EB','Ground':'EFE3D5'}.items():
         material(name,color,.34 if name in ('eyes','Amber','gold') else .62,.48 if name=='gold' else 0)

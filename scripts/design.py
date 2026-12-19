@@ -47,17 +47,25 @@ def reference(data, folder):
 
 
 def validate(card, folder=Path('.')):
-    check_fields(card, [*CHOICES,'name','request','inferred','palette',*SCALES,'references'], 'design')
+    require(isinstance(card,dict),'Expected a design card')
+    style=card.get('style','chibi')
+    require(style in ('anime','chibi'),'Unknown style')
+    anime=style=='anime'
+    choices=CHOICES if not anime else dict(hair=('long','bob'),outfit=('orbit','trousers'),
+        pin=('left','right','none'),expression=CHOICES['expression'])
+    scales=SCALES if not anime else dict(heads=(6.8,8.0),height_cm=(150,195),width_scale=(.93,1.10),eye_scale=(.9,1.06))
+    check_fields(card, [*choices,'name','request','inferred','palette',*scales,'references','style'], 'design')
     result = {k:note(card.get(k),k) for k in ('name','request','inferred')}
     require(len(result['name'].encode()) <= 36, 'Use a short character name')
-    for key, options in CHOICES.items():
+    result["style"]=style
+    for key, options in choices.items():
         default = 'plain' if key=='back' and result['outfit']!='gown' else options[0]
         v = card.get(key, default)
         require(v in options, f'{key} expected one of {options}')
         result[key] = v
-    require(result['outfit']=='gown' or result['back']=='plain','Back bow requires the gown')
-    for key,(lo,hi) in SCALES.items():
-        scale = card.get(key,1)
+    require(anime or result['outfit']=='gown' or result['back']=='plain','Back bow requires the gown')
+    for key,(lo,hi) in scales.items():
+        scale = card.get(key,{'height_cm':168,'heads':7.25}.get(key,1))
         require(type(scale) in (int,float) and lo<=scale<=hi, f'{key} range {lo} to {hi}')
         result[key] = scale
     palette = card.get('palette',{})

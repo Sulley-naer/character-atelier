@@ -51,9 +51,26 @@ class DesignTest(unittest.TestCase):
     def test_examples(self):
         folder=Path(__file__).resolve().parent.parent/'references'
         import json
-        for name in ('claude','sora','ren'):
+        for name in ('claude','sora','ren','mizuki','akane'):
             card=validate(json.loads((folder/(name+'.json')).read_text('utf8')))
             self.assertEqual(card,rebuild_card(card))
+
+    def test_anime(self):
+        self.assertEqual(validate(self.card)['style'],'chibi')
+        for cut in ('long','bob'):
+            for outfit in ('orbit','trousers'):
+                for heads in (6.8,7.25,8):
+                    card=validate(dict(self.card,style='anime',hair=cut,outfit=outfit,heads=heads))
+                    self.assertEqual(rebuild_card(card),card)
+                    self.assertNotIn('head_scale',card)
+                    self.assertEqual(card['height_cm'],168)
+
+    def test_anime_invalid(self):
+        for k,v in [('heads',6.7),('heads',8.1),('heads',True),('height_cm',200),
+                    ('height_cm',float('nan')),('leg_scale',1),('head_scale',1),
+                    ('outfit','gown'),('pin','goggles'),('hair','buns'),('width_scale',1.2)]:
+            with self.subTest(k=k,v=v),self.assertRaises(ValueError):
+                validate({**self.card,'style':'anime',k:v})
 
     def test_swatches(self):
         with tempfile.TemporaryDirectory() as tmp:

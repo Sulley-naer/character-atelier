@@ -141,6 +141,9 @@ def render(shots):
         b.ops.render.render(write_still=True)
     S.frame_set(1)
 def export(filename='Mio.glb'):
+    if S.get('atelier_anime'):
+        import anime
+        anime.exchange_materials()
     if not hasattr(b.ops.export_scene,'gltf'):raise RuntimeError('glTF exporter unavailable')
     for o in list(S.objects):
         if o.type!='MESH':continue
@@ -217,6 +220,9 @@ elif op=='wardrobe':
     save('character.blend')
 elif op=='wardrobe-review':
     wardrobe_review()
+elif op=='surfaces':
+    import surfaces
+    write('surfaces.json',surfaces.check(cfg['glb']))
 elif op in ('rig-source','rig-import'):
     from rig_audit import collect
     if op=='rig-import' and b.ops.import_scene.gltf(filepath=src)!={'FINISHED'}:
@@ -252,6 +258,9 @@ elif op=='create':
     save('character.blend')
 elif op=='portraits':
     import couture
+    if S.get('atelier_anime') and 'SM_Face' in S.objects and 'SM_Sole.L' in S.objects:
+        import figure
+        write('proportions.json',figure.measurements())
     for n in cfg['views']:
         couture.view(n)
         S.frame_set({'wave':23,'blink':19}.get(n,1))

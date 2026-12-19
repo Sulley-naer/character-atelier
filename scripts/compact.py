@@ -22,21 +22,21 @@ def merge():
         if (obj.find_armature()!=rig or not obj.visible_get() or obj.hide_render or
             len(obj.users_collection)!=1 or len(obj.material_slots)!=1 or obj.matrix_world!=Matrix.Identity(4)
             or obj.animation_data or obj.constraints or obj.data.users!=1 or obj.parent!=rig
-            or [m.type for m in obj.modifiers] not in (['ARMATURE'],['ARMATURE','SUBSURF'])):
+            or [m.type for m in obj.modifiers] not in (['ARMATURE'],['ARMATURE','SUBSURF'],['SUBSURF','ARMATURE'])):
             raise ValueError('Unsupported piece or hidden collection: '+obj.name)
         if obj.name.startswith('SM_Packed_'):
             raise ValueError('Already compacted')
-        skin=obj.modifiers[0]
+        skin=next(m for m in obj.modifiers if m.type=='ARMATURE')
         if (skin.object!=rig or not skin.use_vertex_groups or skin.vertex_group or skin.use_deform_preserve_volume
             or skin.use_bone_envelopes or not skin.show_viewport or not skin.show_render):
             raise ValueError('Unsupported armature settings: '+obj.name)
         if len(obj.modifiers)>1:
-            mod=obj.modifiers[1]
+            mod=next(m for m in obj.modifiers if m.type=='SUBSURF')
             if (not mod.show_viewport or not mod.show_render or mod.levels!=mod.render_levels
                 or mod.subdivision_type!='CATMULL_CLARK' or obj.data.shape_keys):
                 raise ValueError('Unsupported subdivision settings: '+obj.name)
             b.context.view_layer.objects.active=obj
-            if (b.ops.object.modifier_move_to_index(modifier=mod.name,index=0)!={'FINISHED'}
+            if ((obj.modifiers[0]!=mod and b.ops.object.modifier_move_to_index(modifier=mod.name,index=0)!={'FINISHED'})
                 or b.ops.object.modifier_apply(modifier=mod.name)!={'FINISHED'}):
                 raise ValueError('Unable to apply subdivision: '+obj.name)
         mat=obj.material_slots[0].material

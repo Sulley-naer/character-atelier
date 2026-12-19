@@ -136,7 +136,7 @@ def collect(imported=False):
     return dict(blender=b.app.version_string, fps=scene.render.fps/scene.render.fps_base,
                 hierarchy={x.name:x.parent.name if x.parent else None for x in rig.data.bones},
                 rest={x.name:flatten(x.matrix_local) for x in rig.data.bones},
-                meshes=meshes,invalid=invalid,frames=frames,skin=points)
+                meshes=meshes,invalid=invalid,frames=frames,skin=points,anime=bool(scene.get('atelier_anime')))
 
 
 def compare(a,b):

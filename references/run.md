@@ -1,6 +1,32 @@
-# 本地执行与复核 · v0.4.0
+# 本地执行与复核 · v0.5.0
 
 本版测试组合为 Windows、Python 3.10 以上标准库、Blender 5.3.1 和 Blender 自带的 glTF 导入导出功能。示例使用 Cycles CPU，不需要外部账号。在技能文件夹中调用以下命令。优先传 --blender 指向可执行文件，也可设置进程环境变量 BLENDER_EXE，或从 PATH 查找 Blender。每个 --out 必须指向全新、可写、非技能目录的路径，避免覆盖。
+
+## 正常头身的日系角色
+
+用 [Mizuki](mizuki.json) 或 [Akane](akane.json) 复制新卡。省略 style 的旧卡仍走 Q 版。两类卡共用 name、request、inferred、palette 和 references，格式见下方 Q 版字段表与参考图说明。模板间不能直接互换骨架和手工编辑。
+
+```powershell
+python -X utf8 scripts/atelier.py create references/mizuki.json --out ../review/moon --size 900 --samples 12
+python -X utf8 scripts/atelier.py create references/akane.json --out ../review/map --size 900 --samples 12
+python -X utf8 scripts/atelier.py create ../review/moon/rebuild.json --out ../review/moon2 --no-render
+```
+
+| 字段 | 默认值与范围 |
+| --- | --- |
+| `style` | 必须写 `"anime"` 才启用正常头身 |
+| `height_cm` | 168，范围 150 至 195。鞋底至头顶，不含头发 |
+| `heads` | 7.25，范围 6.8 至 8。按下巴至颅顶的长度计算，调整躯干与腿长并同步静置骨架 |
+| `width_scale`、`eye_scale` | 均默认 1，范围分别为 0.93 至 1.10 和 0.90 至 1.06 |
+| `hair`、`outfit` | 长发 long 或短发 bob，星轨裙 orbit 或长裤 trousers，分别默认 long 和 orbit |
+| `pin`、`expression` | 月牙饰在人物本人左 left、右 right 或禁用 none，微笑 smile 或安静 quiet。默认 left 和 smile |
+
+这里不接受 back、leg_scale 或 head_scale。按下文的通用字段填写颜色与参考图。运行后检查以下内容。
+
+- `proportions.json` 从重开的分件工程读取静置网格，包含身高、头长、头身、含发饰总高和鞋底位置。核对报告与设计卡。含发饰高度用于检查构图。
+- `character.blend` 的三段明暗和边缘色由节点生成。GLB 保留基础色与标准材质，环境光和显示软件会影响观感。分色材质不支持 finish 或 replay，wardrobe 只支持 Q 版礼裙。compact 可在副本上使用。
+- 52 根 FK 骨骼含左右各 15 根指骨，姿态模式下可逐节旋转。动作按 24 fps 制作，第 19 帧眨眼，第 23 帧挥手，第 49 帧回位。保留动作副本再改姿势。没有 IK、自动口型、发衣物理或任意姿态防穿插。
+- 常规六张图外增加 face、profile 和 bust。blink 在正常比例版为近景。检查下颌、眼睑闭合、发梢与肩膀、手指、袖口和脚底。使用 --no-render 仍会导出和检查数据。下文的重建、单独复查与文件保护说明也适用。
 
 ## 用设计卡制作 Q 版角色
 
@@ -52,7 +78,7 @@ python -X utf8 scripts/atelier.py create references/sora.json --out ../review/so
 - `character.blend` 保留网格、材质、骨架、形态键和关键帧。`character.glb` 含一段 24 fps 的站立挥手，首尾同姿态。第 19 帧眨眼，第 23 帧抬手，第 49 帧回位。播放器应读取首个关键帧时间，避免从 0 秒起算造成一帧偏移。
 - `hero`、`front`、`side`、`back`、`wave`、`blink` 六张 PNG 用于人工检查。宽度 256 至 2048，采样 1 至 128。`--no-render` 跳过图片，仍生成模型并检查。重点看正脸、剪影、发饰左右、裙摆与手臂穿插。
 - `design.json` 记录已解析颜色和参考图摘要。`rebuild.json` 可以直接作为输入，保留最终颜色，省去原画和采样指令。它可重建模板造型，无法保留随后在 Blender 中的手工编辑。需要原画辅助线时使用原始卡和图片。
-- `report.json` 记录动作和回位检查，审美选择单列。当前模板未制作手指分控、发丝与布料物理、各引擎控制器或移动端性能优化。
+- `report.json` 记录动作和回位检查，审美选择单列。Q 版模板未制作手指分控、发丝与布料物理、各引擎控制器或移动端性能优化。
 
 ## 给已有礼裙添加两组独立附件
 
@@ -95,7 +121,8 @@ python -X utf8 scripts/test_atelier.py -v
 
 1. 另起 Blender 进程分别读取两个文件，检查骨骼层级、局部静置矩阵和每个整数帧的世界姿态、形态键数值。矩阵元素与形态键绝对误差上限为 0.0005。
 2. 核对每个蒙皮网格对应的骨骼，检查每个原始顶点有 1 到 4 个正权重且总和接近 1。把骨架切到静置状态，在起始帧读取经过修改器计算的顶点。双向匹配世界坐标和对应骨骼的权重，位置容差为 0.00001 场景单位，权重容差为 0.0001。允许缝线处重复顶点。此项不比较面连接和逐帧的变形后表面。
-3. 阅读 `rig-report.json` 的 status、errors、max_abs_delta 和 skin.mismatched_meshes。两个 SHA-256 用于确认复查的文件。详细数据在 rig-source.json 和 rig-import.json。失败时保留副本排查。缺报告、非零退出或 fail 均不能判为通过。
+3. 带 atelier_anime 标记的正常比例工程通过前两项后，额外核对逐帧变形和手指权重。每帧对同名网格比较世界坐标，序号对应失败时按双向最近点检查，距离容差 0.00001 米。30 根指骨各需至少一个权重大于 0.05 的顶点。查看 `surfaces.json` 的最大偏差、网格和帧号。检查不判断穿插和面连接。静置顶点数乘帧数超过 800 万时跳过这一项并标明 skipped，create 对新正常头身角色要求该项通过。
+4. 阅读 `rig-report.json` 的 status、errors、max_abs_delta 和 skin.mismatched_meshes。两个 SHA-256 用于确认复查的文件。详细数据在 rig-source.json 和 rig-import.json。失败时保留副本排查。缺报告、非零退出或 fail 均不能判为通过。
 
 这项检查只覆盖 Blender 本机往返。交付范围为模型生成与文件检查，不要求安装或运行游戏引擎。
 

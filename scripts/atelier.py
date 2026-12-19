@@ -117,7 +117,19 @@ def rig_check(src,glb):
     launch('rig-source',src)
     launch('rig-import',glb)
     need(before==[sha(p) for p in (src,glb)],'Input changed during check')
-    report=compare(read(root/'rig-source.json'),read(root/'rig-import.json'))
+    source=read(root/'rig-source.json')
+    report=compare(source,read(root/'rig-import.json'))
+    if source.get('anime') and report['status']=='pass':
+        # Bound storage for the in-memory evaluated world coordinates.
+        if report['frames']*report['skin']['source_vertices'] <= 8000000:
+            launch('surfaces',src,glb=str(glb))
+            need(before==[sha(p) for p in (src,glb)],'Input changed during surface check')
+            report['surfaces']=read(root/'surfaces.json')
+            if report['surfaces']['status']!='pass':
+                report['errors'].append('Deformation or finger weights changed. Review surfaces.json')
+                report['status']='fail'
+        else:
+            report['surfaces']={'status':'skipped','reason':'Over 8 million frame-vertices'}
     report.update(blend_sha256=before[0],glb_sha256=before[1])
     write(root/'rig-report.json',report)
     print(json.dumps(report,indent=2))
@@ -133,6 +145,9 @@ def create(design):
     write(root/'rebuild.json',rebuild_card(read(root/'design.json')))
     src=root/'character.blend'
     views=[] if args.no_render else ['hero','front','side','back','wave','blink']
+    anime=design['style']=='anime'
+    if anime and views:
+        views+=['face','profile','bust']
     launch('portraits',src,views=views,size=args.size,samples=args.samples,export=True)
     for view in views:
         need((root/(view+'.png')).stat().st_size>3000,'Incomplete view '+view)
@@ -143,7 +158,12 @@ def create(design):
     for side in ['L','R']:
         k='SM_Eye.'+side+'/Blink'
         need([frames[str(f)]['morph'][k] for f in [1,19,49]]==[0,1,0],'Blink missing')
-    write(root/'report.json',dict(views=views,design={k:design[k] for k in ('outfit','hair','pin','head_scale','width_scale','leg_scale')},
+    measurement=read(root/'proportions.json') if anime else None
+    if anime:
+        audit=read(root/'rig-report.json')
+        need(audit['bones']==52 and audit['surfaces']['status']=='pass','Anime surface check incomplete')
+        need(abs(measurement['heads']-design['heads'])<=.003 and abs(measurement['height_cm']-design['height_cm'])<.05,'Size mismatch')
+    write(root/'report.json',dict(views=views,measurements=measurement,design={k:v for k,v in design.items() if k not in ('palette','references','request','inferred')},
           rig='pass',wave='pass',blink='pass',
           restored='pass',art_review='pending',scope='local model generation'))
 

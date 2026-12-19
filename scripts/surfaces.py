@@ -1,0 +1,87 @@
+"""Compare evaluated world positions in the two versions of an anime mesh."""
+import bpy
+import numpy as np
+from mathutils.kdtree import KDTree
+from rig_audit import POSITION_EPS
+
+
+def meshes():
+    result = {}
+    for obj in bpy.context.scene.objects:
+        if obj.type != 'MESH' or not obj.find_armature():
+            continue
+        key = obj.name.removeprefix('Geo_') if obj.name.startswith('Geo_SM_') else obj.name
+        if key in result:
+            raise ValueError('Ambiguous mesh ' + key)
+        result[key] = obj
+    if not result:
+        raise ValueError('No skinned meshes')
+    return result
+
+
+def sample(objects, frame):
+    bpy.context.scene.frame_set(frame)
+    graph = bpy.context.evaluated_depsgraph_get()
+    result = {}
+    for name, obj in objects.items():
+        evaluated = obj.evaluated_get(graph)
+        points = evaluated.data.vertices
+        coords = np.empty(3 * len(points), dtype='f')
+        points.foreach_get('co', coords)
+        matrix = np.asarray(evaluated.matrix_world)
+        world = coords.reshape(-1, 3) @ matrix[:3, :3].T + matrix[:3, 3]
+        if not len(world) or not np.isfinite(world).all():
+            raise ValueError('Empty or invalid coordinates in ' + name)
+        result[name] = world
+    return result
+
+
+def directed_distance(source, target):
+    tree = KDTree(len(target))
+    for i, point in enumerate(target):
+        tree.insert(point, i)
+    tree.balance()
+    return max(tree.find(p)[2] for p in source)
+
+
+def distance(a, b):
+    if len(a) == len(b):
+        peak = np.linalg.norm(a - b, axis=1).max()
+        if peak <= POSITION_EPS:
+            return float(peak)
+    # Export can reorder or duplicate vertices at seams.
+    return max(directed_distance(a, b), directed_distance(b, a))
+
+
+def check(glb):
+    scene = bpy.context.scene
+    objects = meshes()
+    digits = ('thumb', 'index', 'middle', 'ring', 'little')
+    fingers = {f'{d}_{i:02}.{s}' for d in digits for i in range(1, 4) for s in 'LR'}
+    used = {o.vertex_groups[g.group].name for o in objects.values()
+            for v in o.data.vertices for g in v.groups if g.weight > .05}
+    weighted = len(fingers & used)
+    first = scene.frame_start
+    samples = [sample(objects, frame) for frame in range(first, scene.frame_end + 1)]
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    if bpy.ops.import_scene.gltf(filepath=glb) != {'FINISHED'}:
+        raise RuntimeError('Unable to import GLB')
+    imported = meshes()
+    if imported.keys() != samples[0].keys() or len(bpy.data.actions) != 1:
+        raise ValueError('Unexpected mesh or action set')
+    start, end = map(round, bpy.data.actions[0].frame_range)
+    if end - start + 1 != len(samples):
+        raise ValueError('Frame count changed')
+    peak, worst = 0, None
+    for index, expected in enumerate(samples):
+        actual = sample(imported, start + index)
+        for name, points in expected.items():
+            delta = distance(points, actual[name])
+            if delta > peak:
+                peak, worst = delta, [name, first + index]
+    passed = peak <= POSITION_EPS and weighted == len(fingers)
+    return dict(status='pass' if passed else 'fail', blender=bpy.app.version_string,
+                frames=len(samples), weighted_finger_bones=weighted, skinned_meshes=len(imported),
+                vertices_per_frame=sum(map(len, samples[0].values())), max_observed_distance_m=peak,
+                mesh_and_frame=worst, tolerance_m=POSITION_EPS,
+                scope='Evaluated world positions by index or bidirectional nearest point per mesh. No topology or collision tests.')
