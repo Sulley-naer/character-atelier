@@ -66,24 +66,58 @@ def tie(card,lock):
                   y+.145*v*ease((j-1)/4),z+.025*j*ease((j-1)/4),r) for j,(x,y,z,r) in enumerate(pts)]
             accent=lock('PonyEnd',pts,.032,.47,-.58*u,'hair',res=4,n=10)
             accent['atelier_flow']='tail'
-    for s,t in SIDES:
-        p=(s*.21,.447,height+.04)
-        for i in range(4):
-            angle=i*1.64+.39
-            jewel('Plum'+t,(p[0]+.068*cos(angle),.427,p[2]+.068*sin(angle)),(.065,.054,.042),'accent',-angle)
-        jewel('PlumHeart'+t,(s*.22,.396,height+.04),(.038,.061,.038),'gold')
-        for j in range(2):
-            x=s*(.248+.043*j)
-            z=height-.223-.138*j
-            path('HairCord'+t,[(s*.22,.429,CHIN+height),(x,.462,CHIN+z+.076),
-                    (x+s*.023,.48,CHIN+z)],.007,'gold',H)
-            jewel('HairBell'+t,(x+s*.023,.48,z),(.034,.04,.051),'gold' if j else 'accent')
+    # Side comb in front of the gathered locks. Offset the flowers so they
+    # read separately in the front and three-quarter portraits.
+    s=1 if bias<0 else -1
+    for x,y,h,r in [(.323,-.344,.733,.096),(.395,-.295,.612,.062)]:
+        for i in range(5):
+            a=i*TAU/5+.14
+            jewel('Plum',(s*x+r*.56*cos(a),y,h+r*.56*sin(a)),(.57*r,.37*r,.41*r),'accent',-a)
+        jewel('PlumHeart',(s*x,y-.031,h),(.31*r,.31*r,.31*r),'gold')
+    path('CombBar',[(s*.304,-.14,CHIN+.761),(s*.327,-.321,CHIN+.733),
+          (s*.396,-.287,CHIN+.614)],.016,'gold',H)
+    for j in range(2):
+        x=s*(.437+.042*j)
+        z=.43-.104*j
+        path('HairCord',[(s*.405,-.295,CHIN+.614),(x,-.281,CHIN+z+.094),
+                (x+s*.011,-.278,CHIN+z)],.005,'gold',H)
+        jewel('HairBell',(x+s*.011,-.278,z),(.027,.028,.041),'gold' if j else 'accent')
+        jewel('BellTip',(x+s*.011,-.278,z-.041),(.012,.013,.012),'gold')
+
+
+def neckline(coat):
+    """Fitted shoulder facing, tapering to a rolled, uninterrupted standing collar."""
+    rows=[]
+    levels=[(5.982,.022),(6.001,.025),(6.018,.028),(6.036,.029),
+            (6.049,.028),(6.061,.027),(6.078,.026),(6.095,.025)]
+    for z,a in levels:
+        row=[]
+        for j in range(80):
+            angle=TAU*j/80
+            lift=.068*sin(angle)**2*ease((6.095-z)/.113)
+            row.append(coat.layer(angle,z+lift,a,.012))
+        rows.append(row)
+    for z,w,d in [(6.132,.248,.224),(6.158,.227,.215),(6.175,.219,.210)]:
+        row=[]
+        for j in range(80):
+            a=TAU*j/80
+            def p(q):
+                return ((w+q)*sin(a),.026-(d+q)*cos(a),z-.006*max(0,cos(a))**2)
+            row.append((p(0),p(-.012),B))
+        rows.append(row)
+    shell('StandCollar',rows,'ribbon','collar')
+    for j,material,r in [(0,'gold',.008),(10,'accent',.009)]:
+        path('NeckPiping',[p[0] for p in rows[j]+[rows[j][0]]],r,material,B,N=8,steps=1)
+    # A two-part fastening sits on the neckline, in front of the trim.
+    _,y,z=coat.point(0,6.019,.066)
+    oval('NeckClasp',(0,y,z),(.057,.022,.064),'gold',B,N=24)
+    oval('ClaspStone',(0,y-.018,z),(.041,.017,.049),'accent',B,N=20)
 
 
 def wrap(coat):
     """Twin overlapping lapels, a shaped obi and a tied, gold-corded rosette."""
     opts=coat.card['silhouette']
-    coat.collar()
+    neckline(coat)
     # Crossover inner facing keeps the lower front under the sash closed.
     facing=[]
     for j in range(31):
@@ -98,7 +132,7 @@ def wrap(coat):
             z=4.536+1.461*f
             a=s*(.455-.895*ease((z-4.67)/1.25))
             a+=s*.054*(1-f)*sin(5*f)
-            up=.048 if s==1 else .026
+            up=(.048 if s==1 else .026)+.012*ease((z-5.59)/.24)
             rows.append([coat.layer(a+s*.214*(j/6-.5),z,up+.011*sin(pi*j/6),.014) for j in range(7)])
         shell('Fold'+t,rows,'ribbon','lapel',False)
         for j in (0,6):
@@ -126,6 +160,30 @@ def wrap(coat):
             rows.append([coat.layer(a,coat.hem+h,.012,.009) for h in (.012,.026,.064,.079)])
         shell('HaoriEdge'+t,rows,'accent','edging',False)
     x,y,z=coat.point(.126,4.405,.118)
+    if coat.card['outfit']=='gi':
+        # Straight braided straps, a leaf-shaped clasp and a small hanging knot.
+        for s,t in SIDES:
+            for j in range(2):
+                r=.066+j*.041
+                path('SashLoop'+t,[coat.point(.126+s*a,4.411+h*r,.139) for a,h in
+                     [(.016,.04),(.137,1),(.294,.70),(.311,.062),(.245,-.61),(.132,-.64),(.012,.04)]],
+                     .0095,'gold' if j==0 else 'accent',spine_at,.83,N=8,steps=4)
+        oval('LeafClasp',(x,y-.055,z),(.093,.039,.046),'gold',spine_at,.83,24)
+        oval('LeafStone',(x,y-.079,z),(.072,.031,.027),'dress',spine_at,.83,20)
+        path('SashPendant',[(x,y-.049,z-.03),(x-.033,y-.074,z-.118),
+                           (x-.045,y-.08,z-.214)],.011,'accent',spine_at)
+        oval('DropStone',(x-.045,y-.083,z-.248),(.034,.025,.051),'gold',spine_at,N=16)
+        # Two small crossed ends replace a flared bow for the travelling cut.
+        for s,t in SIDES:
+            ribbon=[]
+            for j in range(14):
+                f=j/13
+                a=pi+s*(.012+.363*f)
+                ribbon.append([coat.layer(a,4.499-.187*f+u*.097,.121+.067*f,.022)
+                              for u in (-.96,-.61,.0,.61,.96)])
+            shell('TiedEnd'+t,ribbon,'accent','band',False)
+        oval('SashKnot',(0,.509,4.46),(.095,.082,.098),'ribbon',spine_at,N=20)
+        return
     for i in range(5):
         a=i*TAU/5+.23
         oval('Petal',(x+.083*cos(a),y-.012,z+.083*sin(a)),(.083,.03,.044),'accent',spine_at,-a,20)

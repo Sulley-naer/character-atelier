@@ -120,16 +120,12 @@ def rig_check(src,glb):
     source=read(root/'rig-source.json')
     report=compare(source,read(root/'rig-import.json'))
     if source.get('anime') and report['status']=='pass':
-        # Bound storage for the in-memory evaluated world coordinates.
-        if report['frames']*report['skin']['source_vertices'] <= 8000000:
-            launch('surfaces',src,glb=str(glb))
-            need(before==[sha(p) for p in (src,glb)],'Input changed during surface check')
-            report['surfaces']=read(root/'surfaces.json')
-            if report['surfaces']['status']!='pass':
-                report['errors'].append('Deformation or finger weights changed. Review surfaces.json')
-                report['status']='fail'
-        else:
-            report['surfaces']={'status':'skipped','reason':'Over 8 million frame-vertices'}
+        launch('surfaces',src,glb=str(glb))
+        need(before==[sha(p) for p in (src,glb)],'Input changed during surface check')
+        report['surfaces']=read(root/'surfaces.json')
+        if report['surfaces']['status']!='pass':
+            report['errors'].append('Deformation or finger weights changed. Review surfaces.json')
+            report['status']='fail'
     report.update(blend_sha256=before[0],glb_sha256=before[1])
     write(root/'rig-report.json',report)
     print(json.dumps(report,indent=2))
@@ -215,8 +211,13 @@ def create(design):
 
 def develop(folder, approved_src, head):
     import quality
+    from surface_review import profile,inspect_glb
     original=sha(approved_src)
-    launch('develop',approved_src)
+    card=read(folder/'design.json') if (folder/'design.json').exists() else {}
+    if not card and (folder/'clay.json').exists():
+        card=read(folder/'clay.json').get('card',{})
+    finish=profile(args.surface,card)
+    launch('develop',approved_src,surface=finish)
     src=root/'character.blend'
     design=read(root/'design.json')
     views=['hero','front','side','back','wave','blink']
@@ -224,7 +225,17 @@ def develop(folder, approved_src, head):
         views+=['face','profile','bust']
         if 'sculpt' in design:
             views.append('halfblink')
+    if finish!='palette':
+        launch('paint-check',src)
+        views+=['cloth','fringe']
     launch('portraits',src,views=views,size=args.size,samples=args.samples,export=True)
+    if finish!='palette':
+        comparisons=['neutral','checker']
+        launch('portraits',src,views=comparisons,size=args.size,samples=args.samples,comparison=True)
+        views+=comparisons
+        glb=root/'character.glb'
+        write(root/'surface-audit.json',dict(status='pass',blend_sha256=sha(src),glb_sha256=sha(glb),
+            reopened=read(root/'reopened-surface.json'),glb=inspect_glb(glb,read(root/'paint.json'))))
     for view in views:
         need((root/(view+'.png')).stat().st_size>3000,'Incomplete view '+view)
     validate_export(src,design)
@@ -234,7 +245,7 @@ def develop(folder, approved_src, head):
     measured=read(root/'proportions.json') if (root/'proportions.json').exists() else None
     report=dict(views=views,measurements=reviewed_size(design,approved,measured),source_sha256=original,
                 rig='pass',wave='pass',blink='pass',restored='pass',art_review='pending',
-                delivery='pending',scope='material and exchange candidates')
+                delivery='pending',scope='material and exchange candidates',surface=finish)
     write(root/'report.json',report)
     quality.start(root,src,report,dict(folder=quality.label(folder,root),head=head))
     import gallery
@@ -420,6 +431,7 @@ def main():
         if cmd=='replay':
             p.add_argument('--base',required=True,type=Path)
             p.add_argument('--edit',required=True,type=Path)
+        if cmd=='develop':p.add_argument('--surface',choices=['auto','palette','satin','plum'],default='auto')
         if cmd=='wardrobe':p.add_argument('--palette',choices=['midnight','apricot'],default='midnight')
         if cmd=='create':
             p.add_argument('--diagnostics',action='store_true',help='Also run a neutral GLB rig check')

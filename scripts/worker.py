@@ -132,6 +132,76 @@ def probe():
     S.frame_set(1)
     return report
 def V0():return Vector((0,0,0))
+def master_state(capture=False):
+    """The surface pass may change materials, UVs and seams only."""
+    import numpy as np
+    result=snapshot()
+    result.pop('materials')
+    result.pop('images')
+    for obj in result['objects'].values():
+        obj.pop('slots',None)
+        obj.pop('uv',None)
+    body=S.objects.get('SM_Body')
+    if body and body.modifiers[0].type=='MULTIRES':
+        from sculpt_review import valid_stack
+        if not valid_stack(body):raise ValueError('Changed sculpt stack')
+        import highform
+        first=S.frame_current
+        S.frame_set(1)
+        mod=body.modifiers[0]
+        level=mod.levels
+        try:
+            mod.levels=3
+            p=highform.coords(highform.evaluated(body).data)
+            if not np.isfinite(p).all():raise ValueError('Invalid high surface')
+            # Re-evaluating subdivision after adding UVs changes float rounding.
+            # Compare every point against the original, not a quantized sample.
+            ref=root/'high-reference.npy'
+            if capture:
+                with ref.open('xb') as temp:np.save(temp,p,allow_pickle=False)
+            else:
+                with ref.open('rb') as temp:before=np.load(temp,allow_pickle=False)
+                if before.shape!=p.shape:raise ValueError('High surface length changed')
+                error=float(np.max(np.linalg.norm(p-before,axis=1)))*1000
+                if not math.isfinite(error) or error>.005:raise ValueError('High surface moved '+str(error))
+                write('high-error.json',dict(vertices=len(p),max_mm=error,tolerance_mm=.005))
+                ref.unlink()
+            result['high']=dict(vertices=len(p))
+        finally:
+            mod.levels=level
+            S.frame_set(first)
+    return hashlib.sha256(json.dumps(result,sort_keys=True).encode('utf8')).hexdigest()
+
+
+def paint_reopen():
+    import uvmap
+    info=json.loads((root/'paint.json').read_text('utf8'))
+    parts={o.name:o for o in S.objects if o.type=='MESH' and o.find_armature()}
+    if master_state()!=info['master']:
+        raise ValueError('Shape, skeleton or original action changed while painting')
+    if parts.keys()!=info['charts'].keys():raise ValueError('Surface pieces changed')
+    for name,o in parts.items():
+        actual=uvmap.inspect(o)
+        if actual['sha256']!=info['charts'][name]['sha256']:
+            raise ValueError('UV changed '+name)
+    textured=0
+    for entry in info['textures'].values():
+        m=D.materials[entry['material']]
+        node=m.node_tree.nodes['Base colour']
+        bs=m.node_tree.nodes['Principled BSDF']
+        image=node.image
+        if (not image or not image.packed_file or hashlib.sha256(image.packed_file.data).hexdigest()!=entry['sha256']
+            or not bs.inputs['Base Color'].is_linked or bs.inputs['Base Color'].links[0].from_node!=node
+            or node.inputs[0].links[0].from_node.uv_map!=uvmap.LAYER):
+            raise ValueError('Texture changed '+entry['material'])
+        for name in entry['objects']:
+            if parts[name].material_slots[0].material!=m:raise ValueError('Texture target changed '+name)
+            textured+=1
+    high=root/'high-error.json'
+    return dict(status='pass',preserved=True,objects=len(parts),textured=textured,
+                high=json.loads(high.read_text('utf8')) if high.is_file() else None)
+
+
 def render(shots):
     import sample
     for n,view,f in shots:
@@ -219,8 +289,16 @@ if op=='clay':
 elif op=='develop':
     import clay
     write('design.json',json.loads(S['design']))
+    profile=cfg.get('surface','palette')
+    if profile!='palette':
+        original=master_state(capture=True)
     write('palette.json',dict(slots=clay.restore_palette()))
+    if profile!='palette':
+        import pigment
+        write('paint.json',dict(pigment.assign(root,profile),master=original))
     save('character.blend')
+elif op=='paint-check':
+    write('reopened-surface.json',paint_reopen())
 elif op=='compact':
     import compact
     write('pieces.json',compact.merge())
@@ -238,7 +316,7 @@ elif op=='wardrobe-review':
     wardrobe_review()
 elif op=='surfaces':
     import surfaces
-    write('surfaces.json',surfaces.check(cfg['glb']))
+    write('surfaces.json',surfaces.check(cfg['glb'],root))
 elif op in ('rig-source','rig-import'):
     from rig_audit import collect
     if op=='rig-import' and b.ops.import_scene.gltf(filepath=src)!={'FINISHED'}:
@@ -277,11 +355,17 @@ elif op=='portraits':
     if S.get('atelier_clay') and (not cfg.get('diagnostics') or cfg.get('views')):
         raise ValueError('Pending white model is only available for neutral diagnostics')
     import couture
-    if S.get('atelier_anime') and 'SM_Face' in S.objects and 'SM_Sole.L' in S.objects and not cfg.get('diagnostics'):
+    if S.get('atelier_anime') and 'SM_Face' in S.objects and 'SM_Sole.L' in S.objects and not cfg.get('diagnostics') and not cfg.get('comparison'):
         import figure
         write('proportions.json',figure.measurements())
     for n in cfg['views']:
-        couture.view(n)
+        if n in ('neutral','checker'):
+            import pigment
+            if n=='neutral':pigment.neutral()
+            else:pigment.checker()
+            couture.view('front')
+        else:
+            couture.view(n)
         S.frame_set({'wave':23,'blink':19,'halfblink':17}.get(n,1),subframe=.5 if n=='halfblink' else 0)
         S.render.resolution_x=cfg['size']
         S.render.resolution_y=int(cfg['size']*1.2)
@@ -293,7 +377,10 @@ elif op=='portraits':
         from mesh_review import pixels
         pixels(S.render.filepath)
     S.frame_set(1)
-    if cfg.get('export'):export('character.glb')
+    if cfg.get('export'):
+        if 'checker' in cfg['views'] or 'neutral' in cfg['views']:
+            raise ValueError('Use a clean scene for export')
+        export('character.glb')
 elif op=='base':
     import sample
     sample.base()

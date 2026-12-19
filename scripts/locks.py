@@ -28,6 +28,8 @@ def hair(card):
     direction=-1 if part<0 else 1
     part=abs(part)
     size=1+.52*(volume-1)
+    # Keep the supporting shell above the scalp while the loose locks vary.
+    cap_size=max(.994,min(1.021,size))
     # Undercut shell. A swept hairline stays clear of the brow and ears.
     collection('03   HAIR  |  Crown')
     rows=[]
@@ -40,9 +42,14 @@ def hair(card):
             end=1.27+.465*sin(a)**2+1.16*max(0,-cf)-.055*sin(3*a+.3)
             h=.009+(end-.009)*t
             r=1+.014*sin(12*a+.6*h)*sin(h)
-            x=.392*sin(a)*sin(h)*size*r
-            y=.034-(.451 if cf<0 else .430)*cf*sin(h)*size*r
-            row.append((x,y,C+.515+.536*cos(h)*size))
+            x=.392*sin(a)*sin(h)*cap_size*r
+            y=.034-(.451 if cf<0 else .430)*cf*sin(h)*cap_size*r
+            z=.515+.536*cos(h)*cap_size
+            side=max(0.,min(1.,(y+.28)/.36))
+            up=max(0.,min(1.,(z-.42)/.3))
+            expand=.06*(.26+.74*side)*up
+            row.append((x*(1+expand),.034+(y-.034)*(1+expand),
+                        C+.515+(z-.515)*(1+.68*expand)))
         rows.append(row[::-1])
     if relief:
         # Carry the hairline up inside the scalp. Capping the non-planar

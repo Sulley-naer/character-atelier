@@ -229,6 +229,7 @@ def review(cfg, folder):
     if atelier and selected is None and (S.get('atelier_construction') or 'construction' in card):
         from construction_review import Inspection
         report['construction_required']=True
+        report['crown_required']=True
         inspection=Inspection(mesh,card)
         report['construction']=inspection.data
         if 'relief' in card or S.get('atelier_construction') in ('0.9','0.10'):

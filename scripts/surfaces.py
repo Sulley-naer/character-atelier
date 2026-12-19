@@ -1,4 +1,6 @@
 """Compare evaluated world positions in the two versions of an anime mesh."""
+import tempfile
+
 import bpy
 import numpy as np
 from mathutils.kdtree import KDTree
@@ -53,7 +55,7 @@ def distance(a, b):
     return max(directed_distance(a, b), directed_distance(b, a))
 
 
-def check(glb):
+def check(glb,folder=None):
     scene = bpy.context.scene
     objects = meshes()
     digits = ('thumb', 'index', 'middle', 'ring', 'little')
@@ -62,26 +64,47 @@ def check(glb):
             for v in o.data.vertices for g in v.groups if g.weight > .05}
     weighted = len(fingers & used)
     first = scene.frame_start
-    samples = [sample(objects, frame) for frame in range(first, scene.frame_end + 1)]
-    bpy.ops.wm.read_factory_settings(use_empty=True)
-    if bpy.ops.import_scene.gltf(filepath=glb) != {'FINISHED'}:
-        raise RuntimeError('Unable to import GLB')
-    imported = meshes()
-    if imported.keys() != samples[0].keys() or len(bpy.data.actions) != 1:
-        raise ValueError('Unexpected mesh or action set')
-    start, end = map(round, bpy.data.actions[0].frame_range)
-    if end - start + 1 != len(samples):
-        raise ValueError('Frame count changed')
-    peak, worst = 0, None
-    for index, expected in enumerate(samples):
-        actual = sample(imported, start + index)
-        for name, points in expected.items():
-            delta = distance(points, actual[name])
-            if delta > peak:
-                peak, worst = delta, [name, first + index]
+    count=scene.frame_end-first+1
+    if count<1:
+        raise ValueError('Invalid source frame range')
+    # Retain a single frame in RAM. The temporary buffer lives in the job
+    # directory and closes on success, import failure and validation errors.
+    with tempfile.TemporaryFile(dir=folder) as cache:
+        lengths={}
+        for frame in range(first,first+count):
+            data=sample(objects,frame)
+            sizes={name:len(points) for name,points in data.items()}
+            if frame==first:
+                lengths=sizes
+            if lengths!=sizes:
+                raise ValueError('Animated topology cannot be compared by skin')
+            for name in lengths:
+                cache.write(np.ascontiguousarray(data[name],dtype='<f8').tobytes())
+            del data
+        size=cache.tell()
+        cache.seek(0)
+        bpy.ops.wm.read_factory_settings(use_empty=True)
+        if bpy.ops.import_scene.gltf(filepath=glb) != {'FINISHED'}:
+            raise RuntimeError('Unable to import GLB')
+        imported = meshes()
+        if imported.keys()!=lengths.keys() or len(bpy.data.actions)!=1:
+            raise ValueError('Unexpected mesh or action set')
+        start,end=map(round,bpy.data.actions[0].frame_range)
+        if end-start+1!=count:
+            raise ValueError('Frame count changed')
+        peak,worst=0,None
+        for index in range(count):
+            actual=sample(imported,start+index)
+            for name,n in lengths.items():
+                points=np.frombuffer(cache.read(n*24),dtype='<f8').reshape(n,3)
+                delta=distance(points,actual[name])
+                if delta>peak:
+                    peak,worst=delta,[name,first+index]
+        if cache.tell()!=size:
+            raise ValueError('Unexpected coordinate cache length')
     passed = peak <= POSITION_EPS and weighted == len(fingers)
     return dict(status='pass' if passed else 'fail', blender=bpy.app.version_string,
-                frames=len(samples), weighted_finger_bones=weighted, skinned_meshes=len(imported),
-                vertices_per_frame=sum(map(len, samples[0].values())), max_observed_distance_m=peak,
-                mesh_and_frame=worst, tolerance_m=POSITION_EPS,
+                frames=count, weighted_finger_bones=weighted, skinned_meshes=len(imported),
+                vertices_per_frame=sum(lengths.values()), max_observed_distance_m=peak,
+                temporary_bytes=size, mesh_and_frame=worst, tolerance_m=POSITION_EPS,
                 scope='Evaluated world positions by index or bidirectional nearest point per mesh. No topology or collision tests.')

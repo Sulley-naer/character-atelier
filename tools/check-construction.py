@@ -18,7 +18,7 @@ def check(root,case,card):
     subprocess.run([sys.executable,'-B','-X','utf8',str(SCRIPTS/'atelier.py'),
                     'create',str(path),'--no-render','--out',str(result)],check=True)
     info=quality.read(result/'clay.json')
-    problems=quality.construction_blockers(info['construction'])
+    problems=quality.construction_blockers(info['construction'],crown=True)
     if 'relief' in card:
         problems.extend(sculpt_review.issues(info.get('relief'),sum(info['construction']['parts'].values())))
     if 'relief' in card and 'grip' not in info['construction']['poses']:
@@ -31,7 +31,7 @@ def check(root,case,card):
         raise RuntimeError(f'{case} had incomplete visual evidence or an unexpected export')
     seams={k:row['armholes'] for k,row in info['construction']['poses'].items()}
     if 'relief' in card:
-        return dict(armholes=seams,sculpt=info['relief'])
+        return dict(armholes=seams,sculpt=info['relief'],coverage=info['construction']['coverage'])
     return seams
 
 

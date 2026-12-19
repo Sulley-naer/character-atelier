@@ -1,10 +1,10 @@
-# 本地执行与复核 · v0.10.0
+# 本地执行与复核 · v0.11.0
 
 本版测试组合为 Windows、Python 3.10 以上标准库、Blender 5.3.1 和 Blender 自带的 glTF 导入导出功能。示例使用 Cycles CPU，不需要外部账号。在技能文件夹中调用以下命令。优先传 --blender 指向可执行文件，也可设置进程环境变量 BLENDER_EXE，或从 PATH 查找 Blender。每个 --out 必须指向全新、可写、非技能目录的路径，避免覆盖。
 
 ## 白模先行与分阶段验收
 
-0.10 延续分阶段验收。旧卡继续可用，`create` 现在默认保存白模工程和检查视图。原有的彩图与导出流程移到 `develop`。预设的骨架、基础动作、服装及色板数据用于早期验证，精修前只显示统一灰色。原画仍可按旧卡打包。生成网格与真实的雕刻、布线、材质制作各自验收。
+0.11 延续分阶段验收。旧卡继续可用，`create` 现在默认保存白模工程和检查视图。原有的彩图与导出流程移到 `develop`。预设的骨架、基础动作、服装及色板数据用于早期验证，精修前只显示统一灰色。原画仍可按旧卡打包。生成网格与真实的雕刻、布线、材质制作各自验收。
 
 ```powershell
 python -X utf8 scripts/atelier.py create references/kaito-09.json --out ../review/kaito09 --size 900 --samples 12
@@ -54,6 +54,21 @@ python -X utf8 scripts/atelier.py develop ../review/kaito09 --out ../review/kait
 python -X utf8 scripts/quality.py status ../review/kaito-color
 ```
 
+### 分件展开与日本动画风格上色
+
+先执行 `quality.py status`。只有前三项复核齐全，才在新目录开发材质。例如下方两份白模须已按上节实际复核。
+
+```powershell
+python -X utf8 scripts/atelier.py develop ../review/ruri --surface plum --out ../review/ruri-paint --size 1024 --samples 16
+python -X utf8 scripts/atelier.py develop ../review/itsuki --surface satin --out ../review/itsuki-paint --size 1024 --samples 16
+```
+
+- `auto` 对带 silhouette 的交领长裙用 plum，其他带 silhouette 的卡用 satin。更早的卡沿用 palette。satin 为素色织物，plum 增加梅花与流风印纹。两者要求 anime 和 construction。手改过 UV 或接缝时自动展开会停止，用 `--surface palette` 保留已有展开并另做材质。普通 Q 版用 palette。
+- 每个蒙皮件单独占用 0 至 1 的坐标范围。衣片外层、内衬和边缘分开，人体和裤装分区投影。不同对象可重复使用同一张图，例如成组发束。检查 `paint.json` 中各件的三角形、拉伸比、覆盖率与接缝，重点看发尖、指缝和细边。面积过小、越界或正面积重叠会导致失败。数值检查不替代棋盘图和实际花纹检查。
+- `textures` 保留 512 至 2048 像素的基础色 PNG，并打包进母版及交换文件。脸、虹膜、发束和袖片等使用贴图，其他件可只用色板。梳理过的三段光影与反射保留在 Blender。GLB 使用可交换的基础色、金属度与粗糙度。没有烘焙高雕法线，也不提供全角色共用的单一图集。梅花遮罩 `assets/wind-plum.png` 是为这套模板生成的原创黑白纹样，运行时只读取本地素材。
+- 核对 `cloth` 袖口与裙摆、`fringe` 发根与发饰、`neutral` 中性光和 `checker` 棋盘。若上色暴露头皮、穿插或比例失衡，应退回白模。新版白模的 `construction.coverage` 沿中性头部的径向检查头顶和后脑，要求发壳外沿至少高于采样点 0.004 个头高，额前、鬓角和发束叠放仍需看图。
+- `surface-audit.json` 记录母版重开、交换文件和内嵌贴图检查。保留各目录的相对位置，核对用户确认范围和实际动作后再写最后三项审阅。后续手改需要重新验证。
+
 ### 复查已有工程
 
 ```powershell
@@ -61,7 +76,7 @@ python -X utf8 scripts/atelier.py clay ../review/edited.blend --out ../review/cl
 python -X utf8 scripts/atelier.py clay ../review/other.blend --out ../review/clay03 --collection "Character" --face-object "Head" --rest-frame 1 --motion-frame 24
 ```
 
-独立进程禁用自动运行。在内存中换中性灯光和材质，保留原件。优先使用打包完整、没有外链的可信副本。普通工程手工指定面部网格、动作帧和角色集合，避免舞台或其他人物影响构图。常规工程未指定面部时按上方区域估算特写，未指定动作时只出静态图。透明贴片会按实体显示，实例、体积、隐藏件、未打包的外部资源和依赖脚本的变形需要单独核对。普通文件只支持白模审阅。只有 0.7 至 0.10 生成、保留原始色板标记和完整模板结构的白模才支持自动启色。局部集合预览不能代表整个角色。已配色的旧版分件工程可沿用原有局改、换装和合并命令。
+独立进程禁用自动运行。在内存中换中性灯光和材质，保留原件。优先使用打包完整、没有外链的可信副本。普通工程手工指定面部网格、动作帧和角色集合，避免舞台或其他人物影响构图。常规工程未指定面部时按上方区域估算特写，未指定动作时只出静态图。透明贴片会按实体显示，实例、体积、隐藏件、未打包的外部资源和依赖脚本的变形需要单独核对。普通文件只支持白模审阅。只有 0.7 至 0.11 生成、保留原始色板标记和完整模板结构的白模才支持自动启色。局部集合预览不能代表整个角色。已配色的旧版分件工程可沿用原有局改、换装和合并命令。
 
 ## 正常头身的日系角色
 
@@ -345,7 +360,7 @@ python -X utf8 scripts/test_atelier.py -v
 
 1. 另起 Blender 进程分别读取两个文件，检查骨骼层级、局部静置矩阵和每个整数帧的世界姿态、形态键数值。矩阵元素与形态键绝对误差上限为 0.0005。
 2. 核对每个蒙皮网格对应的骨骼，检查每个原始顶点有 1 到 4 个正权重且总和接近 1。把骨架切到静置状态，在起始帧读取经过修改器计算的顶点。双向匹配世界坐标和对应骨骼的权重，位置容差为 0.00001 场景单位，权重容差为 0.0001。允许缝线处重复顶点。此项不比较面连接和逐帧的变形后表面。
-3. 带 atelier_anime 标记的正常比例工程通过前两项后，额外核对逐帧变形和手指权重。每帧对同名网格比较世界坐标，序号对应失败时按双向最近点检查，距离容差 0.00001 米。30 根指骨各需至少一个权重大于 0.05 的顶点。查看 `surfaces.json` 的最大偏差、网格和帧号。检查不判断穿插和面连接。静置顶点数乘帧数超过 800 万时跳过这一项并标明 skipped，正常头身角色在 create 的诊断模式和 develop 中要求该项通过。
+3. 带 atelier_anime 标记的正常比例工程通过前两项后，额外核对逐帧变形和手指权重。每帧对同名网格比较世界坐标，序号对应失败时按双向最近点检查，距离容差 0.00001 米。30 根指骨各需至少一个权重大于 0.05 的顶点。查看 `surfaces.json` 的最大偏差、网格和帧号。检查不判断穿插和面连接。坐标逐帧写入输出目录的临时文件，约需每帧每顶点 24 字节。检查结束后自动关闭清理。正常头身角色在 create 的诊断模式和 develop 中要求该项通过。
 4. 阅读 `rig-report.json` 的 status、errors、max_abs_delta 和 skin.mismatched_meshes。两个 SHA-256 用于确认复查的文件。详细数据在 rig-source.json 和 rig-import.json。失败时保留副本排查。缺报告、非零退出或 fail 均不能判为通过。
 
 这项检查只覆盖 Blender 本机往返。交付范围为模型生成与文件检查，不要求安装或运行游戏引擎。

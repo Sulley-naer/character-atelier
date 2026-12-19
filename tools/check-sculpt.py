@@ -105,7 +105,7 @@ def run(folder):
     scene.objects['SM_Sleeve.L'].location.x+=.004
     scene.objects['SM_Front.R'].location.y+=.029
     bpy.context.view_layer.update()
-    damaged=construction_review.Inspection(parts,json.loads(scene['design']))
+    damaged=construction_review.Inspection(list(scene.objects),json.loads(scene['design']))
     damaged.check('rest')
     pose=damaged.data['poses']['rest']
     check(pose['armholes']['L']['max_mm']>3.95 and pose['hits'] and

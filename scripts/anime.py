@@ -62,12 +62,14 @@ def view(key):
     h=S['height_m']
     head=h/S['head_count']
     angle,el,scale={'hero':(15,.041,1.139),'front':(0,0,1.117),'side':(90,0,1.117),
-        'back':(180,0,1.117),'wave':(-9,.025,1.14),'blink':(0,0,.30),
+        'back':(180,0,1.117),'cloth':(6,.02,.521),'fringe':(-34,.04,.34),'wave':(-9,.025,1.14),'blink':(0,0,.30),
         'halfblink':(0,0,.30),'face':(11,.015,.32),'profile':(75,.0,.32),'bust':(-12,.047,.542)}[key]
     cam=S.camera
     cam.data.type='ORTHO'
     cam.data.ortho_scale=h*scale
     z=h*.5 if scale>1 else h-head*(1.34 if key=='bust' else .78)
+    if key=='cloth':z=h*.523
+    if key=='fringe':z=h-.49*head
     ctr=V((0,0,z))
     cam.location=ctr+7*V((sin(radians(angle)),-cos(radians(angle)),el))
     cam.rotation_euler=(ctr-cam.location).to_track_quat('-Z','Y').to_euler()

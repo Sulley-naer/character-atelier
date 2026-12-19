@@ -9,6 +9,75 @@ from rig_audit import compare
 from atelier import compare_base, grouped_reference, protected_delta, replay_value
 
 
+class SurfaceProofTest(unittest.TestCase):
+    def setUp(self):
+        import surface_review,hashlib,struct
+        self.module=surface_review
+        tmp=tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.folder=Path(tmp.name)
+        (self.folder/'textures').mkdir()
+        png=b'\x89PNG\r\n\x1a\n'+bytes(8)+struct.pack('>II',512,512)
+        zones=dict(Portrait='SM_Face',Lock='SM_Pony',Crown='SM_Crown',Iris='SM_Iris.L',
+                   Halo='SM_Halo.L',SleeveL='SM_Sleeve.L',SleeveR='SM_Sleeve.R')
+        textures={}
+        for zone,name in zones.items():
+            target='textures/AT_'+zone+'.png'
+            (self.folder/target).write_bytes(png)
+            textures[zone]=dict(objects=[name],sha256=hashlib.sha256(png).hexdigest(),
+                                size=[512,512],file=target)
+        names=set(zones.values())|surface_review.ESSENTIAL
+        charts={k:dict(collapsed=0,overlap_pairs=0,charts=1,triangles=4,coverage=.36,
+                       stretch_median=1.15,stretch_p95=1.91) for k in names}
+        self.record=dict(schema='atelier-surface-1',status='pass',profile='satin',
+                         charts=charts,textures=textures,objects=len(charts),textured=len(textures))
+
+    def test_auto_surface_keeps_old_cards(self):
+        select=self.module.profile
+        self.assertEqual(select('auto',{}),'palette')
+        self.assertEqual(select('auto',{'construction':{}}),'palette')
+        self.assertEqual(select('auto',dict(silhouette={},outfit='haori')),'plum')
+        self.assertEqual(select('auto',dict(silhouette={},outfit='gi')),'satin')
+        self.assertEqual(select('satin',dict(style='anime',construction={})),'satin')
+        for name in ('plum','broken','satin'):
+            with self.assertRaises(ValueError):select(name,{'style':'chibi'})
+
+    def test_modified_texture(self):
+        files=self.module.image_files(self.folder,self.record)
+        self.assertEqual(len(files),7)
+        files[0].write_bytes(b'changed')
+        with self.assertRaisesRegex(ValueError,'Texture changed'):
+            self.module.image_files(self.folder,self.record)
+
+    def test_reject_degenerate_uv_or_missing_target(self):
+        for settings in [dict(collapsed=1),dict(overlap_pairs=7),dict(triangles=0),dict(coverage=0),
+                         dict(stretch_p95=float('nan')),dict(stretch_median=.82)]:
+            row=copy.deepcopy(self.record)
+            row['charts']['SM_Face'].update(settings)
+            with self.assertRaisesRegex(ValueError,'UV check'):
+                self.module.image_files(self.folder,row)
+        self.record['textures']['Lock']['objects']=['SM_Face']
+        with self.assertRaisesRegex(ValueError,'texture targets'):
+            self.module.image_files(self.folder,self.record)
+
+    def test_block_unknown_relative_path(self):
+        self.record['textures']['Crown']['file']='../changed.png'
+        with self.assertRaisesRegex(ValueError,'texture name'):
+            self.module.image_files(self.folder,self.record)
+
+    def test_reject_malformed_glb_buffer(self):
+        import struct
+        p=self.folder/'asset.glb'
+        head=b'{"buffers":[{"byteLength":3,"uri":"file.png"}]}'
+        p.write_bytes(struct.pack('<4sIII4s',b'glTF',2,31+len(head),len(head),b'JSON')+head+
+                      struct.pack('<I4s',3,b'BIN\0')+b'123')
+        with self.assertRaisesRegex(ValueError,'External buffer'):
+            self.module.read_glb(p)
+        p.write_bytes(p.read_bytes()[:-1])
+        with self.assertRaisesRegex(ValueError,'Bad GLB'):
+            self.module.read_glb(p)
+
+
 class ShapeAndFitTest(unittest.TestCase):
     def setUp(self):
         import calibrate
@@ -520,6 +589,16 @@ class ConstructionTest(unittest.TestCase):
             profiles.append(latest.pop('relief'))
             self.assertEqual(latest,example('08'))
         self.assertEqual(len({tuple(x.values()) for x in profiles}),4)
+
+    def test_scalp_coverage(self):
+        from construction_review import coverage_ok,COVERAGE
+        intact=dict(samples=4883,uncovered=0,minimum_heads=.011,required_heads=COVERAGE)
+        self.assertTrue(coverage_ok(intact))
+        for issue in (dict(samples=0),dict(samples=True),dict(minimum_heads=float('nan')),
+                      dict(minimum_heads=.00399),dict(minimum_heads=1),dict(uncovered=17),
+                      dict(uncovered=False),dict(required_heads=.001)):
+            self.assertFalse(coverage_ok(dict(intact,**issue)))
+        self.assertFalse(coverage_ok(None))
 
     def test_construction_limits(self):
         from design import CONSTRUCTION

@@ -1,5 +1,5 @@
 interface:
   display_name: "角色制作工坊"
-  short_description: "根据原画标定比例，用 Blender 制作日系角色白模、高雕和独立服装，复核动作"
+  short_description: "根据原画标定比例，用 Blender 制作日系角色白模、高雕和独立服装，验收后展开 UV、上色并复核动作"
   default_prompt: "请用 $character-atelier 根据我的三视图选择合适的头身比例并制作日系角色，保留标志性特征，先给我看多角度白模、人体高雕与光滑底面对照，再检查袖口、发束、半握手和挥手。确认造型前保持白模。"
   brand_color: "#136A70"

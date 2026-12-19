@@ -169,10 +169,52 @@ def surface_sample(objects):
     return dict(meshes=len(trees),pairs=checks,hits=hits,armholes=armhole_gaps(objects,seams))
 
 
+COVERAGE=.004
+
+
+def crown_coverage(objects,card):
+    """Measure the radial shell clearance in head lengths on the neutral base."""
+    from mathutils import Vector
+    from mathutils.bvhtree import BVHTree
+    parts={o.name:o for o in objects}
+    face=parts.get('SM_Face')
+    cap=parts.get('SM_Crown')
+    if face is None or cap is None or not cap.data.polygons:
+        return {}
+    unit=card['height_cm']*.01/card['heads']
+    chin=unit*(card['heads']-1)
+    center=Vector((0,.034*unit,chin+.515*unit))
+    tree=BVHTree.FromPolygons([cap.matrix_world@v.co for v in cap.data.vertices],
+                             [p.vertices[:] for p in cap.data.polygons])
+    margins=[]
+    for v in face.data.vertices:
+        point=face.matrix_world@v.co
+        z=(point.z-chin)/unit
+        # Exclude the forehead, hairline and exposed neckline.
+        if z<.75 and not (point.y>.12*unit and z>.49):
+            continue
+        radial=(point-center).normalized()
+        hit=tree.ray_cast(center+radial*unit,-radial,unit)
+        margins.append((unit-hit[3]-(point-center).length)/unit if hit[0] is not None else -1.)
+    return dict(samples=len(margins),uncovered=sum(x<COVERAGE for x in margins),
+                minimum_heads=round(min(margins,default=-1.),7),required_heads=COVERAGE)
+
+
+def coverage_ok(record):
+    return (isinstance(record,dict) and type(record.get('samples')) is int and record['samples']>0
+            and type(record.get('uncovered')) is int and record['uncovered']==0
+            and record.get('required_heads')==COVERAGE
+            and type(record.get('minimum_heads')) in (int,float)
+            and COVERAGE<=record['minimum_heads']<1)
+
+
 class Inspection:
     def __init__(self,objects,card):
         self.objects=[o for o in objects if o.get('atelier_role')]
         self.data=inventory(self.objects,card)
+        self.data['coverage']=crown_coverage(objects,card)
+        if not coverage_ok(self.data['coverage']):
+            self.data['blockers'].append(['SM_Crown','scalp_coverage'])
         self.data['seam_limit_mm']=SEAM_LIMIT_MM
         self.data.update(status='fail' if self.data['blockers'] else 'pass',poses={},
                          scope=('Evaluated tagged meshes only. Non-adjacent self intersections, '

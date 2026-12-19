@@ -94,6 +94,9 @@ def start(folder, source, report, prior=None):
         for name in ['proportions.json','surfaces.json']:
             if (folder/name).exists():
                 files.append(folder/name)
+    if prior and report.get('surface','palette')!='palette':
+        from surface_review import validate
+        files.extend(validate(folder,read(folder/'paint.json'),report))
     files.extend(folder/(view+'.png') for view in report['views'])
     snap = dict(schema=SCHEMA, source=label(source,folder), prior=prior,
                 evidence=fingerprint(folder,files), stages={
@@ -122,15 +125,17 @@ CORE_BLINK = {'SM_'+part+'.'+side for side in ('L','R')
               for part in ('White','Eye','Iris','Pupil','Lash','Wing')}
 
 
-def construction_blockers(record, diagnostics=False):
+def construction_blockers(record, diagnostics=False, crown=False):
     """Validate the samples independently of the worker's summary verdict."""
     from math import isfinite
-    from construction_review import CORE,LOWER,SEAM_LIMIT_MM,seams_ok
+    from construction_review import CORE,LOWER,SEAM_LIMIT_MM,seams_ok,coverage_ok
     if not isinstance(record,dict):
         return ['缺少白模结构检查记录']
     issues=[]
     if record.get('status')!='pass' or record.get('blockers')!=[]:
         issues.append('结构检查失败，请检查 clay.json 中的 construction.blockers 和各姿势的 hits')
+    if (crown or 'coverage' in record) and not coverage_ok(record.get('coverage')):
+        issues.append('头顶或后脑发壳覆盖不足，检查发量和发际线')
     parts=record.get('parts')
     spans=record.get('paired_span_mm')
     def span_ok(span):
@@ -183,7 +188,7 @@ def clay_blockers(info, *, constructed=False, diagnostics=False, relief=False):
     if constructed or 'construction' in info:
         from construction_review import VIEWS
         required |= VIEWS
-        issues.extend(construction_blockers(info.get('construction'), diagnostics))
+        issues.extend(construction_blockers(info.get('construction'), diagnostics, info.get('crown_required')))
     missing = required - set(views)
     if missing:
         issues.append('缺少检查视图 ' + ', '.join(sorted(missing)))
@@ -242,6 +247,10 @@ def state(folder, *, parent=False):
                 'Proportions differ from approved master')
         require('palette.json' in snap['evidence'] and report.get('rig')=='pass','Missing technical evidence')
         require({'front','side','back','hero','blink','wave'} <= set(report['views']),'Incomplete color views')
+        if report.get('surface','palette')!='palette':
+            from surface_review import validate
+            for path in validate(folder,read(folder/'paint.json'),report):
+                require(label(path,folder) in snap['evidence'],'Untracked texture or audit')
         reviews = p['reviews'].copy()
         stages = ORDER[3:]
         ready = True
