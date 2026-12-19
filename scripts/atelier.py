@@ -175,6 +175,9 @@ def clay_job(src, design=None):
     report=dict(views=views,measurements=measure,blend_sha256=before,
                 scope='clay review only',art_review='pending',rig='untested',delivery='pending',
                 geometry=info['geometry']['status'])
+    if 'blink_geometry' in info:
+        report['blink_geometry']=info['blink_geometry']['status']
+        report['blink_protocol']=info['blink_geometry']['schema']
     if 'construction' in info:
         report['construction']=info['construction']['status']
     if 'relief' in info:
@@ -225,6 +228,8 @@ def develop(folder, approved_src, head):
         views+=['face','profile','bust']
         if 'sculpt' in design:
             views.append('halfblink')
+    elif 'blink_geometry' in read(folder/'clay.json'):
+        views+=['face','halfblink','profile']
     if finish!='palette':
         launch('paint-check',src)
         views+=['cloth','fringe']

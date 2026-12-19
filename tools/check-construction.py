@@ -19,6 +19,9 @@ def check(root,case,card):
                     'create',str(path),'--no-render','--out',str(result)],check=True)
     info=quality.read(result/'clay.json')
     problems=quality.construction_blockers(info['construction'],crown=True)
+    if 'sculpt' in card:
+        import blink_review
+        problems.extend(blink_review.issues(info.get('blink_geometry')))
     if 'portrait' in card:
         import portrait_review
         problems.extend(portrait_review.issues(info.get('portrait'),card['pin']))

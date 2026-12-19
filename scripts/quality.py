@@ -171,6 +171,12 @@ def clay_blockers(info, *, constructed=False, diagnostics=False, relief=False):
     issues = []
     views = info['views']
     required = REQUIRED | ({'motion','blink','halfblink','bend'} if info['atelier'] else set())
+    if 'blink_geometry' in info:
+        import blink_review
+        eyes=info['blink_geometry']
+        issues.extend(blink_review.issues(eyes))
+        if not isinstance(eyes,dict) or eyes.get('status')!='pass' or eyes.get('blockers')!=[]:
+            issues.append('眨眼几何检查未通过')
     if 'portrait' in info or 'portrait_required' in info:
         import portrait_review
         required |= portrait_review.VIEWS
@@ -254,6 +260,9 @@ def state(folder, *, parent=False):
                 'Proportions differ from approved master')
         require('palette.json' in snap['evidence'] and report.get('rig')=='pass','Missing technical evidence')
         require({'front','side','back','hero','blink','wave'} <= set(report['views']),'Incomplete color views')
+        if ('blink_geometry' in read(folder/prior['folder']/'clay.json')
+                and 'design.json' in snap['evidence'] and read(folder/'design.json').get('style')=='chibi'):
+            require({'face','profile','halfblink'} <= set(report['views']), 'Incomplete chibi eye views')
         if report.get('surface','palette')!='palette':
             from surface_review import validate
             for path in validate(folder,read(folder/'paint.json'),report):
@@ -273,6 +282,12 @@ def state(folder, *, parent=False):
         relief=('relief' in report or 'relief' in info or 'relief' in design
                 or info.get('relief_required',False))
         issues = clay_blockers(info,constructed=constructed,diagnostics=report.get('rig')=='pass',relief=relief)
+        if 'blink_protocol' in report:
+            require(report['blink_protocol']==(info.get('blink_geometry') or {}).get('schema')=='atelier-aperture-2',
+                    'Missing closed-eye alignment audit')
+        if 'blink_geometry' in report or 'blink_geometry' in info:
+            require(report.get('blink_geometry') and isinstance(info.get('blink_geometry'),dict)
+                    and report['blink_geometry']==info['blink_geometry'].get('status'),'Missing eye aperture evidence')
         if 'portrait' in design and info.get('portrait_required')!=design['pin']:
             issues.append('正面眼部与发饰检查缺失或左右不符')
         if relief and isinstance(info.get('relief'),dict):
@@ -365,20 +380,8 @@ def verified_variant(folder):
     look=painted['outfit']
     require(report['paint']==layers.exchange(folder/'character.glb',painted)
             and len(look['visible'])==report['visible'],'Mismatched materials or visibility')
-    high=read(folder/'high-error.json')
-    require(high['vertices']>0 and 0<=high['max_mm']<=.005,'High sculpt changed')
-    if op=='perform':
-        contact=read(folder/'contacts.json')
-        require(contact['status']=='pass' and not contact['errors'] and len(contact['frames'])==49
-                and all(not v['hits'] and not v['high']['hits'] for v in contact['frames'].values()),
-                'Failed contact audit')
-    elif op=='jacket':
-        require(read(folder/'switch.json')['after']==look and look['state']==report['state'],
-                'Missing jacket state')
-    else:
-        review=read(folder/'review.json')
-        require(review['field_check']=='pass' and review['candidate_hash']==evidence[source]
-                and review['source_hash']==report['source_sha256'],'Missing local edit evidence')
+    import motion_review
+    motion_review.variant(folder,report,painted,rig,evidence)
     return report,look
 
 

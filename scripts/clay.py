@@ -226,6 +226,9 @@ def review(cfg, folder):
     if atelier and selected is None:
         import json
         card=json.loads(S['design'])
+        if S.get('atelier_eyes') or 'sculpt' in card:
+            import blink_review
+            report['blink_geometry']=blink_review.measure(S)
     if atelier and selected is None and (S.get('atelier_construction') or 'construction' in card):
         from construction_review import Inspection
         report['construction_required']=True

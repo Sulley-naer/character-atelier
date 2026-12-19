@@ -1,4 +1,4 @@
-# 本地执行与复核 · v0.13.0
+# 本地执行与复核 · v0.14.0
 
 本版测试组合为 Windows、Python 3.10 以上标准库、Blender 5.3.1 和 Blender 自带的 glTF 导入导出功能。示例使用 Cycles CPU，不需要外部账号。在技能文件夹中调用以下命令。优先传 --blender 指向可执行文件，也可设置进程环境变量 BLENDER_EXE，或从 PATH 查找 Blender。每个 --out 必须指向全新、可写、非技能目录的路径，避免覆盖。
 
@@ -100,6 +100,14 @@ python -X utf8 scripts/atelier.py create ../review/moon/rebuild.json --out ../re
 | `pin`、`expression` | 月牙饰在人物本人左 left、右 right 或禁用 none，微笑 smile 或安静 quiet。默认 left 和 smile |
 | `earrings`、`blush` | 耳坠 drop、耳钉 stud 或无 none，腮红线 lines 或无 none。默认 drop 和 lines |
 | `identity` | 可选对象，未填字段使用原版比例。仅限 anime |
+
+### 0.14 的半闭眼与动作检查
+
+新建 Q 版以及带 sculpt 的正常头身白模会在重开后检查双眼。查看 `clay.json` 中的 `blink_geometry`，在头部局部空间抽查第 1、17、17.5、18、19、20、20.5、21、22、49 帧的眼白、眼球轮廓、虹膜与瞳孔。每层应在脸部曲面前，投影面积随闭眼权重收拢。核对 `face`、`halfblink`、`blink` 和 `profile`，特别留意高光、睫毛和头发的遮挡。这里只检查模板的分层眼片，无法判断写实眼球或其他眨眼系统。
+
+旧版 Q 版工程可保留原造型继续编辑。升级后直接新建会使用新眼片。要更新旧人物，先备份并核对手改记录，不要用新建工程覆盖。新 Q 版经前三项选择后，develop 会生成 9 张彩图，其中包含双眼近景。基础材料仍为纯色。Q 版的头身、发型和手指能力与正常比例不同。
+
+对 perform、jacket 和带 --proof 的局改目录运行 `quality.py status`，还会直接读取 GLB 形态通道和取样时间，复核权重、露出分件、袖窿和高雕回位。仅 perform 进行新动作的两分辨率接触测试。仅在角色文件和审阅证据完全匹配时使用这些记录。
 
 ### 0.13 的面部、短发和发夹
 
@@ -408,7 +416,7 @@ python -X utf8 scripts/atelier.py compact ../review/night/character.blend --out 
 
 ```powershell
 python -X utf8 scripts/atelier.py rig-check "../review/lady01/character.blend" "../review/lady01/character.glb" --out "../review/audit01"
-python -X utf8 scripts/test_atelier.py -v
+python -X utf8 -m unittest discover -s scripts -v
 ```
 
 适用于单骨架、单个导入动作、整数帧边界、至多 600 帧的匹配工程。源工程使用当前时间轴，GLB 使用导入动作的实际范围。导入场景按 Blender 默认帧率读取，已用 24 fps 样例验证。其他帧率、重命名、合并网格或另做重定向时需另行核对。

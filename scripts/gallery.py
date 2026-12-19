@@ -118,6 +118,9 @@ def entry(folder, base):
     if info and 'meshes' in info:
         detail=[f"{info['meshes']} 个网格",f"{info['vertices']:,} 个编辑顶点",
                 f"{info['with_uv']} 个网格带 UV"]
+    if 'blink_geometry' in info:
+        eyes=info.get('blink_geometry') or {}
+        detail.append('双眼开合与贴合通过 · 10 个时点' if eyes.get('status')=='pass' else '双眼开合待复查')
     if 'construction' in info:
         record=info['construction']
         pieces=record['parts']

@@ -45,7 +45,19 @@ def main():
                 shutil.copyfile(folder/'variant.json',target/'variant.json')
         def alter(**changes):
             return lambda raw: json.dumps({**json.loads(raw),**changes}).encode()
+        def nested(*keys,value):
+            def change(raw):
+                result=row=json.loads(raw)
+                for k in keys[:-1]:
+                    row=row[k]
+                row[keys[-1]]=value
+                return json.dumps(result).encode()
+            return change
         blocked('character.glb',lambda data:data[:-1])
+        blocked('report.json',alter(morph_channels=1),True)
+        blocked('rig-report.json',nested('skin','mismatched_meshes',value={'SM_Eye.L':1}),True)
+        blocked('rig-report.json',nested('max_abs_delta','pose','error',value=.01),True)
+        blocked('painted.json',nested('outfit','jacket',value=['SM_Face']),True)
         blocked('report.json',alter(visible=1),True)
         blocked('rig-report.json',alter(bones=51),True)
         blocked('high-error.json',alter(max_mm=.2),True)
@@ -53,10 +65,23 @@ def main():
             blocked(report['views'][0]+'.png',lambda data:data[:-1])
         if report['operation']=='perform':
             blocked('contacts.json',alter(status='pass',frames={}),True)
+            frames=quality.read(folder/'contacts.json')['frames']
+            frames['50']=frames.pop('8')
+            blocked('contacts.json',alter(frames=frames),True)
+            blocked('contacts.json',nested('frames','6','armholes','L','max_mm',value=1.),True)
+            for frame,key,v in [('14','vertices',3),('15','pairs',0),('21','self_checked',False),
+                                ('23','motion_mm',0),('49','motion_mm',.1)]:
+                blocked('contacts.json',nested('frames',frame,'high',key,value=v),True)
+            blocked('performance.json',nested('curves','Smile',23,value=.9),True)
+            blocked('report.json',alter(new_channels=1),True)
         if report['operation']=='jacket':
             blocked('switch.json',alter(after={}),True)
+            blocked('switch.json',nested('before','state',value=look['state']),True)
+            blocked('switch.json',nested('before','jacket',value=[]),True)
         if report['operation'] in ('finish','replay','undo-finish'):
             blocked('review.json',alter(field_check='blocked'),True)
+            blocked('review.json',alter(target='SM_NoSuchPanel'),True)
+            blocked('review.json',alter(roughness=.227619),True)
         quality.require(quality.verified_variant(target)==(report,look),'Missing restored data')
     quality.require(quality.verified_variant(folder)==(report,look),'Input was modified')
     print(folder.name,'passed')

@@ -120,47 +120,16 @@ def rig(c):
     obj.select_set(False)
 
 
-def blink(obj, lash=False):
-    obj.shape_key_add(name='Basis')
-    key=obj.shape_key_add(name='Blink')
-    for pt in key.data:
-        x,y,z=pt.co
-        pt.co.z=2.071 + .048*(z-2.07) + (1.35 if lash else .5)*(abs(x)-.218)**2
-        if lash:
-            pt.co.z += .54*(z-2.165)
-            pt.co.y -= .01
-        else:
-            pt.co.y += .165
-    for f,k in [(1,0),(16,0),(19,1),(22,0),(49,0)]:
-        key.value=k
-        key.keyframe_insert('value',frame=f)
-
-
 def face(c):
     collection('02   FACE  |  Amber')
-    spindle('Face',[(1.788,.048,.107),(1.796,.195,.202),(1.823,.318,.322),
+    from chibi_eyes import eyes
+    skin=spindle('Face',[(1.788,.048,.107),(1.796,.195,.202),(1.823,.318,.322),
         (1.89,.457,.417),(2.015,.549,.477),(2.205,.589,.522),
         (2.45,.58,.536),(2.76,.48,.45),(2.903,.245,.24),(2.929,.05,.05)],'skin',H,sub=2)
+    eyes(skin,c['eye_scale'])
     for s,t in SIDES:
         oval('Ear'+t,(s*.557,-.014,2.077),(.074,.052,.105),'skin')
         oval('EarRose'+t,(s*.586,-.055,2.072),(.029,.018,.055),'Blush')
-        size=c['eye_scale']
-        for n,x,y,z,a,d,h,mat in [
-            ('White',.226,-.448,2.066,.14,.035,.09,'Ivory'),
-            ('Eye',.224,-.478,2.071,.096,.022,.099,'Ink'),
-            ('Iris',.224,-.492,2.067,.081,.019,.09,'eyes'),
-            ('Honey',.224,-.505,2.033,.066,.012,.052,'Amber'),
-            ('Pupil',.224,-.516,2.082,.030,.008,.053,'Ink'),
-            ('Gleam',.224,-.522,2.027,.017,.007,.023,'gold'),
-            ('Star',.196,-.528,2.114,.017,.006,.019,'Ivory'),
-            ('Dot',.269,-.5,2.044,.01,.007,.011,'Ivory')]:
-            blink(oval(n+t,(x*s,y,z),(a*size,d,h*size),mat,H,N=28,tilt=s*.34))
-        def line(n,points,r,mat):
-            return path(n+t,[(s*x,y,z,k) for x,y,z,k in points],r,mat)
-        blink(line('Lash',[(.088,-.505,2.105,.08),(.152,-.526,2.157,.76),
-              (.24,-.506,2.173,1),(.327,-.464,2.158,.91),(.389,-.438,2.189,.03)],.017,'Ink'),True)
-        blink(line('Wing',[(.288,-.476,2.159,1),(.352,-.456,2.155,.72),(.38,-.447,2.164,.02)],.012,'Ink'),True)
-        line('Brow',[(.111,-.519,2.251,.14),(.218,-.492,2.298,1),(.329,-.438,2.299,.1)],.009,'Cinnamon')
         oval('Blush'+t,(s*.335,-.356,1.964),(.087,.014,.029),'Blush',H,tilt=s*.64)
     pts=[(-.048,-.422,1.924,.16),(-.024,-.425,1.917,1),(0,-.426,1.924,.8),(.024,-.425,1.917,1),(.048,-.422,1.924,.16)]
     pts=[(x,y-.004,z+abs(x)*.19,w) for x,y,z,w in pts]
@@ -420,6 +389,17 @@ def view(key):
     if S.get('atelier_anime'):
         import anime
         return anime.view(key)
+    if key in ('face','halfblink','profile','blink') and S.get('atelier_eyes'):
+        from clay import bounds
+        centre,span=bounds([S.objects['SM_Face']])
+        centre.z-=.087*span.z
+        cam=S.camera
+        cam.data.type='ORTHO'
+        cam.data.ortho_scale=1.70*span.z
+        angle=radians(74 if key=='profile' else 0)
+        cam.location=centre+7*V((sin(angle),-cos(angle),0))
+        cam.rotation_euler=(centre-cam.location).to_track_quat('-Z','Y').to_euler()
+        return
     angle,el,scale={'hero':(13,.085,3.48),'front':(0,0,3.42),'side':(90,0,3.42),
                     'back':(180,0,3.42),'wave':(-9,.039,3.52),'blink':(0,0,3.5)}[key]
     cam=S.camera
