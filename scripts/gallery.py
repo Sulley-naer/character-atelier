@@ -43,6 +43,18 @@ LABELS = {
     'cloth':('服装','核对腰封、袖口、裁片边缘和纹样走向。'),
     'fringe':('发饰','近看刘海分束、发饰和发根渐变。'),
     'neutral':('中性侧光','和正面图比较相同构图下换光后的分色和反射。'),
+    'calm':('原表情','第一帧。保持角色本来的神态，和回位对照。'),
+    'curious':('好奇','第 8 帧。观察两侧眉形、嘴角和鬓发。'),
+    'smile':('微笑','第 24 帧。观察嘴角、下唇与脸颊。'),
+    'focus':('专注','第 40 帧。查看内眉、眼睑和唇线。'),
+    'return':('回位','第 49 帧。与原表情对照，逐帧检查眼、眉与嘴角。'),
+    'flow':('后发','第 19 帧。查看后脑、鬓发与发梢。'),
+    'flutter':('摆动','第 40 帧。核对层叠裙边和镶条的走向。'),
+    'before-hero':('原全身','与全身斜侧对照，检查未修改的部位。'),
+    'before-local':('原局部','正面侧光下的原始高光。'),
+    'local':('修改后','同镜头比较局部反射与纹样。'),
+    'before-turn':('原转面','挥手时的原始反射。'),
+    'turn':('修改后转面','挥手时复查反射位置和宽度。'),
     'checker':('UV 格纹','按分件看格纹的方向和拉伸。各分件可独立设置纹理密度。')
 }
 
@@ -56,8 +68,29 @@ def framing(view):
     return [view['angle'],view['frame'],view['ortho_scale'],x*math.cos(angle)+y*math.sin(angle),z]
 
 
+def variant_entry(folder,base):
+    data,look=quality.verified_variant(folder)
+    card=quality.read(folder/'design.json')
+    def link(file):
+        return quote(quality.label(folder/file,base),safe='/:')
+    key=data['operation']
+    kind={'perform':'表情与跟随','jacket':'外套开启' if look['state']=='on' else '外套关闭',
+          'finish':'局部粗糙度','replay':'复用材质调整','undo-finish':'撤回局改'}[key]
+    details=[f"{data['visible']} 个可见分件",f"{data['morph_channels']} 条形态通道",
+             f"{data['paint']['images']} 张内嵌贴图"]
+    if key=='perform':
+        details.append('49 帧双层穿插检查通过')
+    return dict(name=card['name']+' · '+kind,metrics=[str(card['height_cm'])+' cm',str(card['heads'])+' 头身'],
+                detail=details,traits={},frames={},review='副本 · 外观待复核',rig='骨骼往返通过',
+                report=link('report.json'),clay=False,checklist=['检查同角度细节与回位，保留上个版本。'],
+                geometry=link('rig-report.json'),views={k:link(k+'.png') for k in data['views'] if k in LABELS},
+                viewer=link('viewer.html') if (folder/'viewer.html').is_file() else None)
+
+
 def entry(folder, base):
     folder=folder.resolve()
+    if (folder/'variant.json').is_file():
+        return variant_entry(folder,base)
     status=quality.state(folder)
     data=quality.read(folder/'report.json')
     card=quality.read(folder/'design.json') if (folder/'design.json').exists() else {}

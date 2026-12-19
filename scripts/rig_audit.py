@@ -86,8 +86,10 @@ def collect(imported=False):
     objects = {}
     morphs = {}
     invalid = {}
+    from layers import excluded
+    skip=excluded(scene)
     for obj in scene.objects:
-        if obj.type!='MESH' or obj.find_armature()!=rig:
+        if obj.name in skip or obj.type!='MESH' or obj.find_armature()!=rig:
             continue
         # The GLB importer may use the data name instead for a morph mesh.
         key = obj.name.removeprefix('Geo_') if obj.name.startswith('Geo_SM_') else obj.name

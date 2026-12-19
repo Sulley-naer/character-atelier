@@ -1,10 +1,10 @@
-# 本地执行与复核 · v0.11.0
+# 本地执行与复核 · v0.12.0
 
 本版测试组合为 Windows、Python 3.10 以上标准库、Blender 5.3.1 和 Blender 自带的 glTF 导入导出功能。示例使用 Cycles CPU，不需要外部账号。在技能文件夹中调用以下命令。优先传 --blender 指向可执行文件，也可设置进程环境变量 BLENDER_EXE，或从 PATH 查找 Blender。每个 --out 必须指向全新、可写、非技能目录的路径，避免覆盖。
 
 ## 白模先行与分阶段验收
 
-0.11 延续分阶段验收。旧卡继续可用，`create` 现在默认保存白模工程和检查视图。原有的彩图与导出流程移到 `develop`。预设的骨架、基础动作、服装及色板数据用于早期验证，精修前只显示统一灰色。原画仍可按旧卡打包。生成网格与真实的雕刻、布线、材质制作各自验收。
+本版延续分阶段验收。旧卡继续可用，`create` 现在默认保存白模工程和检查视图。原有的彩图与导出流程移到 `develop`。预设的骨架、基础动作、服装及色板数据用于早期验证，精修前只显示统一灰色。原画仍可按旧卡打包。生成网格与真实的雕刻、布线、材质制作各自验收。
 
 ```powershell
 python -X utf8 scripts/atelier.py create references/kaito-09.json --out ../review/kaito09 --size 900 --samples 12
@@ -263,9 +263,39 @@ part 默认 0，其他项默认 1。系数控制模板中的相对形变。先�
 这里不接受 back、leg_scale 或 head_scale。按下文的通用字段填写颜色与参考图。运行后检查以下内容。
 
 - `proportions.json` 从重开的分件工程读取静置网格，包含身高、头长、头身、含发饰总高和鞋底位置。核对报告与设计卡。含发饰高度用于检查构图。
-- develop 生成的 `character.blend` 的三段明暗和边缘色由节点生成。GLB 保留基础色与标准材质，环境光和显示软件会影响观感。分色材质不支持 finish 或 replay，wardrobe 只支持 Q 版礼裙。compact 可在副本上使用。
+- develop 生成的 `character.blend` 的三段明暗和边缘色由节点生成。GLB 保留基础色与标准材质，环境光和显示软件会影响观感。纯分色的 palette 不支持 finish 或 replay，wardrobe 只支持 Q 版礼裙。compact 可在副本上使用。
 - 52 根 FK 骨骼含左右各 15 根指骨，姿态模式下可逐节旋转。动作按 24 fps 制作，第 19 帧眨眼，第 23 帧挥手，第 49 帧回位。保留动作副本再改姿势。没有 IK、自动口型、发衣物理或任意姿态防穿插。
 - develop 在常规六张图外增加 face、profile 和 bust。有 sculpt 时另出半闭眼。blink 在正常比例版为近景。检查下颌、眼睑闭合、发梢与肩膀、手指、袖口和脚底。仅 create 加 --diagnostics 时提前提供中性导出。下文的重建、单独复查与文件保护说明也适用。
+
+## 表情、惯性跟随与独立外套
+
+正常头身、三级人体高雕、启用 satin 或 plum 的分件母版可继续做这一步。仅使用可信本地文件。示例中的 `ruri-paint` 已经按六项复核过，保留原来的白模和审阅文件。先查 `quality.py status`。未做审美选择的角色保持待审，不能借用示例的结果。
+
+```powershell
+python -X utf8 scripts/quality.py status ../ruri-paint
+python -X utf8 scripts/atelier.py perform ../ruri-paint --out ../ruri-motion --gain 1
+python -X utf8 scripts/atelier.py jacket ../ruri-motion/character.blend --state off --out ../ruri-inner
+python -X utf8 scripts/atelier.py jacket ../ruri-inner/character.blend --state on --out ../ruri-restored
+python -X utf8 scripts/gallery.py ../ruri-motion ../ruri-inner ../ruri-restored --out ../outfit-review.html
+```
+
+- `perform` 在新副本上保留标准 24 fps、49 帧挥手和原眨眼。第 8 帧好奇，第 24 帧微笑，第 40 帧专注。脸颊、上下唇线、眉部等分件有各自形态键。马尾、散发、刘海尖和裙边按发型与下装选择可动件。头和手的原始运动驱动有阻尼的跟随曲线，烘入同一段动画。盘发的发髻与长裤不摆动。调整 `--gain` 可将跟随幅度缩放到 0.1 至 1。幅度不影响表情。新动作需另做跟随和穿插检查。
+- `performance.json` 记录对象、权重和增益。`contacts.json` 记录各通道峰值、逐帧一级网格自交与部件相交、袖窿、三级贴身层自交及其与标记件的相交。发束相互遮挡、发饰、脸部贴合和靴子需要看图。发生相交须先查帧号和位置，有问题的形体退回白模。该功能不包含实时布料、头发物理、对话口型或完整面捕。
+- `jacket` 对单独的 06 外套集合切换可见性。先确认 SM_Body 的深色贴身层完整且下装独立。关闭时母版保留隐藏件，GLB 仅导出可见件。用关闭版的 .blend 恢复整组外套，核对 `switch.json` 和重开结果。两版均保留头发、鞋、脸与下装。需要脱衣动作、游戏内切装或其他服装结构时另做设计。
+- 两条命令默认附 `review.html` 和 `viewer.html`。转台离线显示 GLB 的基础色，默认近似 Blender 分色，点「GLB 原色」核对标准材质，点「看白模」临时隐藏色彩。可以在同一帧关闭外套再恢复。按钮仅改变观察状态。转台需要 WebGL 2，不支持时看渲染图。`--no-render` 只做技术测试。
+- 用 `python -X utf8 scripts/quality.py status ../ruri-motion` 复验副本。已校验的操作、分件数及 GLB 报告以 `variant.json` 的文件记录为准。更改文件或重做造型后在新目录重新验证。变体的技术通过只针对当前文件，外观选择另记，不能用于替代白模验收。
+
+### 带图核对局部粗糙度
+
+```powershell
+python -X utf8 scripts/atelier.py finish ../ruri-paint/character.blend --target SM_Sleeve.L --roughness 0.19 --proof --out ../ruri-sheen
+python -X utf8 scripts/atelier.py replay ../ruri-motion/character.blend --base ../ruri-paint/character.blend --edit ../ruri-sheen/candidate.blend --target SM_Sleeve.L --proof --out ../ruri-mixed
+python -X utf8 scripts/atelier.py undo-finish ../ruri-mixed/candidate.blend --change ../ruri-mixed --proof --out ../ruri-undone
+```
+
+`SM_Sleeve.L` 在正面图的右侧，指人物本人的左袖。粗糙度影响反射。要改花纹、色彩或发光需选择相应材质层。先看 `review.json` 和同一镜头的局部、转面、全身。只在选定局改后使用 `replay`。它仅携带已经核对的粗糙度，保留当前版其他对象和动作。`undo-finish` 读取指定局改文件夹中的候选和清单，在当前工程的新副本中恢复原始网格材质链接。要求原材质仍在、局改只被目标槽占用、该对象和材质没有后续冲突。已有对象级覆盖、连续多次覆盖或材质被其他部件复用时应另行审查。
+
+`--proof` 用于可见的已上色三级分件版，另做贴图、UV、粗糙度、双文件动作往返和三组图。检查 `difference.json` 中的解码像素差异。像素有变化只能说明画面不同，实际反射范围和美术意图仍需核对。省略此参数沿用局部字段检查。保留 `candidate.blend`、`inventory.json`、`reopened.json`、`review.json` 和输入版本。
 
 ## 用设计卡制作 Q 版角色
 
@@ -376,7 +406,7 @@ python -X utf8 scripts/atelier.py --blender "C:/Program Files/Blender Foundation
 
 inspect 读取当前场景，输出 inventory.json。核对对象、材质槽、共享用户、骨架、表情、动作、外部图和库。名字相同或镜像位置不确定时，先在另一视角核实。模型若是交换格式，需在隔离工程试导入并核对匹配关系后才考虑编辑。
 
-finish 作用于指定对象使用该材质槽的所有面，索引从 0 开始。只接受本地网格、直连输出的 Principled BSDF 及未驱动的固定粗糙度。脚本保守拒绝关联库、未打包外图、部分实例或生成副本情况。调用前另查重复使用的局部、镜像、几何节点、实例、模拟与特殊驱动。此命令不画遮罩，不修改贴图，不按人类语义自动认左右，也不调光。初次执行时确认整个槽都在许可范围内。
+finish 作用于指定对象使用该材质槽的所有面，索引从 0 开始。接受本地网格上的直连 Principled BSDF 或本工具的 satin、plum 标准节点结构，粗糙度需为未驱动的固定值。脚本保守拒绝关联库、未打包外图、部分实例或生成副本情况。调用前另查重复使用的局部、镜像、几何节点、实例、模拟与特殊驱动。此命令不画遮罩，不修改贴图，不按人类语义自动认左右，也不调光。初次执行时确认整个槽都在许可范围内。
 
 它把单独材质绑定在对象槽，保留原网格和旧材质，另存 candidate.blend，随后另启进程读取 reopened.json。review.json 的 field_check 只比较记录的字段。个别动画、程序节点、外部资源、物理、灯光和像素差异不在通用检查范围。用户项目仍需基于同一镜头和帧进行视觉及功能复核，未通过时不要交付候选。放弃候选可直接回到原文件。若已有其他新改动，按槽恢复原材质到新副本再验，不能用旧文件覆盖新成果。
 

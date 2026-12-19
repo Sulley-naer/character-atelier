@@ -63,7 +63,7 @@ body:not(.ready) button,body:not(.ready) input{pointer-events:none;opacity:.5}
 <div class="controls">
 <h2>显示部件</h2>
 <div class="row" id="parts">
-<button data-part="sculpt" hidden>人体高雕</button><button data-part="all" aria-pressed="true">完整</button><button data-part="body">基础层</button><button data-part="coat">外套裁片</button><button data-part="bottom">下装</button><button data-part="hair">发束</button>
+<button data-part="sculpt" hidden>人体高雕</button><button data-part="all" aria-pressed="true">完整</button><button data-part="body">基础层</button><button data-part="coat">外套裁片</button><button data-part="bottom">下装</button><button data-part="hair">发束</button><button id="jacket" aria-pressed="false" hidden>隐藏外套</button><button id="pbr" aria-pressed="false" hidden>GLB 原色</button><button id="tone" aria-pressed="false" hidden>看白模</button>
 </div>
 <p id="hint" aria-live="polite"></p>
 </div>
@@ -81,7 +81,7 @@ body:not(.ready) button,body:not(.ready) input{pointer-events:none;opacity:.5}
 </div>
 <div class="controls" id="motion"><h2>动作检查</h2>
 <div id="transport"><input id="scrub" aria-label="动作帧" type="range" min="0" max="48" value="0"><output id="frame" for="scrub">01 / 49</output></div>
-<div class="row"><button id="play" aria-pressed="false">播放挥手</button><button data-frame="1">站立</button><button data-frame="19">眨眼</button><button data-frame="23">挥手</button><button data-frame="49">回位</button></div>
+<div class="row"><button id="play" aria-pressed="false">播放挥手</button><button data-frame="1">站立</button><button class="expression" hidden data-frame="8">好奇</button><button data-frame="19">眨眼</button><button data-frame="23">挥手</button><button class="expression" hidden data-frame="24">微笑</button><button class="expression" hidden data-frame="40">专注</button><button data-frame="49">回位</button></div>
 </div>
 <p id="status" role="status">正在加载本地白模。若设备不支持 WebGL 2，请打开多视角审阅。</p>
 </section></main>

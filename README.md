@@ -1,6 +1,6 @@
 # Character Atelier · 角色制作工坊
 
-在本地 Blender 中制作和返修日系角色的 Codex Skill。v0.11.0 可在白模验收后分件展开 UV，生成脸、眼、头发与衣饰的基础色贴图。支持五种发型与五套衣装自由搭配，可以按正面图标定比例。连续贴身基础层保留可编辑的三级多分辨率雕刻。用离线转台固定镜头，比较雕刻前后的起伏。正常头身保留 52 骨骨架与独立指骨，Q 版保留 22 骨骨架。
+在本地 Blender 中制作和返修日系角色的 Codex Skill。v0.12.0 支持表情、发束和裙摆跟随、独立外套显隐与局部材质撤回。可在白模验收后分件展开 UV，生成脸、眼、头发与衣饰的基础色贴图。支持五种发型与五套衣装自由搭配，可以按正面图标定比例。连续贴身基础层保留可编辑的三级多分辨率雕刻。用离线转台固定镜头，比较雕刻前后的起伏。正常头身保留 52 骨骨架与独立指骨，Q 版保留 22 骨骨架。
 
 **升级提醒**　create 默认先出白模。旧卡继续支持，原有彩图和材质版 GLB 移到 develop。确认基础白模并复核精修形体、拓扑分件之后才可启色。--diagnostics 允许提前用中性材质测试 GLB 往返。旧项目的 inspect、finish、wardrobe、compact 和 replay 仍可单独使用。
 
@@ -71,6 +71,20 @@ python -X utf8 scripts/atelier.py develop ../ruri --out ../ruri-paint --surface 
 - **头发**　用 `volume`、`flow` 和 `part` 调整发量、走势和分缝。`layering` 与 `taper` 控制主次层和收尖。斜侧看发根和刘海，背面看发尾与衣领。
 
 `clay.json` 记录静置、挥手、屈膝转头和半握手的两级抽查。检查流程在独立进程重新打开母版，对照同一控制网格的无位移曲面，核对各面组是否存在实际雕刻。`create --diagnostics` 另查 49 帧和中性 GLB 往返。发束间叠放、脸、靴子和细小装饰仍要逐项看图。结构检查和往返通过不会自动替用户确认造型。需要在三级下复查挥手过程，可按[三级逐帧复查](references/run.md#可选的三级逐帧复查)运行 `scripts/sculpt_motion.py`。它会另存 49 帧的穿插和回位报告。
+
+## 检查表情与换装
+
+完成六项复核的高雕分件版可以追加好奇、微笑、专注三组表情。保留原来的眨眼和挥手。马尾、鬓发或裙边随动作摆动，发髻与长裤保持固定。形态键可编辑，跟随已烘入动画。打开 `viewer.html` 可在同一帧比较分色、GLB 原色与白模，隐藏外套查看肩、肘与衣下打底。
+
+```sh
+python -X utf8 scripts/atelier.py perform ../ruri-paint --out ../ruri-motion
+python -X utf8 scripts/atelier.py jacket ../ruri-motion/character.blend --state off --out ../ruri-inner
+python -X utf8 scripts/atelier.py jacket ../ruri-inner/character.blend --state on --out ../ruri-restored
+python -X utf8 scripts/atelier.py finish ../ruri-motion/character.blend --target SM_Sleeve.L --roughness 0.19 --proof --out ../ruri-sleeve
+python -X utf8 scripts/atelier.py undo-finish ../ruri-sleeve/candidate.blend --change ../ruri-sleeve --proof --out ../ruri-undo
+```
+
+`perform` 读取已通过复核的目录。其他命令读取文件。外套切换靠集合显隐，关闭版 GLB 不含外套，恢复时需保留 .blend。局改和撤回按单个槽生成新副本。适用范围、旧版兼容与穿插检查的边界见[运行说明](references/run.md)。
 
 ## 沿用 Q 版设计卡
 
@@ -152,21 +166,26 @@ python -X utf8 scripts/atelier.py finish ../mio-demo/V1.blend --target SM_Cuff.L
 | `brief.py` | 检索 158 条制作规则与 64 个设计用例，支持创建任务草稿 |
 | `create` | 从新旧设计卡生成可编辑白模、重建卡、审阅页与检查报告，可选中性 GLB 诊断 |
 | `clay` | 在独立进程对已有可信工程出无贴图多视角和几何报告 |
-| `viewer.py` | 从已渲染且完成诊断的新版白模生成内嵌 GLB 的离线转台 |
+| `viewer.py` | 从完成诊断的白模或通过技术检查的上色变体生成内嵌 GLB 的离线转台 |
 | `gallery.py` | 同步比较同一角色的不同版本或多个角色的共同视角 |
 | `quality.py` | 查询进度，按阶段保存带版本和证据摘要的复核记录 |
-| `develop` | 由已复核的白模副本产生上色候选、6 至 10 张彩图和 GLB，实测本机往返 |
+| `develop` | 由已复核的白模副本产生上色候选、6 至 14 张彩图和 GLB，实测本机往返 |
 | `wardrobe` | 从兼容的分件工程加装罩裙和配饰，检查旧对象、可见状态、旧骨架与导出文件 |
 | `replay` | 对照三份工程，单独复用一次粗糙度调整，目标已变时停止 |
 | `compact` | 保留带形态键的网格，按集合和材质合并兼容部件，输出来源映射和检查报告 |
 | `rig-check` | 复核单骨架单片段的静置与逐帧矩阵、顶点权重、形态键和动作范围 |
 | `inspect` | 读取当前场景的对象、骨架、形态键、动作、材质及外部依赖清单 |
+| `perform` | 在六项已复核的高雕上色版追加表情和跟随，逐帧检查动作与穿插 |
+| `jacket` | 在高雕上色分件版开关独立外套，导出可见部件 |
+| `undo-finish` | 单独撤回一次独立材质覆盖，保留其他改动 |
 | `finish` | 在指定网格对象的材质槽上独立修改粗糙度，另存并重开检查 |
 | `demo` | 从零生成固定的原创样例、三版可编辑工程、GLB 和检查报告，包含未改与误改两组反例 |
 
 ### 开发与复测
 
 仓库已带浏览器运行文件。使用技能与查看转台均无需 Node.js 或联网。开发时运行 `python -B -X utf8 -m unittest discover -s scripts -p test_atelier.py`。装好 Blender 后运行 `python -B -X utf8 tools/check-construction.py ../test-nine --relief`，逐一生成九种发型与服装组合，核对两个层级的四种姿势，并确认跳过渲染时无法通过白模验收。去掉 `--relief` 检查 0.8 的三种姿势。
+
+开发回归时，可以在仓库根目录运行 `blender -b --factory-startup --disable-autoexec --python-exit-code 1 -P tools/check-performance.py -- ../mizuki ../akane --out ../contacts.json`。该脚本临时对高雕白模施加形态键，一级检查峰值与动作关键帧，加 `--full` 检查全部 49 帧。三级固定抽查四帧。只输出报告，不修改白模或生成启色工程。
 
 在仓库根目录运行 `blender -b --factory-startup --disable-autoexec --python-exit-code 1 -P tools/check-sculpt.py -- ../mizuki` 可重开上述带诊断的工程，核对高雕和光滑参照的顶点、三角面和法线，再在内存中模拟清空位移、改错层级、袖窿错位及穿插。不会保存测试修改。
 
@@ -175,9 +194,9 @@ python -X utf8 scripts/atelier.py finish ../mio-demo/V1.blend --target SM_Cuff.L
 ### 使用边界
 
 - `compact` 可用于本工具的分件模板，`wardrobe` 罩裙仅支持礼裙。附件使用模板坐标，身体改形后要人工检查穿插。已启色的分件工程合并时会应用普通细分，保留独立的多分辨率基础层。文件可能更大。保留原分件工程用于局改。
-- `finish` 对所选对象中使用指定槽的所有面生效。只支持本地、直接连接的 Principled BSDF 和固定粗糙度。先确认选区，使用可信工程副本。
+- `finish` 对所选对象中使用指定槽的所有面生效。支持本地直连的 Principled BSDF 与本工具的 satin、plum 标准节点结构，粗糙度须为固定值。先确认选区，使用可信工程副本。
 - `demo` 示范特定角色的衣物显隐、骨架跟随和局部返修。任意原画建模、任意人物自动换装和游戏控制仍需单独制作与验证。
-- `rig-check` 在 Blender 中重新导入，检查每个整数帧和静置蒙皮。正常头身模板还核对变形后的网格位置与指骨权重，超出检查规模时报告 skipped。报告只覆盖本地模型文件，不判断游戏引擎兼容性。
+- `rig-check` 在 Blender 中重新导入，检查每个整数帧和静置蒙皮。正常头身模板还核对变形后的网格位置与指骨权重，使用输出目录中的临时文件逐帧比较。报告只覆盖本地模型文件，不判断游戏引擎兼容性。
 - 64 个用例用于设计与评估，不能据此推断有 64 项自动化测试通过。对外分享结果前请检查日志、工程内嵌路径和打包的参考图。
 - `create` 的 Q 版分支使用 Q 版人形模板与预设部件，支持三套服装和四种发型。当前头发随头部运动，手指不能独立摆姿，服装未做物理模拟。使用 `python -X utf8 scripts/test_atelier.py -v` 可检查设计卡、旧件保护、合并映射、局改冲突和骨架对比逻辑，无需启动 Blender。
 

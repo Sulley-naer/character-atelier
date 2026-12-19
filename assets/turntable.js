@@ -7,11 +7,22 @@ const stature=config.height, unit=stature/config.heads;
 const hairNames={swept:'偏分短发',bob:'齐颈短发',long:'长发',pony:'高马尾',chignon:'插簪盘发'};
 const outfitNames={orbit:'星轨裙',courier:'邮差制服',trousers:'翻领外套与长裤',haori:'交领重裙',gi:'交领袴装'};
 document.title=$('#title').textContent=config.name;
-document.title+=' · Character Atelier 白模';
+document.title+=config.painted?' · Character Atelier 动作':' · Character Atelier 白模';
+const coatNames=new Set(config.coat||[]);
+const switchCoat=$('#jacket'), switchTone=$('#tone'), original=$('#pbr');
+if(config.painted){
+  $('section small').textContent='CHARACTER ATELIER　/　动作与材质';
+  box.setAttribute('aria-label','角色动作转台');
+  report.textContent='正在加载本地模型与贴图…';
+  switchCoat.hidden=!coatNames.size;
+  switchTone.hidden=original.hidden=false;
+  $('button[data-part="coat"]').hidden=!coatNames.size;
+  for(const b of document.querySelectorAll('.expression'))b.hidden=!config.expressions;
+}
 $('#details').textContent=+(stature*100).toFixed(2)+' cm　·　'+config.heads+' 头身　·　'+
   hairNames[config.hair]+' / '+outfitNames[config.outfit];
 const hints={
-  all:config.sculpt?'当前为一级动作层。点「人体高雕」可查看三级静态表面，切换同角度对照。':'先看全身的比例和轮廓，再切到基础层比较肩胯与衣物松量。',
+  all:config.painted?'默认近似 Blender 分色。点「GLB 原色」查看交换材质，精确渲染请看多视角审阅。':config.sculpt?'当前为一级动作层。点「人体高雕」可查看三级静态表面，切换同角度对照。':'先看全身的比例和轮廓，再切到基础层比较肩胯与衣物松量。',
   sculpt:'仅显示贴身基础层，头和鞋独立。拖动滑块看起伏变化，镜头保持不动。预览不会改写母版。',
   body:'隐藏外衣和头发。转到背面看肩胛，播放挥手看肩肘、腕部和指根。',
   coat:'显示前后片、内襟、两袖与袖口。切到挥手，观察袖山和腋下的接缝。',
@@ -57,8 +68,40 @@ function init(T){
     action.setLoop(T.LoopOnce);
     action.clampWhenFinished=true;
     action.play();
+    // Approximate pigment.py with the same base map, bands and live PBR mix.
+    // Only the preview materials are cloned. The GLB resource remains unchanged.
+    const paintCache=new Map();
+    function preview(source){
+      if(!config.painted)return clay;
+      if(paintCache.has(source))return paintCache.get(source);
+      const paint=source.clone(), role=source.name.split('__Local')[0];
+      const skin=['skin','AT_Portrait'].includes(role),
+            eyes=['Ivory','Ink','Lip','rose','AT_Halo','AT_Iris'].includes(role),
+            hair=['AT_Crown','AT_Lock','AT_Shade','shadow','hair','highlight'].includes(role),
+            shine=['boots','accent','ribbon','AT_Sash','AT_CuffR','AT_CuffL','AT_Skirt'].includes(role);
+      const mix=role==='gold'?.60:eyes?.05:skin?.105:hair?.145:shine?.30:.24;
+      const dark=skin?'.97,.74,.77':eyes?'.85,.85,.91':hair?'.47,.52,.66':'.58,.61,.73';
+      const tint=skin?'1.,.93,.92':'.92,.93,.97';
+      const edge=skin?'.70,.47,.54':'.37,.35,.44';
+      const low=skin?.045:.16, high=skin?.58:.64;
+      const code=`
+        vec3 worldN=inverseTransformDirection(normal,viewMatrix);
+        float key=dot(worldN,vec3(-.413,.585,.698));
+        vec3 bands=mix(vec3(${dark}),vec3(${tint}),smoothstep(${low},${low+.085},key));
+        bands=mix(bands,vec3(1.055,1.05,1.04),smoothstep(${high},${high+.095},key));
+        float grazing=1.-abs(dot(normal,normalize(vViewPosition)));
+        bands=mix(bands,vec3(${edge}),smoothstep(${skin?.76:.65},.89,grazing));
+        outgoingLight=mix(diffuseColor.rgb*bands,outgoingLight,${mix});
+        #include <opaque_fragment>`;
+      paint.onBeforeCompile=shader=>{
+        shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',code);
+      };
+      paint.customProgramCacheKey=()=>code;
+      paintCache.set(source,paint);
+      return paint;
+    }
     const bones=new Set(),meshes=[];
-    let eye,hand,finger,elbow,playing=false,t=0,last=0,part='all',focus='',dirty=true;
+    let mouth,eye,hand,finger,elbow,coatOff=false,neutral=false,pbr=false,playing=false,t=0,last=0,part='all',focus='',dirty=true;
     // Read the original node name. Three.js sanitizes punctuation and may
     // split the two material regions of SM_Body under a common parent.
     g.scene.traverse(o=>{
@@ -72,7 +115,7 @@ function init(T){
       o.skeleton.bones.forEach(b=>bones.add(b));
       let node=o;
       while(node.parent && !node.userData.name)node=node.parent;
-      const name=node.userData.name||o.name;
+      const name=(node.userData.name||o.name).replace(/^Geo_(?=SM_)/,'');
       const family=name.split('.')[0].replace(/^SM_/,'');
       let layer='';
       if(['Body','Face','Shoe','Sole','Heel','Brow','Ear','Helix','InnerEar','Eye','Iris','Lid','Lip',
@@ -83,11 +126,44 @@ function init(T){
       if(['Front','Back','Underlap','Sleeve','Cuff','Tabard','Fold','Sash','SashEdge0','SashEdge1','ObiCord','HaoriEdge','SashBow','SashKnot'].includes(family))layer='coat';
       if(['Trousers','Skirt','Underhem','HemBinding0','HemBinding1','Kasane','LongBraid'].includes(family))layer='bottom';
       if(family==='Eye'&&o.morphTargetInfluences)eye=o;
-      o.material=clay;
+      if(family==='Mouth')mouth=o;
+      if(family==='Star')layer='body';
+      if(config.painted){
+        if(coatNames.has(name))layer='coat';
+        else if(layer==='coat')layer='';
+      }
+      const material=o.material;
+      if(!config.painted)o.material=clay;
       o.frustumCulled=false;
-      meshes.push({o,name,layer});
+      meshes.push({o,name,layer,material,paint:preview(material)});
     });
     if(!hand || !elbow || !finger || !eye || !meshes.length){fail(new Error('Unsupported rig'));return}
+    const present=new Set(meshes.map(m=>m.name));
+    if(config.painted&&(present.size!==config.expected.length||config.expected.some(k=>!present.has(k))||
+       (config.expressions&&mouth?.morphTargetDictionary?.Smile===undefined))){
+      fail(new Error('Incomplete GLB preview'));return;
+    }
+    function updateMeshes(){
+      for(const {o,layer,name,material,paint} of meshes){
+        o.visible=part==='all'?!coatOff||!coatNames.has(name):layer===part;
+        o.material=!config.painted||neutral?clay:pbr?material:paint;
+      }
+      box.dataset.visible=new Set(meshes.filter(m=>m.o.visible).map(m=>m.name)).size;
+      switchCoat.setAttribute('aria-pressed',coatOff);
+      switchCoat.textContent=coatOff?'恢复外套':'隐藏外套';
+      switchTone.setAttribute('aria-pressed',neutral);
+      switchTone.textContent=neutral?'恢复分色':'看白模';
+      original.setAttribute('aria-pressed',pbr);
+      original.textContent=pbr?'恢复分色':'GLB 原色';
+      box.dataset.tone=!config.painted||neutral?'clay':pbr?'glb':'painted';
+      dirty=true;
+    }
+    switchCoat.onclick=()=>{
+      coatOff=!coatOff;
+      if(part!=='all')choose('all');else updateMeshes();
+    };
+    switchTone.onclick=()=>{neutral=!neutral;pbr=false;updateMeshes()};
+    original.onclick=()=>{pbr=!pbr;neutral=false;updateMeshes()};
     let study,studyMesh,loading,zone='torso',lowStatus;
     const inspect=$('button[data-part="sculpt"]'),pair=$('#pair');
     inspect.hidden=!config.sculpt;
@@ -222,7 +298,7 @@ function init(T){
       pair.hidden=!want;
       $('#motion').hidden=want;
       for(const b of document.querySelectorAll('button[data-focus]'))
-        b.hidden=want||(!config.sculpt&&['elbow','cuff','tips'].includes(b.dataset.focus));
+        b.hidden=want||(!config.painted&&!config.sculpt&&['elbow','cuff','tips'].includes(b.dataset.focus))||(config.painted&&!coatNames.size&&b.dataset.focus==='cuff');
       if(!want){
         delete box.dataset.zone;
         delete box.dataset.surface;
@@ -231,10 +307,10 @@ function init(T){
       part=newPart;
       focus=look;
       rotate(false);
-      for(const {o,layer} of meshes)o.visible=part==='all'||layer===part;
+      if(part==='coat')coatOff=false;
+      updateMeshes();
       box.dataset.part=part;
       box.dataset.focus=focus;
-      box.dataset.visible=new Set(meshes.filter(m=>m.o.visible).map(m=>m.name)).size;
       for(const b of document.querySelectorAll('button[data-part]'))b.setAttribute('aria-pressed',b.dataset.part===part);
       for(const b of document.querySelectorAll('button[data-focus]'))b.setAttribute('aria-pressed',b.dataset.focus===focus);
       $('#hint').textContent=focus==='hand'?'镜头跟随右手。拖动进度条检查五指、虎口和袖口。':
@@ -291,8 +367,9 @@ function init(T){
     play.onclick=()=>{if(!playing&&t>=duration-1e-6)seek(0);setPlay(!playing)};
     for(const btn of document.querySelectorAll('[data-frame]'))btn.onclick=()=>{
       setPlay(false);seek((+btn.dataset.frame-1)/config.fps);
+      if(btn.classList.contains('expression')&&(focus!=='face'||part!=='all'))choose('all','face');
     };
-    $('#reset').onclick=()=>{setPlay(false);seek(0);choose('all')};
+    $('#reset').onclick=()=>{pbr=neutral=coatOff=false;setPlay(false);seek(0);choose('all')};
     document.addEventListener('keydown',e=>{
       if(part!=='sculpt'&&e.code==='Space'&&!e.repeat&&!e.target.closest('button,input,a')){e.preventDefault();play.click()}
     });
@@ -301,7 +378,7 @@ function init(T){
     choose('all');
     new ResizeObserver(fit).observe(box);
     lowStatus=report.textContent=bones.size+' 根骨骼　·　'+new Set(meshes.map(m=>m.name)).size+
-      ' 个蒙皮网格　·　'+(config.verified?(config.sculpt?'一级动作层 · 人体 '+config.sculpt.low.toLocaleString()+' 点':'中性 GLB 预览'):'检查有缺项，请看报告');
+      ' 个蒙皮网格　·　'+(config.painted?(config.expressions?'表情与跟随 · GLB':'基础色预览 · GLB'):config.verified?(config.sculpt?'一级动作层 · 人体 '+config.sculpt.low.toLocaleString()+' 点':'中性 GLB 预览'):'检查有缺项，请看报告');
     document.body.classList.add('ready');
     function tick(now){
       const dt=Math.min(.09,(now-last)/1000);
@@ -312,6 +389,9 @@ function init(T){
         rigLights.rotation.y=controls.getAzimuthalAngle();
         r.render(scene,camera);
         box.dataset.blink=eye.morphTargetInfluences[0];
+        if(config.expressions)for(const shape of ['Smile','Curious','Focus']){
+          box.dataset['morph'+shape]=mouth.morphTargetInfluences[mouth.morphTargetDictionary[shape]];
+        }
         box.dataset.hand=hand.matrixWorld.elements.slice(12,15).join(',');
         dirty=false;
       }

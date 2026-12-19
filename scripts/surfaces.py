@@ -9,8 +9,10 @@ from rig_audit import POSITION_EPS
 
 def meshes():
     result = {}
+    from layers import excluded
+    skip = excluded(bpy.context.scene)
     for obj in bpy.context.scene.objects:
-        if obj.type != 'MESH' or not obj.find_armature():
+        if obj.name in skip or obj.type != 'MESH' or not obj.find_armature():
             continue
         key = obj.name.removeprefix('Geo_') if obj.name.startswith('Geo_SM_') else obj.name
         if key in result:

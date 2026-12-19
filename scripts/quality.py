@@ -329,6 +329,50 @@ def approved(folder):
     return Path(current['source']),current['head']
 
 
+def verified_variant(folder):
+    import layers
+    snap=read(folder/'variant.json')
+    require(snap['schema']=='atelier-variant-1','Unexpected variant format')
+    evidence=snap['evidence']
+    require(all((folder/k).resolve().is_relative_to(folder.resolve()) for k in evidence),
+            'Variant evidence must be local')
+    verify(folder,evidence)
+    report=read(folder/'report.json')
+    op=report['operation']
+    require(op in ('perform','jacket','finish','replay','undo-finish'),'Unexpected variation')
+    source='candidate.blend' if op in ('finish','replay','undo-finish') else 'character.blend'
+    extra={'perform':{'performance.json','contacts.json'},'jacket':{'switch.json'}}.get(op,{'review.json'})
+    require({'report.json','design.json','painted.json','rig-report.json','surfaces.json','high-error.json',
+             source,'character.glb',*(v+'.png' for v in report['views'])}|extra<=evidence.keys(),
+            'Missing variant evidence')
+    rig=read(folder/'rig-report.json')
+    require(report['schema']==snap['schema'] and report['blend_sha256']==rig['blend_sha256']==evidence[source]
+            and report['glb_sha256']==rig['glb_sha256']==evidence['character.glb']
+            and rig['status']==rig['surfaces']['status']==report['rig']=='pass'
+            and rig['surfaces']==read(folder/'surfaces.json') and rig['frames']==rig['surfaces']['frames']==49
+            and rig['bones']==52 and rig['surfaces']['weighted_finger_bones']==30
+            and rig['skinned_meshes']==report['visible'],'Mismatched variant audit')
+    painted=read(folder/'painted.json')
+    look=painted['outfit']
+    require(report['paint']==layers.exchange(folder/'character.glb',painted)
+            and len(look['visible'])==report['visible'],'Mismatched materials or visibility')
+    high=read(folder/'high-error.json')
+    require(high['vertices']>0 and 0<=high['max_mm']<=.005,'High sculpt changed')
+    if op=='perform':
+        contact=read(folder/'contacts.json')
+        require(contact['status']=='pass' and not contact['errors'] and len(contact['frames'])==49
+                and all(not v['hits'] and not v['high']['hits'] for v in contact['frames'].values()),
+                'Failed contact audit')
+    elif op=='jacket':
+        require(read(folder/'switch.json')['after']==look and look['state']==report['state'],
+                'Missing jacket state')
+    else:
+        review=read(folder/'review.json')
+        require(review['field_check']=='pass' and review['candidate_hash']==evidence[source]
+                and review['source_hash']==report['source_sha256'],'Missing local edit evidence')
+    return report,look
+
+
 def cli():
     ap=argparse.ArgumentParser(description=__doc__)
     commands=ap.add_subparsers(dest='op',required=True)
@@ -344,7 +388,15 @@ def cli():
     args=ap.parse_args()
     try:
         if args.op=='status':
-            result=state(args.folder)
+            if (args.folder/'variant.json').is_file():
+                report,look=verified_variant(args.folder)
+                result=dict(technical='pass',operation=report['operation'],art_review='pending',
+                            rig=report['rig'],morph_channels=report['morph_channels'],
+                            jacket=look['state'],visible=report['visible'],views=report['views'],
+                            source_sha256=report['source_sha256'],blend_sha256=report['blend_sha256'],
+                            glb_sha256=report['glb_sha256'])
+            else:
+                result=state(args.folder)
         else:
             checks={}
             for item in args.check:

@@ -12,11 +12,11 @@ src=cfg.get('src')
 op=cfg['op']
 D=b.data
 if src and op not in ('reimport','rig-import'):
-    b.ops.wm.open_mainfile(filepath=src,load_ui=op in ('coat','wardrobe','compact','finish') or cfg.get('demo_file',False),use_scripts=False)
+    b.ops.wm.open_mainfile(filepath=src,load_ui=op in ('coat','wardrobe','compact','finish','perform','jacket','undo-finish') or cfg.get('demo_file',False),use_scripts=False)
 else:
     b.ops.wm.read_factory_settings(use_empty=True)
 S=b.context.scene
-if S.get('atelier_clay') and op in ('wardrobe','compact','finish','coat'):
+if S.get('atelier_clay') and op in ('wardrobe','compact','finish','undo-finish','coat','perform','jacket','stage-preview','reopen-stage'):
     raise ValueError('Clay review pending. Use develop after the three shape reviews.')
 b.context.preferences.filepaths.save_version=0
 def write(name,obj):
@@ -46,8 +46,19 @@ def surface(m):
     outputs=[n for n in m.node_tree.nodes if n.type=='OUTPUT_MATERIAL' and n.is_active_output]
     if len(outputs)!=1:return None
     ls=outputs[0].inputs['Surface'].links
-    if len(ls)!=1 or ls[0].from_node.type!='BSDF_PRINCIPLED':return None
-    return ls[0].from_node
+    if len(ls)!=1:return None
+    final=ls[0].from_node
+    if final.type=='BSDF_PRINCIPLED':return final
+    if (not m.get('atelier_painted') or final.type!='MIX_SHADER' or final.name!='Atelier finish'
+            or final.inputs[0].is_linked or not 0<final.inputs[0].default_value<1
+            or any(len(s.links)!=1 for s in (final.inputs[1],final.inputs[2]))):
+        return None
+    paint=final.inputs[1].links[0].from_node
+    bs=final.inputs[2].links[0].from_node
+    if (bs.type!='BSDF_PRINCIPLED' or bs.name!='Principled BSDF'
+            or paint.type!='EMISSION' or paint.name!='Paint' or bs.mute or final.mute):
+        return None
+    return bs
 def material_record(m):
     if m is None:return None
     bs=surface(m)
@@ -61,6 +72,20 @@ def material_record(m):
         nodes=m.node_tree.nodes
         rec['graph']=digest(sorted([(x.name,x.type,[(i.name,repr(i.default_value) if isinstance(i.default_value,(float,int,str,bool)) else str(tuple(i.default_value)) if hasattr(i.default_value,'__iter__') else str(getattr(i.default_value,'name',None))) for i in x.inputs if hasattr(i,'default_value') and not (x==bs and i.name=='Roughness')],getattr(getattr(x,'image',None),'name',None)) for x in nodes])+sorted([(l.from_node.name,l.from_socket.identifier,l.to_node.name,l.to_socket.identifier) for l in m.node_tree.links]))
     return rec
+def uv_digest(mesh):
+    import numpy as np
+    hashed=hashlib.sha256()
+    for layer in mesh.uv_layers:
+        co=np.empty(2*len(layer.uv),dtype='f')
+        layer.uv.foreach_get('vector',co)
+        hashed.update(co.tobytes())
+        hashed.update(bytes([layer.active_render,layer.active]))
+    seams=np.empty(len(mesh.edges),dtype=bool)
+    mesh.edges.foreach_get('use_seam',seams)
+    hashed.update(seams.tobytes())
+    return hashed.hexdigest()
+
+
 def snapshot():
     rec={'blender':b.app.version_string,'objects':{},'armatures':{},'materials':{},'images':{},'actions':{},'libraries':[]}
     for o in S.objects:
@@ -71,7 +96,7 @@ def snapshot():
         if o.type!='MESH':continue
         d=o.data
         x.update(vertices=len(d.vertices),faces=len(d.polygons),slots=[s.material.name if s.material else None for s in o.material_slots],
-                 armature=getattr(o.find_armature(),'name',None),uv=[v.name for v in d.uv_layers],
+                 armature=getattr(o.find_armature(),'name',None),uv=[v.name for v in d.uv_layers],uv_digest=uv_digest(d),
                  keys=[t.name for t in d.shape_keys.key_blocks] if d.shape_keys else [],
                  geometry=digest(([vec(v.co) for v in d.vertices],[(tuple(p.vertices),p.material_index) for p in d.polygons])),
                  weights=digest(([g.name for g in o.vertex_groups],[[ (w.group,round(w.weight,6)) for w in v.groups] for v in d.vertices])),
@@ -82,7 +107,8 @@ def snapshot():
         if img.source not in ('FILE','TILED','SEQUENCE','MOVIE'):continue
         path=Path(b.path.abspath(img.filepath,library=img.library))
         packed=bool(img.packed_file)
-        rec['images'][img.name]={'packed':packed,'external_file_found':path.is_file() if not packed else None,'source':img.source}
+        rec['images'][img.name]={'packed':packed,'external_file_found':path.is_file() if not packed else None,'source':img.source,
+                                'sha256':hashlib.sha256(img.packed_file.data).hexdigest() if packed else None}
     rec['libraries']=[x.name for x in D.libraries]
     for a in D.actions:
         curves=[(cu.data_path,cu.array_index,[(vec(k.co),k.interpolation,vec(k.handle_left),vec(k.handle_right)) for k in cu.keyframe_points]) for l in a.layers for st in l.strips for bag in getattr(st,'channelbags',[]) for cu in bag.fcurves]
@@ -97,7 +123,7 @@ def finish():
     if not any(p.material_index==idx for p in o.data.polygons):raise ValueError('Slot not in use')
     slot=o.material_slots[idx];m=slot.material;bs=surface(m)
     if not bs or m.library or m.animation_data or m.node_tree.animation_data or bs.inputs['Roughness'].is_linked:
-        raise ValueError('Requires a direct, local Principled surface with constant, unanimated roughness')
+        raise ValueError('Requires a local Principled or Atelier paint surface with constant, unanimated roughness')
     if not math.isfinite(cfg['roughness']) or not 0<=cfg['roughness']<=1:raise ValueError('Invalid roughness')
     if abs(cfg['roughness']-bs.inputs['Roughness'].default_value)<.00001:raise ValueError('No change requested')
     if any(mod.type in ('MIRROR','ARRAY','NODES') and mod.show_render for mod in o.modifiers):
@@ -105,6 +131,12 @@ def finish():
     if any(c.instance_collection and o.name in c.instance_collection.all_objects for c in S.objects):
         raise ValueError('Collection instance needs a separate scope review')
     if len(o.users_scene)>1:raise ValueError('Object used by more than one scene')
+    if cfg.get('proof'):
+        import layers
+        info=layers.inventory(S)
+        if o.name not in info['visible']:raise ValueError('Target is hidden')
+        write('design.json',json.loads(S['design']))
+        master_state(capture=True)
     private=m.copy();private.name=m.name+'__Local'
     slot.link='OBJECT';slot.material=private
     surface(private).inputs['Roughness'].default_value=cfg['roughness']
@@ -141,6 +173,7 @@ def master_state(capture=False):
     for obj in result['objects'].values():
         obj.pop('slots',None)
         obj.pop('uv',None)
+        obj.pop('uv_digest',None)
     body=S.objects.get('SM_Body')
     if body and body.modifiers[0].type=='MULTIRES':
         from sculpt_review import valid_stack
@@ -213,6 +246,8 @@ def render(shots):
         b.ops.render.render(write_still=True)
     S.frame_set(1)
 def export(filename='Mio.glb'):
+    from layers import excluded
+    skip=excluded(S)
     if S.get('atelier_anime'):
         import anime
         anime.exchange_materials()
@@ -237,7 +272,7 @@ def export(filename='Mio.glb'):
         if o.data.validate():raise ValueError('Invalid export geometry '+o.name)
     b.ops.object.select_all(action='DESELECT')
     for x in S.objects:
-        if x.type in ('MESH','ARMATURE') and not any(c.name.startswith('90 ') for c in x.users_collection):x.select_set(True)
+        if x.name not in skip and x.type in ('MESH','ARMATURE') and not any(c.name.startswith('90 ') for c in x.users_collection):x.select_set(True)
     b.context.view_layer.objects.active=next(o for o in S.objects if o.type=='ARMATURE')
     res=b.ops.export_scene.gltf(filepath=str(root/filename),export_format='GLB',use_selection=True,
                                 export_animations=True,export_anim_scene_split_object=False,export_animation_mode='SCENE',export_frame_range=True,
@@ -297,6 +332,40 @@ elif op=='develop':
         import pigment
         write('paint.json',dict(pigment.assign(root,profile),master=original))
     save('character.blend')
+elif op in ('perform','jacket'):
+    import layers
+    S.frame_set(1)
+    write('before.json',snapshot())
+    write('design.json',json.loads(S['design']))
+    master_state(capture=True)
+    if op=='perform':
+        import performance
+        layers.inventory(S)
+        write('performance.json',performance.build(S,cfg['gain']))
+    else:
+        write('switch.json',layers.toggle(S,cfg['state']))
+    save('character.blend')
+elif op=='reopen-stage':
+    import layers
+    S.frame_set(1)
+    write('after.json',snapshot())
+    master_state()
+    write('painted.json',layers.painted(S))
+    if cfg.get('contacts'):
+        from stage_checks import contacts
+        plan=json.loads((root/'performance.json').read_text('utf8'))
+        write('contacts.json',contacts(S,plan))
+elif op=='stage-preview':
+    import shots,layers
+    S.frame_set(1)
+    if cfg.get('surface'):
+        master_state()
+        write('painted.json',layers.painted(S))
+    shots.render(S,root,cfg['views'],cfg['size'],cfg['samples'],cfg.get('prefix',''),cfg.get('target'))
+    if cfg.get('surface'):
+        write('difference.json',shots.compare_pixels(root,cfg['views']))
+    if cfg.get('export'):
+        export('character.glb')
 elif op=='paint-check':
     write('reopened-surface.json',paint_reopen())
 elif op=='compact':
@@ -314,6 +383,9 @@ elif op=='wardrobe':
     save('character.blend')
 elif op=='wardrobe-review':
     wardrobe_review()
+elif op=='source-action':
+    from rig_audit import collect
+    write('before-action.json',collect()['frames'])
 elif op=='surfaces':
     import surfaces
     write('surfaces.json',surfaces.check(cfg['glb'],root))
@@ -389,6 +461,24 @@ elif op=='coat':
     import sample
     sample.coat()
     save('V1.blend')
+elif op=='undo-finish':
+    obj=S.objects.get(cfg['target'])
+    idx=cfg['slot']
+    if not obj or obj.library or obj.data.library or obj.override_library or len(obj.users_scene)!=1:
+        raise ValueError('Use a local, single-scene mesh')
+    slot=obj.material_slots[idx]
+    base=obj.data.materials[idx]
+    if not base or base.name!=cfg['material'] or slot.link!='OBJECT' or not slot.material:
+        raise ValueError('The original data-linked material is no longer available')
+    if not surface(base) or base.animation_data or base.node_tree.animation_data:
+        raise ValueError('Underlying shader changed')
+    if cfg.get('proof'):
+        import layers
+        if obj.name not in layers.inventory(S)['visible']:raise ValueError('Target is hidden')
+        write('design.json',json.loads(S['design']))
+        master_state(capture=True)
+    slot.link='DATA'
+    save('candidate.blend')
 elif op=='finish':finish()
 elif op=='check':write(cfg['file'],snapshot())
 elif op=='demo-check':

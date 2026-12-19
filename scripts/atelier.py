@@ -403,7 +403,7 @@ def finish_job(src, before, original):
     def stable():
         need(all(sha(path)==hashes[key] for key,path in inputs.items()),'Input changed during edit')
     stable()
-    launch('finish',src,target=args.target,slot=args.slot,roughness=value,dst='candidate.blend')
+    launch('finish',src,target=args.target,slot=args.slot,roughness=value,dst='candidate.blend',proof=args.proof)
     launch('check',root/'candidate.blend',file='reopened.json')
     after=read(root/'reopened.json')
     verdict=diff(before,after,args.target,args.slot,value)
@@ -412,6 +412,159 @@ def finish_job(src, before, original):
           inputs_sha256=hashes,target=args.target,slot=args.slot,roughness=value,field_check=verdict,
           visual='pending',scope='local model generation'))
     need(verdict=='pass',verdict)
+    if args.proof:
+        finish_proof(src,root/'candidate.blend',args.target,args.slot)
+        stable()
+
+
+def restored_inventory(base,edited,current,name,idx,value):
+    """Reject conflicts and compute the expected inventory after dropping one override."""
+    import copy
+    verdict=diff(base,edited,name,idx,value)
+    need(verdict=='pass','Invalid finish record: '+verdict)
+    old=base['objects'][name]['slots'][idx]
+    override=edited['objects'][name]['slots'][idx]
+    need(current['objects'].get(name)==edited['objects'][name]
+         and current['materials'].get(override)==edited['materials'][override]
+         and current['armatures']==edited['armatures'],'Current target, material or armature changed')
+    need(not current['libraries'] and all(v['packed'] for v in current['images'].values()),
+         'Pack resources locally first')
+    need(old not in current['materials'] or current['materials'][old]==base['materials'][old],
+         'Underlying material has changed')
+    uses=sum(o.get('slots',[]).count(override) for o in current['objects'].values())
+    need(uses==1,'Local override has been reused')
+    expected=copy.deepcopy(current)
+    expected['objects'][name]['slots'][idx]=old
+    del expected['materials'][override]
+    expected['materials'][old]=base['materials'][old]
+    return expected
+
+
+def undo_finish(src,current,original):
+    folder=args.change.resolve()
+    files=[folder/s for s in ('review.json','inventory.json','reopened.json','candidate.blend')]
+    hashes=[sha(p) for p in files]
+    review,base,edit=[read(p) for p in files[:3]]
+    need(review['field_check']=='pass' and hashes[3]==review['candidate_hash']
+         and review.get('operation')!='undo-finish','Use an intact finish or replay folder')
+    name=review['target']
+    idx=review['slot']
+    need(type(idx) is int and 0<=idx<len(base['objects'][name]['slots']),'Invalid slot')
+    expected=restored_inventory(base,edit,current,name,idx,review['roughness'])
+    key=expected['objects'][name]['slots'][idx]
+    value=expected['materials'][key]['roughness']
+    launch('undo-finish',src,target=name,slot=idx,material=key,proof=args.proof)
+    dst=root/'candidate.blend'
+    launch('check',dst,file='reopened.json')
+    need(expected==read(root/'reopened.json'),'Rollback changed protected fields')
+    need(sha(src)==original and hashes==[sha(p) for p in files],'Input changed while restoring')
+    write(root/'review.json',dict(operation='undo-finish',source_hash=original,candidate_hash=sha(dst),
+          target=name,slot=idx,roughness=value,field_check='pass',visual='pending',
+          previous_candidate_sha256=hashes[3],scope='restore one data-linked material'))
+    if args.proof:
+        finish_proof(src,dst,name,idx)
+        need(hashes==[sha(p) for p in files],'Change record changed while rendering')
+
+
+def reviewed_paint(folder):
+    import quality
+    need((folder/'quality.json').is_file(),'Pass the original reviewed paint folder, not a derived copy')
+    state=quality.state(folder)
+    need(state['delivery']=='review_complete' and state['technical']=='pass'
+         and read(folder/'report.json').get('surface') in ('satin','plum'),
+         'Use a completed painted review folder')
+    need('relief' in read(folder/'design.json'),'Expected a high-sculpt character')
+    return Path(state['source']),state['head']
+
+
+def stage_export(dst,views,*,target=None):
+    import layers
+    launch('stage-preview',dst,views=views,size=args.size,samples=args.samples,
+           target=target,export=True,surface=bool(target))
+    for view in views:
+        need((root/(view+'.png')).stat().st_size>3000,'Incomplete view '+view)
+    painted=read(root/'painted.json')
+    glb=root/'character.glb'
+    paint_check=layers.exchange(glb,painted)
+    validate_export(dst,{'style':'anime'})
+    audit=read(root/'rig-report.json')
+    need(audit['skinned_meshes']==len(painted['outfit']['visible']),'Unexpected visible skin set')
+    return dict(blend_sha256=sha(dst),glb_sha256=sha(glb),views=views,
+                rig='pass',paint=paint_check,visible=audit['skinned_meshes'],
+                morph_channels=audit['morph_channels'],art_review='pending')
+
+
+def stage(src,folder=None,head=None):
+    import stage_checks
+    import quality
+    performing=args.cmd=='perform'
+    original=sha(src)
+    if performing:
+        launch('perform',src,gain=args.gain)
+        views=['hero','calm','curious','blink','smile','focus','return','wave','flow']
+    else:
+        launch('jacket',src,state=args.state)
+        views=['hero','front','back','wave','bust']
+    dst=root/'character.blend'
+    launch('reopen-stage',dst,contacts=performing)
+    before,after=[read(root/(name+'.json')) for name in ('before','after')]
+    painted=read(root/'painted.json')
+    if performing:
+        plan=read(root/'performance.json')
+        contacts=read(root/'contacts.json')
+        need(contacts['status']=='pass' and len(contacts['frames'])==49,
+             'Review contacts.json and reduce --gain or repair the master')
+        count=stage_checks.protect(before,after,plan)
+        if 'HemLeft' in plan['targets']:
+            views+=['flutter']
+        details=dict(modified_meshes=count,contacts='pass',review_head=head,
+                     source_folder=quality.label(folder,root))
+    else:
+        switch=read(root/'switch.json')
+        need(before==after and switch['after']==painted['outfit'],'Jacket changed protected data')
+        details=dict(state=args.state,jacket=len(switch['after']['jacket']))
+    result=stage_export(dst,[] if args.no_render else views)
+    if performing:
+        launch('source-action',src)
+        details['new_channels']=stage_checks.verify_tracks(plan,read(root/'rig-source.json')['frames'],
+                                                            read(root/'before-action.json'))
+        need(reviewed_paint(folder)==(src,head),'Parent review changed')
+    need(sha(src)==original,'Source changed during check')
+    result.update(details,source_sha256=original,operation=args.cmd,scope='Local Blender copy and visible GLB',
+                  high=read(root/'high-error.json'),schema='atelier-variant-1')
+    write(root/'report.json',result)
+    variant_pages(root,result)
+
+
+def variant_pages(folder,result):
+    import quality
+    import gallery
+    import viewer
+    files=[folder/p for p in ('report.json','design.json','painted.json','rig-report.json','surfaces.json',
+                               'character.glb','high-error.json','character.blend','candidate.blend',
+                               'performance.json','contacts.json','switch.json','review.json','difference.json') if (folder/p).is_file()]
+    files+=[folder/(v+'.png') for v in result['views']]
+    write(folder/'variant.json',dict(schema='atelier-variant-1',evidence=quality.fingerprint(folder,files)))
+    if result['views']:
+        viewer.variant(folder)
+        gallery.build([folder],folder/'review.html')
+    print('Local variant. Review pending:',folder/'report.json')
+
+
+def finish_proof(src,dst,target,slot):
+    views=['hero','local','turn']
+    opts=dict(views=views,target=target,size=args.size,samples=args.samples)
+    launch('stage-preview',src,prefix='before-',**opts)
+    result=stage_export(dst,views,target=target)
+    for view in views:
+        need((root/('before-'+view+'.png')).stat().st_size>3000,'Missing source image '+view)
+    delta=read(root/'difference.json')
+    need(delta['local']['above_002']>0,'No visible pixel change in the detail')
+    result.update(schema='atelier-variant-1',views=['before-hero','hero','before-local','local','before-turn','turn'],
+                  source_sha256=sha(src),operation=args.cmd,target=target,slot=slot,
+                  scope='Local Blender copy and visible GLB')
+    write(root/'report.json',result)
+    variant_pages(root,result)
 
 
 def main():
@@ -419,7 +572,7 @@ def main():
     ap=argparse.ArgumentParser(description=__doc__)
     ap.add_argument('--blender',default=os.getenv('BLENDER_EXE') or shutil.which('blender'))
     sub=ap.add_subparsers(dest='cmd',required=True)
-    for cmd in ['demo','inspect','finish','create','rig-check','wardrobe','compact','replay','clay','develop']:
+    for cmd in ['demo','inspect','finish','create','rig-check','wardrobe','compact','replay','clay','develop','perform','jacket','undo-finish']:
         p=sub.add_parser(cmd);p.add_argument('--out',required=True,type=Path)
         if cmd!='demo':p.add_argument('source',type=Path)
         if cmd=='rig-check':p.add_argument('glb',type=Path)
@@ -431,6 +584,11 @@ def main():
         if cmd=='replay':
             p.add_argument('--base',required=True,type=Path)
             p.add_argument('--edit',required=True,type=Path)
+        if cmd=='perform':p.add_argument('--gain',type=float,default=1.)
+        if cmd=='jacket':p.add_argument('--state',choices=['off','on'],required=True)
+        if cmd=='undo-finish':p.add_argument('--change',type=Path,required=True)
+        if cmd in ('finish','replay','undo-finish'):
+            p.add_argument('--proof',action='store_true',help='Verify a painted high-sculpt variation, renders and GLB')
         if cmd=='develop':p.add_argument('--surface',choices=['auto','palette','satin','plum'],default='auto')
         if cmd=='wardrobe':p.add_argument('--palette',choices=['midnight','apricot'],default='midnight')
         if cmd=='create':
@@ -440,18 +598,22 @@ def main():
             p.add_argument('--face-object')
             p.add_argument('--rest-frame',type=int)
             p.add_argument('--motion-frame',type=int)
-        if cmd in ('demo','create','wardrobe','clay','develop'):
+        if cmd in ('demo','create','wardrobe','clay','develop','perform','jacket','finish','replay','undo-finish'):
             p.add_argument('--size',type=int,default=512);p.add_argument('--samples',type=int,default=8)
-            if cmd!='develop':p.add_argument('--no-render',action='store_true')
+            if cmd not in ('develop','finish','replay','undo-finish'):p.add_argument('--no-render',action='store_true')
     args=ap.parse_args()
     if not args.blender:ap.error('Provide --blender, set BLENDER_EXE or add Blender to PATH')
     exe=str(Path(args.blender).expanduser().resolve())
     need(Path(exe).is_file(),'Set --blender to a Blender executable')
     root=args.out.resolve()
     need(not root.is_relative_to(HERE.parent),'Use a new directory outside the skill')
-    if args.cmd in ('demo','create','wardrobe','clay','develop'):
+    if args.cmd in ('demo','create','wardrobe','clay','develop','perform','jacket','finish','replay','undo-finish'):
         need(256<=args.size<=2048 and 1<=args.samples<=128,'Invalid render settings')
-    if args.cmd=='develop':
+    if args.cmd=='perform':
+        folder=args.source.resolve()
+        src,head=reviewed_paint(folder)
+        need(.1<=args.gain<=1,'Use a gain from 0.1 to 1')
+    elif args.cmd=='develop':
         import quality
         folder=args.source.resolve()
         try:src,head=quality.approved(folder)
@@ -470,6 +632,8 @@ def main():
     if args.cmd=='create':create(card);return
     if args.cmd=='clay':clay_job(src);return
     if args.cmd=='develop':develop(folder,src,head);return
+    if args.cmd=='perform':stage(src,folder,head);return
+    if args.cmd=='jacket':stage(src);return
     if args.cmd=='wardrobe':wardrobe(src);return
     if args.cmd=='compact':compact(src);return
     if args.cmd=='demo':demo();return
@@ -478,6 +642,8 @@ def main():
     before=read(root/'inventory.json')
     if args.cmd in ('finish','replay'):
         finish_job(src,before,original)
+    elif args.cmd=='undo-finish':
+        undo_finish(src,before,original)
     need(original==sha(src),'Original file changed during job')
     print('Recorded',root)
 if __name__=='__main__':main()

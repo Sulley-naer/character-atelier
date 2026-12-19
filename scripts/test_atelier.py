@@ -9,6 +9,98 @@ from rig_audit import compare
 from atelier import compare_base, grouped_reference, protected_delta, replay_value
 
 
+class MotionLayerTests(unittest.TestCase):
+    def setUp(self):
+        import math
+        import stage_checks
+        from envelopes import envelopes
+        self.check=stage_checks
+        samples=[.01*math.sin(math.pi*i/24) for i in range(49)]
+        self.curves=envelopes(49,samples,samples,24)
+        core=['SM_Mouth','SM_Lip','SM_Face','SM_Brow.L','SM_Brow.R']
+        self.plan=dict(curves=self.curves,targets=dict(Smile=core,Curious=core,Focus=core,
+                        WispLeft=['Strand'],WispRight=['Strand']))
+        self.original={str(i+1):dict(pose={'head':[i]},morph={'eye/Blink':int(i==18)}) for i in range(49)}
+        self.copy=copy.deepcopy(self.original)
+        for channel,items in self.plan['targets'].items():
+            values=self.check.weights(self.curves,channel)
+            for obj in items:
+                for f,v in enumerate(values,1):
+                    self.copy[str(f)]['morph'][obj+'/'+channel]=round(v,6)
+
+    def test_response_settles_and_limits(self):
+        for key,values in self.curves.items():
+            self.assertEqual(values[0],0.)
+            self.assertEqual(values[-1],0.)
+            self.assertLessEqual(max(map(abs,values)),1.)
+        for k,f in [('Smile',24),('Curious',8),('Focus',40)]:
+            self.assertEqual(self.curves[k][f-1],1.)
+        for k in ('Lock','Wisp','Hem'):
+            self.assertLess(min(self.curves[k]),0)
+            self.assertGreater(max(self.curves[k]),0)
+            left,right=(self.check.weights(self.curves,k+side) for side in ('Left','Right'))
+            self.assertEqual([x-y for x,y in zip(left,right)],self.curves[k])
+            self.assertTrue(all(not x*y for x,y in zip(left,right)))
+
+    def test_stationary_support(self):
+        from envelopes import envelopes
+        values=envelopes(49,[1.]*49,[0.]*49,24)
+        for k in ('Lock','Wisp','Hem'):
+            self.assertEqual(values[k],[0.]*49)
+
+    def test_invalid_inputs(self):
+        from envelopes import envelopes,pulse,follow
+        with self.assertRaises(ValueError):pulse(1,2,2,1)
+        for n,rate in [(49,0),(48,24),(49,float('nan')),(49,4)]:
+            with self.assertRaises(ValueError):envelopes(n,[0.]*n,[0.]*n,rate)
+        for limit in (0,-1,float('inf')):
+            with self.assertRaises(ValueError):follow([1]*49,24,2,.5,limit,1)
+        with self.assertRaises(ValueError):follow([1]*48+[float('nan')],24,2,.5,1,1)
+
+    def test_preservation(self):
+        self.assertEqual(self.check.verify_tracks(self.plan,self.copy,self.original),17)
+        for group,k in [('pose','head'),('morph','eye/Blink'),('morph','SM_Face/Smile'),
+                        ('morph','Strand/WispRight')]:
+            altered=copy.deepcopy(self.copy)
+            altered['19'][group][k]=.313
+            with self.assertRaises(ValueError):self.check.verify_tracks(self.plan,altered,self.original)
+
+    def test_unpaired_or_unlisted_key(self):
+        for key in ('WispRight','Curious'):
+            plan=copy.deepcopy(self.plan)
+            del plan['targets'][key]
+            with self.assertRaises(ValueError):self.check.verify_tracks(plan,self.copy,self.original)
+        self.copy['1']['morph']['Unknown']=1
+        with self.assertRaises(ValueError):self.check.verify_tracks(self.plan,self.copy,self.original)
+
+    def test_protected_inventory(self):
+        old=dict(armatures={},materials={},images={'A':'sha'},libraries=[],blender='5.3',
+                 objects={'face':dict(keys=[],shape=None,geometry='XYZ',uv_digest='uv')},actions={'blink':1})
+        new=copy.deepcopy(old)
+        new['objects']['face'].update(keys=['Basis','Smile'],shape='sha')
+        new['actions']['smile']=2
+        plan=dict(targets=dict(Smile=['face']))
+        self.assertEqual(self.check.protect(old,new,plan),1)
+        for k in ('geometry','uv_digest','keys'):
+            change=copy.deepcopy(new)
+            change['objects']['face'][k]='changed'
+            with self.assertRaises(ValueError):self.check.protect(old,change,plan)
+        for k in ('images','actions'):
+            with self.assertRaises(ValueError):self.check.protect(old,dict(new,**{k:{}}),plan)
+
+    def test_jacket_membership(self):
+        import layers
+        complete=layers.KEEP|layers.CORE|{'SM_Skirt','Bow'}
+        coat=layers.CORE|{'Bow'}
+        for off in (False,True):
+            seen=complete-coat if off else complete
+            self.assertEqual(layers.validate(complete,coat,seen,off),sorted(seen))
+            for broken in (coat-{'SM_Back'},coat|{'SM_Skirt'},coat|{'SM_Face'}):
+                with self.assertRaises(ValueError):layers.validate(complete,broken,seen,off)
+            with self.assertRaises(ValueError):layers.validate(complete,coat,seen-{'SM_Body'},off)
+            with self.assertRaises(ValueError):layers.validate(complete,coat,seen,not off)
+
+
 class SurfaceProofTest(unittest.TestCase):
     def setUp(self):
         import surface_review,hashlib,struct
@@ -429,6 +521,47 @@ class WardrobeTest(unittest.TestCase):
                 protected_delta(self.before,bad,self.groups)
         with self.assertRaises(RuntimeError):
             protected_delta(self.before,self.after,{'dress':['cuff','cuff']})
+
+    def test_undo_after_unrelated_edits(self):
+        from atelier import restored_inventory
+        edit=copy.deepcopy(self.after)
+        edit['objects']['cuff']['slots']=['local']
+        edit['materials']['local']=dict(name='local',roughness=.78,driven=False)
+        current=copy.deepcopy(edit)
+        current['objects']['hair']['geometry']='new curls'
+        current['actions']['blink']='new timing'
+        expected=copy.deepcopy(self.after)
+        expected['objects']['hair']['geometry']='new curls'
+        expected['actions']['blink']='new timing'
+        restored=restored_inventory(self.after,edit,current,'cuff',0,.78)
+        self.assertEqual(expected,restored)
+        self.assertEqual(current['objects']['cuff']['slots'],['local'])
+        for change in (lambda d:d['objects']['hair'].update(slots=['local']),
+                       lambda d:d['objects']['cuff'].update(geometry='new cut'),
+                       lambda d:d['materials']['local'].update(roughness=.11),
+                       lambda d:d['materials']['silk'].update(driven=True),
+                       lambda d:d['armatures'].clear()):
+            bad=copy.deepcopy(current)
+            change(bad)
+            with self.assertRaises(RuntimeError):
+                restored_inventory(self.after,edit,bad,'cuff',0,.78)
+
+    def test_replay_protects_mapped_source(self):
+        from atelier import diff
+        base=copy.deepcopy(self.after)
+        base['objects']['cuff']['uv_digest']='UV map and seams'
+        base['images']['sleeve']=dict(sha256='packed A',packed=True)
+        edit=copy.deepcopy(base)
+        edit['objects']['cuff']['slots']=['local']
+        edit['materials']['local']=dict(name='local',roughness=.78,driven=False)
+        self.assertEqual(diff(base,edit,'cuff',0,.78),'pass')
+        for change in (lambda d:d['objects']['cuff'].update(uv_digest='bad'),
+                       lambda d:d['images']['sleeve'].update(sha256='packed B')):
+            bad=copy.deepcopy(edit)
+            change(bad)
+            self.assertNotEqual(diff(base,bad,'cuff',0,.78),'pass')
+            with self.assertRaises(RuntimeError):
+                replay_value(base,base,bad,'cuff',0)
 
     def test_replay(self):
         current=copy.deepcopy(self.after)

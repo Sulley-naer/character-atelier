@@ -36,6 +36,22 @@ def build(folder, out=None, links=()):
         meta['sculpt']=dict(vertices=review['high'],low=review['low'],moved=review['moved'],
                             knee=measurements['traits']['knee_height_cm']/100)
         sculpt=base64.b64encode(zlib.compress((folder/'sculpt.glb').read_bytes(),3)).decode('ascii')
+    emit(folder,out,links,meta,sculpt)
+
+
+def variant(folder, out=None, links=()):
+    folder=folder.resolve()
+    report,outfit=quality.verified_variant(folder)
+    card=quality.read(folder/'design.json')
+    rig=quality.read(folder/'rig-report.json')
+    meta=dict(name=card['name'],height=card['height_cm']/100,heads=card['heads'],
+              frame_count=rig['frames'],fps=rig['fps'],verified=True,hair=card['hair'],
+              outfit=card['outfit'],painted=True,coat=outfit['jacket'] if outfit['state']=='on' else [],
+              expected=outfit['visible'],expressions=report['morph_channels']>28)
+    emit(folder,out or folder/'viewer.html',links,meta,'')
+
+
+def emit(folder,out,links,meta,sculpt):
     def url(p):
         from urllib.parse import quote
         return quote(quality.label(p.resolve(),out.parent.resolve()),safe='/:')
@@ -57,4 +73,5 @@ if __name__=='__main__':
     parser.add_argument('folder',type=Path)
     parser.add_argument('--out',type=Path)
     args=parser.parse_args()
-    build(args.folder,args.out)
+    if (args.folder/'variant.json').exists():variant(args.folder,args.out)
+    else:build(args.folder,args.out)
