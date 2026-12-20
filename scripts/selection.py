@@ -107,7 +107,13 @@ def check_delta(folder,parent,report,look,change):
                 and len(tracks)==len(parent.tracks)+report['new_channels']
                 and all(tracks.get(k)==v for k,v in parent.tracks.items()),'Lost original motion')
         return tracks
-    require(tracks==parent.tracks,'Motion changed during jacket or material edit')
+    if op=='jacket' and 'sleeve_form' in parent.card:
+        import sleeve_review
+        evidence=read(parent.clay/'clay.json')['sleeve_form']
+        require(sleeve_review.toggle_ok(parent.tracks,tracks,evidence,look['state']),
+                'Jacket switch changed protected motion or the sleeve corrective')
+    else:
+        require(tracks==parent.tracks,'Motion changed during jacket or material edit')
     if op=='jacket':
         require(before==after,'Jacket changed protected data')
         if parent.folder!=parent.paint:

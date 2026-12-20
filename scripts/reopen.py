@@ -24,6 +24,10 @@ def inspect(scene, source, snapshot, master_state):
                 actions=len(inv['actions']),meshes=sum(ob['type']=='MESH' for ob in inv['objects'].values()))
     if 'relief' in card:
         result['master']=master_state(capture=source)
+    if 'sleeve_form' in card:
+        import sleeve_review
+        result['sleeve_form']=sleeve_review.check(scene)
+        require(sleeve_review.valid(result['sleeve_form']),'Invalid sleeve seam or elbow on reopen')
     if 'hand_form' in card:
         import hand_review
         result['hand_form']=hand_review.check(scene,card)

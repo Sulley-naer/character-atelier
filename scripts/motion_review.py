@@ -138,7 +138,7 @@ def contacts(data, high):
                 and (key != '49' or distance <= .01), 'Failed contact, seam or return at frame ' + key)
 
 
-def performance(data, plan, tracks, report):
+def performance(data, plan, tracks, report, *, sleeves=False):
     targets, curves = plan['targets'], plan['curves']
     core = {'SM_Mouth', 'SM_Lip', 'SM_Brow.L', 'SM_Brow.R', 'SM_Face'}
     face = {'Smile', 'Curious', 'Focus'}
@@ -169,7 +169,12 @@ def performance(data, plan, tracks, report):
             expected.add(k)
             objects.add(name)
     from face_review import correctives
-    require(expected == {k for k in tracks if not k.endswith('/Blink')}-correctives(tracks)
+    from sleeve_review import CHANNEL
+    original=correctives(tracks)
+    if sleeves:
+        require(CHANNEL in tracks,'Missing sleeve corrective')
+        original=original|{CHANNEL}
+    require(expected == {k for k in tracks if not k.endswith('/Blink')}-original
             and report['new_channels'] == len(expected) and report['modified_meshes'] == len(objects),
             'Motion count or targets changed')
 
@@ -183,12 +188,16 @@ def outfit(info):
 
 def variant(folder, report, painted, rig, evidence):
     audit_rig(rig)
-    if read(folder/'design.json').get('blink_mode')=='occlusion':
+    card=read(folder/'design.json')
+    if card.get('blink_mode')=='occlusion':
         import occlusion_review
         require(occlusion_review.exchange_ok(rig),'Missing eye subframe comparison')
     look = painted['outfit']
     outfit(look)
     tracks = clip(folder/'character.glb', rig, look['visible'])
+    if 'sleeve_form' in card:
+        from sleeve_review import CHANNEL
+        require((CHANNEL in tracks)==(look['state']=='on'),'Sleeve motion and jacket visibility disagree')
     require(rig['morph_channels'] == report['morph_channels'] and
             rig['skin']['imported_vertices'] == report['paint']['uv_vertices'], 'GLB totals changed')
     high = read(folder/'high-error.json')
@@ -200,12 +209,12 @@ def variant(folder, report, painted, rig, evidence):
         data = read(folder/'contacts.json')
         plan = read(folder/'performance.json')
         contacts(data, high)
-        if 'face_form' in read(folder/'design.json'):
+        if 'face_form' in card:
             import face_review
             require(not face_review.stroke_issues(data.get('strokes'))
                     and all('SM_Nose' in plan['targets'][k] for k in ('Smile','Curious','Focus')),
                     'Missing or failed facial attachment')
-        performance(data, plan, tracks, report)
+        performance(data, plan, tracks, report,sleeves='sleeve_form' in card)
         if 'HemLeft' in plan['targets']:
             views = views + ['flutter']
     elif op == 'jacket':

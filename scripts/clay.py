@@ -250,6 +250,10 @@ def review(cfg, folder):
             import bob_review
             report['bob_required']=True
             report['bob_layers']=bob_review.check(mesh,card)
+        if 'sleeve_form' in card:
+            import sleeve_review
+            report['sleeve_required']=True
+            report['sleeve_form']=sleeve_review.check(S)
         if 'hand_form' in card:
             import hand_review
             report['hand_required']=True
@@ -307,8 +311,9 @@ def review(cfg, folder):
         from face_review import VIEWS as FACE_VIEWS
         from occlusion_review import VIEWS as LID_VIEWS
         from hand_review import VIEWS as HAND_VIEWS
+        from sleeve_review import VIEWS as SLEEVE_VIEWS
         frame(target,angle,framing,name in DETAILS or name in FACE_VIEWS or name in LID_VIEWS
-              or name in HAND_VIEWS)
+              or name in HAND_VIEWS or name in SLEEVE_VIEWS)
         S.render.filepath = str(folder/(name+'.png'))
         if bpy.ops.render.render(write_still=True) != {'FINISHED'}:
             raise RuntimeError('Render failed '+name)
@@ -412,6 +417,24 @@ def review(cfg, folder):
                     hand_detail('left_palm',rig.matrix_world@rig.pose.bones['hand.L'].tail,.98)
                 isolated('cuff',lambda o:covered(o) or o.get('atelier_role') in ('sleeve','cuff')
                          or o.name.startswith('SM_Stud'),joint('hand').lerp(joint('forearm'),.22),-24,unit*1.345)
+                if 'sleeve_form' in card:
+                    def garment(o):
+                        return (o.get('atelier_role') in ('sleeve','front','back','insert','cuff')
+                                or o.name.startswith('SM_Stud'))
+                    def sleeve_shot(key,point,scale):
+                        isolated(key,garment,point,sleeve_review.VIEWS[key][1],unit*scale)
+                    shoulder=joint('upper_arm').lerp(joint('forearm'),.19)
+                    sleeve_shot('cap_front',shoulder,1.53)
+                    sleeve_shot('cap_back',shoulder,1.53)
+                    sleeve_shot('gather',joint('hand').lerp(joint('forearm'),.35),1.15)
+                    S.frame_set(23)
+                    try:
+                        pivot=joint('forearm')
+                        mid=pivot.lerp(joint('hand').lerp(joint('upper_arm'),.5),.28)
+                        sleeve_shot('compression',mid,1.54)
+                        sleeve_shot('extension',mid,1.54)
+                    finally:
+                        S.frame_set(first)
                 long=card['hair'] in ('long','pony')
                 target=V((0,(.72 if long else .235)*unit,
                           top-(2.65 if long else .59 if card['hair']=='swept' else .69)*unit))

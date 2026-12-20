@@ -37,6 +37,14 @@ def payload(meta,evidence,rig,summary):
                   ['蒙皮网格',rig['skinned_meshes']]])
     if summary['packed']:
         stats.append(['内嵌图像',summary['packed']])
+    if 'sleeve_form' in summary:
+        frames=summary['sleeve_form']['frames']
+        area=min(row['R']['min_area'] for row in frames.values())
+        seam=max(row[side]['seam_mm'] for side in 'LR' for row in frames.values())
+        if history[-1].get('jacket')=='off':
+            stats.append(['外套','母版已隐藏 · GLB 已移除'])
+        stats.append(['弯肘最小截面积',f'{100*area:.1f}% 静止值'])
+        stats.append(['袖箍最大错位',f'{seam:.3f} mm'])
     if 'hand_form' in summary:
         sides=summary['hand_form']['sides']
         nails=[r['nail_mm'] for palm in sides.values() for r in palm['digits'].values()]

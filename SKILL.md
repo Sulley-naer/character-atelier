@@ -1,11 +1,11 @@
 ---
 name: character-atelier
-description: 用本地 Blender 新建、检查和返修日系动漫或 Q 版角色。适用于按原画标定比例、多视角白模、鼻唇精修与眨眼遮挡、人体高雕、手部造型和握姿检查、发束和服装分件、UV 上色、表情与动作、换装或保留旧改动的局部返修，以及交付可编辑工程、GLB、离线转台和恢复点。
+description: 用本地 Blender 新建、检查和返修日系动漫或 Q 版角色。适用于按原画标定比例、多视角白模、鼻唇精修与眨眼遮挡、人体高雕、手部造型和握姿检查、发束、衣物分件与弯肘袖褶、UV 上色、表情与动作、换装或保留旧改动的局部返修，以及交付可编辑工程、GLB、离线转台和恢复点。
 ---
 
 # 角色制作与返修
 
-v1.4.0
+v1.5.0
 
 ## 识别本轮任务
 
@@ -45,6 +45,7 @@ python -X utf8 scripts/brief.py T25 T26 K04
 
 - 新建人物时，先阅读原画，辨认人物本人左右、发型、服装、配色和动作。正常比例的日系人物可复制 [Mizuki 星轨裙](references/mizuki-09.json) 或 [Akane 长裤](references/akane-09.json)，保留 style 为 anime。按 height_cm 和 heads 调整身高与头身，身体宽度和眼睛分别用 width_scale 和 eye_scale 调整。保留 construction 和 relief，用 create 生成后核对 proportions.json、29 张白模图、52 骨和手指。仅有 construction 时沿用 0.8 的 19 张，均无时保留 11 张。不要用新卡覆盖手改版。检查下颌、侧脸、发饰、肩肘、手腕、着地和挥手时的穿插。交付时说明 Blender 分色与 GLB 基础材质的区别。
 - 正面站姿参考图可用 [标定页](assets/landmarks.html) 和 scripts/calibrate.py 拟合骨架比例，按运行说明对照逐点误差。颅顶不计发量，左右以人物本人为准，透视和衣物遮挡处只作估计。新卡可参考 [Ruri 马尾交领长裙](references/ruri-10.json) 和 [Itsuki 发髻交领长裤](references/itsuki-10.json)，用 silhouette 调整束发、腰结、袖形和裙摆。独立检查侧脸、后脑、肩袖、后裙与膝盖。
+- 需要做袖型和抬臂近景时，选 [琥珀的短外套](references/kohaku-150.json) 或 [树的宽袖](references/itsuki-150.json)。按[袖型与弯肘](references/run.md#15-的袖型与弯肘)用 sleeve_form 调肩峰、压褶、收褶和前臂松量。白模先看袖窿前后、腕口与肘窝内外侧。核对 49 帧接缝、内衬、肘部截面与回位。上色后看袖箍、袖扣与弯肘。右袖补形只针对示例挥手，其他动作需重做并复核。外套隐藏时 GLB 应少一路补形，恢复后核对所有通道。
 - 做手部特写时，先选 [琥珀](references/kohaku-140.json) 的细长手指或 [树](references/itsuki-140.json) 的宽掌。正常头身卡添加 hand_form 后，按[双手与握姿](references/run.md#14-的双手与握姿)调整指长、张角、掌心、拇指对掌和甲床。先看 thenar 和 knuckles，再看两侧的半握与侧面。查 clay.json 的 hand_form，检查十指的甲床、指骨、指腹和三种握姿。上色后也要看手背与掌心。半握只用于验收，特定道具握持还需单独摆姿复验。旧卡保留原手型。
 - 要做有层次的齐颈短发，复制 [琥珀](references/kohaku-130.json) 或 [茜](references/akane-130.json)。在 anime 卡中保留 hair 为 bob，用 bob_layers 分开调后颈层次、整体偏梳、外层间距和鬓角。按[分层短发](references/run.md#13-的分层短发)先看独立内层，再看后颈、两侧鬓角、耳饰和挥手时的衣领。两张样例卡各有 46 张白模图。检查 clay.json 的 bob_layers，34 束发根、弯曲和绑定通过后仍须看重叠和剪影。旧卡不会自动改变发型。
 - 需要眨眼特写时，复制 [琥珀](references/kohaku-120.json) 或 [树](references/itsuki-120.json)。blink_mode 设为 occlusion，眼皮从虹膜前方滑过。按[眼睑遮挡](references/run.md#12-的眼睑遮挡)看 42 张白模中的眼角、瞳孔和高光，检查早期、半闭、将闭、闭合、回位与反向斜侧。上色后再看同组特写。保留三路联动，核对 27 个时点和 GLB 的 18 个帧间误差。旧卡不自动换眼。

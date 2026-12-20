@@ -118,6 +118,19 @@ def portable(folder,other):
             file='records/rig-report.json'
             stale('different subframes',file,changed(clone/file,
                   ['surfaces','eyelids','frame_error_m','20.5'],.00006))
+        if 'sleeve_form' in reopened:
+            file='records/reopened.json'
+            for case,keys,new in [
+                ('cuff gap',['23','R','seam_mm'],.65),
+                ('detached shoulder',['11','L','cap_mm'],.38),
+                ('flat elbow',['23','R','min_area'],.58),
+                ('inverted lining',['9','R','signed_mm'],-1.0),
+                ('wrong sleeve reset',['49','R','return_mm'],.5),
+                ('cuff overlap',['17','L','crossings'],1),
+                ('sleeve and arm',['29','R','skin_hits'],2),
+                ('wrong flex curve',['17','flex'],.01),
+                ('missing sleeve frame',['30'],{})]:
+                stale(case,file,changed(clone/file,['sleeve_form','frames']+keys,new))
         if 'hand_form' in reopened:
             file='records/reopened.json'
             for case,keys,new in [

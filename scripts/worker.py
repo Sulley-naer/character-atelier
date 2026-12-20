@@ -434,6 +434,7 @@ elif op=='portraits':
         import figure
         write('proportions.json',figure.measurements())
     import occlusion_review
+    import sleeve_review
     for n in cfg['views']:
         if n in ('neutral','checker'):
             import pigment
@@ -445,7 +446,7 @@ elif op=='portraits':
             anime.eye_view(n)
         else:
             couture.view(n)
-        if n not in occlusion_review.COLOUR:
+        if n not in occlusion_review.COLOUR and n not in sleeve_review.COLOUR:
             S.frame_set({'wave':23,'blink':19,'halfblink':17}.get(n,1),subframe=.5 if n=='halfblink' else 0)
         S.render.resolution_x=cfg['size']
         S.render.resolution_y=int(cfg['size']*1.2)

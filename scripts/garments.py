@@ -128,6 +128,9 @@ class Jacket:
         # The cap is set into the cut armhole. Warp the first stations into
         # the direction of the arm, then transition to the elbow and wrist.
         card=self.card
+        cut=card.get('sleeve_form')
+        if cut:
+            import sleeve_form
         def ready(o,i,w):
             return mapped(o,card),mapped(i,card),w
         rows=[[ready(*p) for p in rim]]
@@ -187,6 +190,8 @@ class Jacket:
                 r+=fullness*puff*(.97+.28*u+.134*cos(6*a+d))
                 h+=fullness*puff*(1+.147*sin(5*a-d))
             delta=(self.slack-1)*.054+self.amp*fold
+            if cut:
+                return sleeve_form.fabric(d,a,s,r+delta,h+delta,cut)
             return r+delta,h+delta
         def ring(d,a,r,h,thickness=.011):
             u,v=-cos(a),sin(a)
@@ -222,6 +227,8 @@ class Jacket:
                     roll=ease((card['physique']['shoulder_drop']-.084)/.056)
                     crown+=.046*roll*bump((u+.67)/.45)*max(0,sin(a))
                     co.z+=crown*sin(pi*f)*card['height_cm']*.01/card['heads']
+                    if cut:
+                        co=sleeve_form.crown(co,a,f,s,card)
                     return co
                 bias=card['physique']['shoulder_drop']
                 lead=.34+.90*ease((bias-.10)/.04) if sin(a)>0 else .33-.52*ease(-bias/.09)
@@ -242,7 +249,7 @@ class Jacket:
             rows.append(row)
         steps=65 if self.finish else 36
         for j in range(1,steps+1):
-            d=.755+(2.151-.755)*j/steps
+            d=sleeve_form.station(j+14) if cut else .755+(2.151-.755)*j/steps
             rows.append([ring(d,a,*fabric(d,a)) for a in angles])
         # Orient the lining along local surface normals through the cap,
         # where a radial thickness would reverse across the armpit.
@@ -265,6 +272,8 @@ class Jacket:
         sleeve=shell('Sleeve'+t,rows,'dress','sleeve',ready=True)
         if self.finish:
             sleeve['atelier_crease']=self.finish['crease']
+        if cut:
+            sleeve_form.flex(sleeve,card,s,t)
         def band(name,ds,mat):
             shell(name+t,[[ring(d,a,r,r-.013,.010) for a in angles]
                           for d,r in ds],mat,'cuff',ready=True)

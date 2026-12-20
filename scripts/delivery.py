@@ -17,8 +17,8 @@ import viewer
 from quality import digest, read, require, write
 
 SCHEMA='atelier-delivery-1'
-VERSION='1.4.0'
-SUPPORTED=('1.0.0','1.1.0','1.2.0','1.3.0',VERSION)
+VERSION='1.5.0'
+SUPPORTED=('1.0.0','1.1.0','1.2.0','1.3.0','1.4.0',VERSION)
 REQUIRED={'index.html','viewer.html','character.blend','character.glb','recovery/clay.blend',
           'records/reviews.json','records/rig-report.json','records/reopened.json','design.json'}
 
@@ -68,6 +68,11 @@ def check_binding(meta,data,summary,card):
             and (not record['eyes'] or 'eyes' in summary)
             and record['sculpt']==summary.get('high',{}).get('vertices'),'Different reviewed product')
     groups=meta['views']
+    if 'sleeve_form' in card:
+        import sleeve_review
+        require(meta['version'] not in ('1.0.0','1.1.0','1.2.0','1.3.0','1.4.0')
+                and sleeve_review.VIEWS.keys()<=set(groups['white'])
+                and sleeve_review.COLOUR.keys()<=set(groups['colour']),'Missing sleeve views')
     if 'hand_form' in card:
         import hand_review
         require(meta['version'] not in ('1.0.0','1.1.0','1.2.0','1.3.0')
@@ -123,7 +128,7 @@ def check_preview(folder,meta,data,rig,summary,painted):
             'Book differs from reviewed evidence')
 
 
-def validate_reviews(data):
+def validate_reviews(data,*,sleeves=False):
     chain,stages,changes=data['history'],data['stages'],data['variations']
     require(stages.keys()==q.STAGES.keys() and len(chain)==len(changes)+2,'Incomplete history')
     for key in q.ORDER:
@@ -151,7 +156,8 @@ def validate_reviews(data):
                 and step['jacket'] in ('on','off') and (step['jacket']!=previous)==(op=='jacket')
                 and (op!='perform' or i==2),'Wrong operation sequence')
         if i>2:
-            require(step['morphs']==chain[i-1]['morphs'] and
+            delta=(1 if step['jacket']=='on' else -1) if sleeves and op=='jacket' else 0
+            require(step['morphs']==chain[i-1]['morphs']+delta and
                     (op=='jacket' or step['visible']==chain[i-1]['visible']),'Unexpected motion or visibility')
         if op in selection.EDIT:
             require(isinstance(step['target'],str) and step['target'] and type(step['slot']) is int
@@ -178,6 +184,10 @@ def validate_reopen(summary,rig,card):
         eyes=summary['eyes']
         require(eyes['schema']==blink_review.protocol(card) and eyes['status']=='pass'
                 and not eyes['blockers'] and not blink_review.issues(eyes),'Eye closure failed on reopen')
+    if 'sleeve_form' in card or 'sleeve_form' in summary:
+        import sleeve_review
+        require('sleeve_form' in card and sleeve_review.valid(summary.get('sleeve_form')),
+                'Sleeve geometry or seam failed on reopen')
     if 'hand_form' in card or 'hand_form' in summary:
         import hand_review
         require('hand_form' in card and hand_review.valid(summary.get('hand_form')),
@@ -232,11 +242,11 @@ def verify(folder,*,source=None,reopen=None,expected=None):
     audit_files(folder,meta)
     files=meta['files']
     data=read(folder/'records/reviews.json')
-    chain=validate_reviews(data)
+    card=read(folder/'design.json')
+    chain=validate_reviews(data,sleeves='sleeve_form' in card)
     last=chain[-1]
     rig=read(folder/'records/rig-report.json')
     summary=read(folder/'records/reopened.json')
-    card=read(folder/'design.json')
     require(design.rebuild_card(card)==card and card['name']==meta['name']
             and chain[0]['blend_sha256']==files['recovery/clay.blend']
             and last['head']==meta['head'] and last['blend_sha256']==rig['blend_sha256']==files['character.blend']
@@ -258,6 +268,10 @@ def verify(folder,*,source=None,reopen=None,expected=None):
         require(last['visible']==rig['skinned_meshes'] and last['morphs']==rig['morph_channels'],
                 'Final movement or visible meshes changed')
     tracks=motion_review.clip(folder/'character.glb',rig)
+    if 'sleeve_form' in card:
+        import sleeve_review
+        require(sleeve_review.motion_ok(tracks,summary['sleeve_form'],last.get('jacket')!='off'),
+                'Missing or unexpected sleeve flex animation')
     if 'bob_layers' in card:
         import bob_review
         animated=any(step['operation']=='perform' for step in chain)
@@ -295,6 +309,7 @@ def verify(folder,*,source=None,reopen=None,expected=None):
                 ('blend_sha256','glb_sha256','bones','frames','fps','skinned_meshes','morph_channels'))
                 and fresh['summary'].get('paint')==summary.get('paint') and fresh['painted']==painted
                 and fresh['summary'].get('recovery')==summary.get('recovery')
+                and fresh['summary'].get('sleeve_form')==summary.get('sleeve_form')
                 and fresh['summary'].get('hand_form')==summary.get('hand_form')
                 and fresh['summary'].get('bob_layers')==summary.get('bob_layers')
                 and fresh['summary'].get('bob_mm')==summary.get('bob_mm')
@@ -329,7 +344,7 @@ def assemble(src,folder,reopen):
     (folder/'records').mkdir()
     write(folder/'design.json',design.rebuild_card(src.card))
     evidence=reviews(src)
-    validate_reviews(evidence)
+    validate_reviews(evidence,sleeves='sleeve_form' in src.card)
     write(folder/'records/reviews.json',evidence)
     views={}
     for key,p in view_sets(src).items():

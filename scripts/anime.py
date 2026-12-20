@@ -82,6 +82,27 @@ def view(key):
     head=h/S['head_count']
     from bob_review import COLOUR
     from hand_review import COLOUR as HANDS
+    from sleeve_review import COLOUR as SLEEVES
+    if key in SLEEVES:
+        frame,angle=SLEEVES[key]
+        S.frame_set(frame)
+        arm=S.objects['SM_Body'].find_armature()
+        def joint(bone):
+            return arm.matrix_world@arm.pose.bones[bone+'.R'].head
+        elbow=joint('forearm')
+        if key=='sleeve_fold':
+            ctr=elbow.lerp(joint('upper_arm').lerp(joint('hand'),.5),.32)
+            size=1.83
+        else:
+            ctr=joint('hand').lerp(elbow,.34)
+            size=1.21
+        a=radians(angle)
+        cam=S.camera
+        cam.data.type='ORTHO'
+        cam.data.ortho_scale=head*size
+        cam.location=ctr+7*V((sin(a),-cos(a),0))
+        cam.rotation_euler=(ctr-cam.location).to_track_quat('-Z','Y').to_euler()
+        return
     if key in HANDS:
         import json
         S.frame_set(1)

@@ -194,6 +194,15 @@ def clay_blockers(info, *, constructed=False, diagnostics=False, relief=False):
                 or data.get('status')!='pass' or data.get('blockers')!=[]
                 or 'portrait' not in info or 'blink_geometry' not in info):
             issues.append('头脸曲面、眼睑和睫毛检查未通过')
+    if 'sleeve_form' in info or 'sleeve_required' in info:
+        import sleeve_review
+        required |= sleeve_review.VIEWS.keys()
+        data=info.get('sleeve_form')
+        issues.extend(sleeve_review.issues(data))
+        issues.extend(sleeve_review.view_issues(views,info.get('meshes')))
+        if (info.get('sleeve_required') is not True or 'relief' not in info
+                or not sleeve_review.valid(data)):
+            issues.append('双袖接缝或弯肘动作检查失败')
     if 'hand_form' in info or 'hand_required' in info:
         import hand_review
         required |= hand_review.VIEWS.keys()
@@ -302,15 +311,23 @@ def state(folder, *, parent=False):
                 'Proportions differ from approved master')
         require('palette.json' in snap['evidence'] and report.get('rig')=='pass','Missing technical evidence')
         require({'front','side','back','hero','blink','wave'} <= set(report['views']),'Incomplete color views')
-        if 'hand_form' in read(folder/prior['folder']/'clay.json'):
+        original=read(folder/prior['folder']/'clay.json')
+        if 'sleeve_form' in original:
+            import sleeve_review
+            import motion_review
+            require('design.json' in snap['evidence'] and 'sleeve_form' in read(folder/'design.json')
+                    and sleeve_review.COLOUR.keys()<=set(report['views']),'Missing painted sleeve views')
+            require(sleeve_review.motion_ok(motion_review.clip(folder/'character.glb',rig),
+                                            original['sleeve_form']),'Painted sleeve differs from white motion')
+        if 'hand_form' in original:
             import hand_review
             require('design.json' in snap['evidence'] and 'hand_form' in read(folder/'design.json')
                     and hand_review.COLOUR.keys()<=set(report['views']),'Missing painted hands')
-        if 'bob_layers' in read(folder/prior['folder']/'clay.json'):
+        if 'bob_layers' in original:
             import bob_review
             require('design.json' in snap['evidence'] and 'bob_layers' in read(folder/'design.json')
                     and bob_review.COLOUR.keys()<=set(report['views']),'Missing painted bob views')
-        if ('blink_geometry' in read(folder/prior['folder']/'clay.json')
+        if ('blink_geometry' in original
                 and 'design.json' in snap['evidence'] and read(folder/'design.json').get('style')=='chibi'):
             require({'face','profile','halfblink'} <= set(report['views']), 'Incomplete chibi eye views')
         if report.get('surface','palette')!='palette':
@@ -344,6 +361,15 @@ def state(folder, *, parent=False):
             require(info.get('face_form_required') is True and report.get('face_form')
                     and isinstance(info.get('face_form'),dict)
                     and report['face_form']==info['face_form'].get('status'),'Missing facial volume evidence')
+        if 'sleeve_form' in design or 'sleeve_form' in report or 'sleeve_form' in info:
+            require(info.get('sleeve_required') is True and report.get('sleeve_form')
+                    and isinstance(info.get('sleeve_form'),dict)
+                    and report['sleeve_form']==info['sleeve_form'].get('status'),'Missing sleeve evidence')
+            if report.get('rig')=='pass':
+                import sleeve_review
+                import motion_review
+                if not sleeve_review.motion_ok(motion_review.clip(folder/'character.glb',rig),info['sleeve_form']):
+                    issues.append('白模 GLB 未保留右袖弯肘补形')
         if 'hand_form' in design or 'hand_form' in report or 'hand_form' in info:
             require(info.get('hand_required') is True and report.get('hand_form')
                     and isinstance(info.get('hand_form'),dict)

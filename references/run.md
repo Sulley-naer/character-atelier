@@ -1,4 +1,4 @@
-# 本地执行与复核 · v1.4.0
+# 本地执行与复核 · v1.5.0
 
 本版测试组合为 Windows、Python 3.10 以上标准库、Blender 5.3.1 和 Blender 自带的 glTF 导入导出功能。示例使用 Cycles CPU，不需要外部账号。在技能文件夹中调用以下命令。优先传 --blender 指向可执行文件，也可设置进程环境变量 BLENDER_EXE，或从 PATH 查找 Blender。每个 --out 必须指向全新、可写、非技能目录的路径，避免覆盖。
 
@@ -100,6 +100,29 @@ python -X utf8 scripts/atelier.py create ../review/moon/rebuild.json --out ../re
 | `pin`、`expression` | 月牙饰在人物本人左 left、右 right 或禁用 none，微笑 smile 或安静 quiet。默认 left 和 smile |
 | `earrings`、`blush` | 耳坠 drop、耳钉 stud 或无 none，腮红线 lines 或无 none。默认 drop 和 lines |
 | `identity` | 可选对象，未填字段使用原版比例。仅限 anime |
+
+### 1.5 的袖型与弯肘
+
+正常头身的设计卡可加 `sleeve_form`。填写空对象即可使用四项默认值 1，同时启用高雕基础层。旧卡不加时沿用原袖型。比较时先保持手臂粗细、臂长和袖形不变，每次只改一项。
+
+| 参数 | 范围 | 检查位置 |
+| --- | --- | --- |
+| cap | 0.64–1.28 | 从正面和背面看肩峰、腋下斜褶和袖窿缝线 |
+| elbow | 0.83–1.13 | 弯肘内侧的压褶和肘尖外侧的体积 |
+| gather | 0.67–1.32 | 袖箍上方收褶的起伏 |
+| fullness | 0.62–1.37 | 前臂外侧的垂量与袖口前的收束 |
+
+```powershell
+python -X utf8 scripts/atelier.py create references/kohaku-150.json --out ../review/kohaku15 --diagnostics
+python -X utf8 scripts/atelier.py create references/itsuki-150.json --out ../review/itsuki15 --diagnostics
+python -X utf8 scripts/gallery.py ../review/kohaku15 ../review/itsuki15 --out ../review/sleeves.html
+```
+
+先看正侧背与 panel，再看正肩 cap_front、后肩 cap_back、后袖口 gather、弯肘内侧 compression 和外侧 extension。琥珀共 56 张白模，树 52 张。启色后看 sleeve_fold 和 sleeve_band。深色布料在背光下容易丢失浅褶，同时核对白模的剪影。袖箍内壁与袖管末圈重合，两个物体可以分开修改。调整时同步更新两圈和内衬。
+
+`clay.json` 的 `sleeve_form.frames` 检查内衬朝向、厚度、每侧 38 个袖窿配对和 36 个袖口配对、袖身和袖箍的自交与相交。逐帧比较肘区 22 圈与各自静置时的截面积，另在第 1、11、19、23、29、49 帧检查手臂间距和交叠。第 49 帧必须回位。带诊断的白模和启色版会各自对照导出文件中的补形曲线。切换外套时 Blender 保留隐藏的袖管，GLB 只导出可见部分。恢复后复查每路动画。
+
+右袖的 `SleeveFlex` 是按本段 49 帧挥手烘焙的形态键。手工重做动作、改变骨架、换侧或制作其他衣服时，请重做对应补形并重新检查。没有通用的动作驱动或实时布料求解。检查结果只覆盖这套结构、给定时点和受测姿势。
 
 ### 1.4 的双手与握姿
 

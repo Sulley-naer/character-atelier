@@ -182,6 +182,8 @@ def clay_job(src, design=None):
                 geometry=info['geometry']['status'])
     if 'face_form' in info:
         report['face_form']=info['face_form']['status']
+    if 'sleeve_form' in info:
+        report['sleeve_form']=info['sleeve_form']['status']
     if 'hand_form' in info:
         report['hand_form']=info['hand_form']['status']
     if 'bob_layers' in info:
@@ -242,6 +244,9 @@ def develop(folder, approved_src, head):
         if design.get('blink_mode')=='occlusion':
             import occlusion_review
             views.extend(occlusion_review.COLOUR)
+        if 'sleeve_form' in design:
+            import sleeve_review
+            views.extend(sleeve_review.COLOUR)
         if 'hand_form' in design:
             import hand_review
             views.extend(hand_review.COLOUR)
@@ -645,6 +650,15 @@ def package_check(folder):
             if recovery:
                 need(recovery['images']==sorted(final['images'].values()),'Packed recovery images changed')
                 summary['recovery']=recovery
+            if 'sleeve_form' in final:
+                import sleeve_review
+                need(final['sleeve_form']==initial.get('sleeve_form')
+                     and (not recovery or check.get('sleeve_form')==final['sleeve_form']),
+                     'Sleeve geometry or response changed between source and delivery')
+                need(sleeve_review.motion_ok(tracks,final['sleeve_form'],
+                                             final.get('painted',{}).get('outfit',{}).get('state')!='off'),
+                     'Missing or altered sleeve corrective')
+                summary['sleeve_form']=final['sleeve_form']
             if 'hand_form' in final:
                 need(final['hand_form']==initial.get('hand_form')
                      and (not recovery or check.get('hand_form')==final['hand_form']),
