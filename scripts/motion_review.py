@@ -41,6 +41,18 @@ def floats(doc, data, index, count):
     return values
 
 
+def knee_tracks(doc,data,sampler,keys,fps):
+    count=doc['accessors'][sampler['input']]['count']
+    require(count in (2,49) and sampler.get('interpolation','LINEAR')=='LINEAR',
+            'Unexpected knee sampling')
+    times=floats(doc,data,sampler['input'],count)
+    samples=floats(doc,data,sampler['output'],count*2)
+    frames=(1,49) if count==2 else range(1,50)
+    require(all(abs(t*fps-i)<.0001 for i,t in zip(frames,times)) and not any(samples),
+            'Unexpected knee activation during greeting')
+    return {'SM_Trousers/'+key:[0.]*49 for key in keys}
+
+
 def clip(path, rig, visible=None):
     """Return per-mesh weight samples from the actual exchange file, including blink."""
     doc, data = read_glb(path)
@@ -73,6 +85,11 @@ def clip(path, rig, visible=None):
         require(target['node'] in targets, 'Duplicated or unexpected weight channel')
         name, keys = targets.pop(target['node'])
         sampler = clip_data['samplers'][channel['sampler']]
+        # Blender collapses a dormant pair of FK knee correctives to the
+        # endpoints of the greeting. Never relax any expressive channel.
+        if name=='SM_Trousers' and set(keys)=={'KneeFlex.L','KneeFlex.R'}:
+            result.update(knee_tracks(doc,data,sampler,keys,rig['fps']))
+            continue
         times = floats(doc, data, sampler['input'], 49)
         require(sampler.get('interpolation', 'LINEAR') == 'LINEAR'
                 and all(abs(t * rig['fps'] - i) < .0001 for i, t in enumerate(times, 1)),
@@ -138,7 +155,7 @@ def contacts(data, high):
                 and (key != '49' or distance <= .01), 'Failed contact, seam or return at frame ' + key)
 
 
-def performance(data, plan, tracks, report, *, sleeves=False):
+def performance(data, plan, tracks, report, *, sleeves=False, knees=False):
     targets, curves = plan['targets'], plan['curves']
     core = {'SM_Mouth', 'SM_Lip', 'SM_Brow.L', 'SM_Brow.R', 'SM_Face'}
     face = {'Smile', 'Curious', 'Focus'}
@@ -174,6 +191,10 @@ def performance(data, plan, tracks, report, *, sleeves=False):
     if sleeves:
         require(CHANNEL in tracks,'Missing sleeve corrective')
         original=original|{CHANNEL}
+    if knees:
+        from lower_review import KNEES
+        require(KNEES<=tracks.keys(),'Missing knee correctives')
+        original=original|KNEES
     require(expected == {k for k in tracks if not k.endswith('/Blink')}-original
             and report['new_channels'] == len(expected) and report['modified_meshes'] == len(objects),
             'Motion count or targets changed')
@@ -209,12 +230,17 @@ def variant(folder, report, painted, rig, evidence):
         data = read(folder/'contacts.json')
         plan = read(folder/'performance.json')
         contacts(data, high)
+        if 'lower_form' in card and card['outfit'] in ('orbit','haori'):
+            import lower_review
+            require(lower_review.motion_ok(data.get('lower_motion'),card['outfit']),
+                    'Missing or failed hem motion evidence')
         if 'face_form' in card:
             import face_review
             require(not face_review.stroke_issues(data.get('strokes'))
                     and all('SM_Nose' in plan['targets'][k] for k in ('Smile','Curious','Focus')),
                     'Missing or failed facial attachment')
-        performance(data, plan, tracks, report,sleeves='sleeve_form' in card)
+        performance(data, plan, tracks, report,sleeves='sleeve_form' in card,
+                    knees='lower_form' in card and card['outfit'] not in ('orbit','haori'))
         if 'HemLeft' in plan['targets']:
             views = views + ['flutter']
     elif op == 'jacket':

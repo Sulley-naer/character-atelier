@@ -118,6 +118,34 @@ def portable(folder,other):
             file='records/rig-report.json'
             stale('different subframes',file,changed(clone/file,
                   ['surfaces','eyelids','frame_error_m','20.5'],.00006))
+        if 'lower_form' in reopened:
+            file='records/reopened.json'
+            cases_lower=[
+                ('unlined lower garment',['poses','bend','lining_mm'],0),
+                ('missing left bend',['poses','left'],{}),
+                ('lower self-intersection',['poses','half','self_hits'],3),
+                ('garment against body',['poses','right','skin_hits'],1),
+                ('lower drift',['poses','return','return_mm'],5)]
+            if 'shapes' in reopened['lower_form']:
+                cases_lower.extend([
+                    ('changed knee geometry',['shapes','R','sha256'],'d'*64),
+                    ('flattened knee',['poses','bend','L','min_area'],.7),
+                    ('cross-linked knees',['poses','right','L','flex'],.3),
+                    ('backwards trouser lining',['poses','half','R','signed_mm'],-1)])
+            else:
+                cases_lower.extend([
+                    ('buried binding',['poses','rest','trim_min_mm'],-.02),
+                    ('floating braid',['poses','left','trim_max_mm'],6.),
+                    ('missing trim samples',['poses','right','probes'],10),
+                    ('rigid skirt',['poses','bend','hem_mm'],0)])
+            for case,keys,new in cases_lower:
+                stale(case,file,changed(clone/file,['lower_form']+keys,new))
+            if 'lower_motion' in reopened:
+                for case,keys,new in [
+                    ('missing hem frame',['14'],{}),
+                    ('moving hem collision',['19','crossings'],2),
+                    ('hem did not return',['49','peak_mm'],.2)]:
+                    stale(case,file,changed(clone/file,['lower_motion']+keys,new))
         if 'sleeve_form' in reopened:
             file='records/reopened.json'
             for case,keys,new in [

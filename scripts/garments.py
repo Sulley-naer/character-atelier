@@ -476,6 +476,13 @@ def trousers(c):
              (2.223,.218,.235,-.018),(2.46,.236,.265,.002),
              (2.66,.258,.282,.011),(2.92,.282,.307,.018),
              (3.14,.299,.325,.02),(3.20,.302,.327,.02)]
+    spec=c.get('lower_form')
+    rows=53
+    if spec:
+        import lower_form
+        rows=lower_form.LEG_ROWS
+        starts={}
+        compression=ease((k['folds']-.94)/.32)*ease((spec['knee']-.91)/.30)
     shared={}
     waists=[]
     ankles={}
@@ -491,12 +498,16 @@ def trousers(c):
                     return shared[key,inside]
                 if p[2]<2.62:
                     span=.706 if loose else .624
+                    if spec:
+                        span+=(.165+.061*compression)*ease((p[1]+.185)/.316)
                     f=ease((p[2]-1.985)/span+.5)
                     return net.add(v,{'thigh'+t:f,'shin'+t:1-f})
                 return net.add(v,bind(p))
             old=None
-            for j in range(53):
-                z=.788+2.412*j/52
+            if spec:
+                starts[t,inside]=len(net.points)
+            for j in range(rows):
+                z=.788+2.412*j/(rows-1)
                 w,d,cy=interp(profile,z)
                 cut=(.04*(k['ease']-1)-(.0 if loose else .018))*ease((z-.85)/.33)*ease((3.14-z)/.6)
                 row=[]
@@ -520,6 +531,18 @@ def trousers(c):
                     fold=(cloth*k['folds']+cut)*(1-.60*max(0,-u))
                     pressed=(.019 if loose else .013)*max(0,-v)**44*(1-.87*bump((z-1.99)/.35))
                     pressed+=.013*max(0,v)**32*ease((z-2.27)/.58)
+                    if spec:
+                        fold-=.55*cloth*k['folds']*bump((z-1.146)/.22)*(1-.60*max(0,-u))
+                        spread,line=lower_form.press(z,u,v,s,spec)
+                        # Positive ease at the popliteal hollow: narrow fits
+                        # still need space behind a deeply flexed knee.
+                        support=(.005+.023*ease((1.07-k['ease'])/.20))
+                        fold+=spread+support*bump((z-2.132)/.226)*ease((v+.12)/.95)
+                        # Damp excess relief near the centre of a deep fold.
+                        # Let the crease separate into two softer side pulls.
+                        tuck=compression*bump((z-2.132)/.159)*ease((v-.42)/.56)
+                        fold+=(.033-fold)*.60*tuck
+                        pressed+=line
                     x=.343+(w-th+fold)*u
                     x-=(.012+.081*(c['physique']['thigh']-c['physique']['pelvis']))*ease((z-2.54)/.67)*max(0,u)**2
                     row.append(add((s*x,cy+(d+fold-th+pressed)*v,z)))
@@ -569,12 +592,23 @@ def trousers(c):
                 waists.append(old)
     ob=net.finish('Trousers','ribbon','trousers',ready=True)
     ob['atelier_layers']=2
+    if spec:
+        lower_form.flex(ob,c,starts)
 
 
 def skirt(c):
     k=c['construction']
+    spec=c.get('lower_form')
+    count=168
+    if spec:
+        import lower_form
+        count=lower_form.COLS
     # Irregular gathers widen and travel around the body on their way down.
     # The back drops further than the front. A second free hem peeks through.
+    from functools import lru_cache
+    @lru_cache(maxsize=20000)
+    def pleats(a,t):
+        return lower_form.drape(a,t,spec,k['folds'])
     def point(a,t,lift):
         side=sin(a)
         front=cos(a)
@@ -591,7 +625,17 @@ def skirt(c):
         h+=flare*.83+.019*bump((t-.193)/.111)*max(0,front)
         relief=lift+gravity*k['folds']*fold
         z=4.27-1.807*t+t*(.163*front-.061*side+.035*sin(3*a-.28))
-        z+=release*(.028*cos(phase+.33)+.021*sin(6*a+1.7*t))
+        if spec:
+            # Add front-hip ease where the inner wall approaches the
+            # flexing pelvis, fading it out before the jacket overlap.
+            breath=.021*bump((t-.145)/.075)*ease(t/.095)*ease((front-.14)/.64)
+            h+=breath
+            r+=.63*breath
+            fold,drop=pleats(a,t)
+            relief=lift+fold
+            z+=drop
+        else:
+            z+=release*(.028*cos(phase+.33)+.021*sin(6*a+1.7*t))
         if 'silhouette' in c:
             extra=.47 if c['outfit']=='haori' else 0.
             z-=t*t*(extra+.59*(c['silhouette']['train']-1))*(.81-.34*front+.16*side)
@@ -601,12 +645,19 @@ def skirt(c):
         # Follow the hips enough to clear a step without gluing the hem to
         # one thigh. This is an FK approximation, not cloth simulation.
         w=ease((t-.069)/.617)
+        if spec and c['outfit']=='haori':
+            front_zone=ease((front-.18)/.72)
+            w+=front_zone*(ease((t-.021)/.753)-w)
         l=ease((side+.48)/.96)
         wt={'thigh.L':w*l,'thigh.R':w*(1-l),'spine_01':1-w}
         if c['outfit']=='haori':
             # Let the rear train hang from the pelvis at the knee. Transfer
             # weights continuously across the pleats, hems and both skins.
             hang=.625*ease((p[1]+.29)/.92)*ease((3.39-z)/1.39)
+            wt={'thigh.L':w*l*(1-hang),'thigh.R':w*(1-l)*(1-hang),
+                'spine_01':1-w,'root':w*hang}
+        if spec and c['outfit']=='orbit':
+            hang=.48*ease((p[1]+.18)/.88)*ease((3.63-z)/1.33)
             wt={'thigh.L':w*l*(1-hang),'thigh.R':w*(1-l)*(1-hang),
                 'spine_01':1-w,'root':w*hang}
         # Map by the pelvis, even though the skirt is driven by both
@@ -616,21 +667,34 @@ def skirt(c):
         rows=[]
         for t,lift in levels:
             row=[]
-            for i in range(168):
-                a=TAU*i/168
+            for i in range(count):
+                a=TAU*i/count
                 top,wt=point(a,t,lift)
                 inner,_=point(a,t,lift-thick)
                 row.append((top,inner,wt))
             rows.append(row)
         shell(name,rows,material,'skirt',ready=True)
-    ring('Skirt',[(j/24,0) for j in range(25)],'ribbon',.013)
-    ring('Underhem',[(j,-.060) for j in (.71,.78,.84,.90,.98,1.024,1.053)],'accent')
-    for i,t in enumerate((.891,.968)):
-        ring('HemBinding'+str(i),[(t,.008),(t+.012,.011),(t+.022,.008)],'gold')
-    if c['outfit']=='haori':
-        ring('Kasane',[(.729,.009),(.778,.014),(.837,.010)],'dress')
-        ring('LongBraid',[(.815,.016),(.832,.019),(.846,.016)],'accent')
+    if spec:
+        ring('Skirt',[(j,0.) for j in lower_form.SKIRT_ROWS],'ribbon',.013)
+        ring('Underhem',[(j,-.068+.018*ease((j-.989)/.062)) for j in lower_form.LINING],'accent')
+        for i,t in enumerate(lower_form.BANDS):
+            ring('HemBinding'+str(i),[(round(t+v,4),h) for v,h in lower_form.BINDINGS],'gold',.008)
+        if c['outfit']=='haori':
+            ring('Kasane',lower_form.KASANE,'dress')
+            ring('LongBraid',lower_form.BRAID,'accent')
+            return
+        for i in range(13):
+            lower_form.embroidered_arc(i,point,c['height_cm']*.01/c['heads'])
         return
+    else:
+        ring('Skirt',[(j/24,0) for j in range(25)],'ribbon',.013)
+        ring('Underhem',[(j,-.060) for j in (.71,.78,.84,.90,.98,1.024,1.053)],'accent')
+        for i,t in enumerate((.891,.968)):
+            ring('HemBinding'+str(i),[(t,.008),(t+.012,.011),(t+.022,.008)],'gold')
+        if c['outfit']=='haori':
+            ring('Kasane',[(.729,.009),(.778,.014),(.837,.010)],'dress')
+            ring('LongBraid',[(.815,.016),(.832,.019),(.846,.016)],'accent')
+            return
     for i in range(13):
         pts=[]
         for j in range(13):

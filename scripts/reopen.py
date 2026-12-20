@@ -24,6 +24,13 @@ def inspect(scene, source, snapshot, master_state):
                 actions=len(inv['actions']),meshes=sum(ob['type']=='MESH' for ob in inv['objects'].values()))
     if 'relief' in card:
         result['master']=master_state(capture=source)
+    if 'lower_form' in card:
+        import lower_review
+        result['lower_form']=lower_review.check(scene,card)
+        require(lower_review.valid(result['lower_form'],card),'Invalid knees, lining or trim on reopen')
+        if scene.get('atelier_performance') and card['outfit'] in ('haori','orbit'):
+            result['lower_motion']=lower_review.motion(scene,card)
+            require(lower_review.motion_ok(result['lower_motion'],card['outfit']),'Invalid animated hem')
     if 'sleeve_form' in card:
         import sleeve_review
         result['sleeve_form']=sleeve_review.check(scene)

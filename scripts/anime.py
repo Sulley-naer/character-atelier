@@ -83,6 +83,16 @@ def view(key):
     from bob_review import COLOUR
     from hand_review import COLOUR as HANDS
     from sleeve_review import COLOUR as SLEEVES
+    import lower_review
+    if key in lower_review.COLOUR:
+        S.frame_set(lower_review.COLOUR[key][0])
+        ctr,angle,scale=lower_review.camera(S,key)
+        cam=S.camera
+        cam.data.type='ORTHO'
+        cam.data.ortho_scale=scale
+        cam.location=ctr+7*V((sin(radians(angle)),-cos(radians(angle)),0))
+        cam.rotation_euler=(ctr-cam.location).to_track_quat('-Z','Y').to_euler()
+        return
     if key in SLEEVES:
         frame,angle=SLEEVES[key]
         S.frame_set(frame)

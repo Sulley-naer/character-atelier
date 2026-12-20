@@ -182,6 +182,8 @@ def clay_job(src, design=None):
                 geometry=info['geometry']['status'])
     if 'face_form' in info:
         report['face_form']=info['face_form']['status']
+    if 'lower_form' in info:
+        report['lower_form']=info['lower_form']['status']
     if 'sleeve_form' in info:
         report['sleeve_form']=info['sleeve_form']['status']
     if 'hand_form' in info:
@@ -244,6 +246,9 @@ def develop(folder, approved_src, head):
         if design.get('blink_mode')=='occlusion':
             import occlusion_review
             views.extend(occlusion_review.COLOUR)
+        if 'lower_form' in design:
+            import lower_review
+            views.extend(lower_review.COLOUR)
         if 'sleeve_form' in design:
             import sleeve_review
             views.extend(sleeve_review.COLOUR)
@@ -650,6 +655,15 @@ def package_check(folder):
             if recovery:
                 need(recovery['images']==sorted(final['images'].values()),'Packed recovery images changed')
                 summary['recovery']=recovery
+            if 'lower_form' in final:
+                import lower_review
+                lower=final['lower_form']
+                need(lower==initial.get('lower_form') and (not recovery or check.get('lower_form')==lower),
+                     'Lower garment or knee response changed since white review')
+                need(lower_review.exchange_ok(glb,tracks,lower),'Missing or altered knee shapes')
+                summary['lower_form']=lower
+                if 'lower_motion' in final:
+                    summary['lower_motion']=final['lower_motion']
             if 'sleeve_form' in final:
                 import sleeve_review
                 need(final['sleeve_form']==initial.get('sleeve_form')

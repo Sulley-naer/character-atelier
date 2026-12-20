@@ -1,0 +1,142 @@
+{
+  "name": "Kohaku",
+  "request": "成年海岸天文台值守员琥珀，身高 171 厘米。铜色短发，海绿眼睛，鼻梁两侧有雀斑。午夜蓝短外套、象牙色滚边、星轨裙与深棕长靴。",
+  "inferred": "为独立测试设计的原创人物。正面比例来自自画的关节坐标示意，未使用用户原画。后脑短发和金色饰件由制作者设计。",
+  "style": "anime",
+  "identity": {
+    "jaw": 0.96,
+    "chin": 0.865,
+    "nose": 1.025,
+    "eye_gap": 1.03,
+    "eye_open": 0.893,
+    "eye_tilt": 0.009,
+    "brow_weight": 1.055,
+    "brow_angle": 0.012,
+    "mouth_width": 1.08,
+    "shoulders": 1.012735,
+    "waist": 0.98,
+    "neck": 0.985
+  },
+  "bob_layers": {
+    "graduation": 1.13,
+    "sweep": -0.61,
+    "separation": 1.055,
+    "temple": 0.92
+  },
+  "blink_mode": "occlusion",
+  "face_form": {
+    "brow_ridge": 0.91,
+    "lid_rim": 1,
+    "nose_wing": 0.932,
+    "lip_arch": 0.947,
+    "upper_lip": 0.94,
+    "lower_lip": 0.965,
+    "chin_pad": 0.885
+  },
+  "portrait": {
+    "nose_tip": 1.12,
+    "eye_depth": 0.95,
+    "lip_volume": 1.095,
+    "cheek_plane": 1.08,
+    "bob_turn": 1.035
+  },
+  "silhouette": {
+    "tie_height": 0,
+    "swing": 0,
+    "tail_length": 1,
+    "fan": 1,
+    "bow": 1,
+    "sleeve": 0.95,
+    "train": 0.87,
+    "fringe": 0.53
+  },
+  "relief": {
+    "torso": 0.97,
+    "arms": 0.94,
+    "legs": 1.032,
+    "hands": 1.085,
+    "nails": 0.985,
+    "sleeve_fit": 1.02,
+    "crease": 1.065,
+    "layering": 1.175,
+    "taper": 1.125
+  },
+  "construction": {
+    "definition": 0.925,
+    "ease": 1.01,
+    "folds": 1.065,
+    "volume": 1.035,
+    "flow": 1.155,
+    "part": -0.125,
+    "flare": 1.08
+  },
+  "sculpt": {
+    "cheeks": 1.05,
+    "jaw_angle": -0.51,
+    "chin_depth": -0.28,
+    "eye_level": -0.007,
+    "iris": 0.96,
+    "lid_curve": 0.59,
+    "bridge": 1.03,
+    "lip_height": 0.003,
+    "smirk": 0.004,
+    "brow_lift": 0.004
+  },
+  "physique": {
+    "inseam": 1.011641,
+    "pelvis": 1.060741,
+    "ribcage": 0.98,
+    "shoulder_drop": 0.05485,
+    "reach": 0.98772,
+    "hands": 0.967,
+    "upper_arm": 0.954,
+    "forearm": 0.97,
+    "thigh": 1.032,
+    "calf": 0.965,
+    "stance": 1.048548
+  },
+  "mark": "freckles",
+  "hair": "bob",
+  "outfit": "orbit",
+  "earrings": "drop",
+  "blush": "none",
+  "pin": "right",
+  "expression": "quiet",
+  "heads": 7.377049,
+  "height_cm": 171,
+  "width_scale": 0.98,
+  "eye_scale": 0.97,
+  "palette": {
+    "hair": "B74D31",
+    "shadow": "633041",
+    "highlight": "FC9D53",
+    "eyes": "12605F",
+    "iris_light": "62DFBD",
+    "dress": "273955",
+    "ribbon": "EFE8D7",
+    "accent": "137E82",
+    "gold": "EFBC5B",
+    "boots": "412D36",
+    "skin": "FFD7B9"
+  },
+  "references": {},
+  "hand_form": {
+    "length": 1.055,
+    "fan": 0.88,
+    "cup": 0.99,
+    "opposition": 1.07,
+    "nail_bed": 1.05
+  },
+  "sleeve_form": {
+    "cap": 0.81,
+    "elbow": 1.03,
+    "gather": 1.12,
+    "fullness": 0.79
+  },
+  "lower_form": {
+    "release": 1.156,
+    "bias": -0.56,
+    "swell": 1.17,
+    "drop": 1.18
+  }
+}

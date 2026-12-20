@@ -250,6 +250,10 @@ def review(cfg, folder):
             import bob_review
             report['bob_required']=True
             report['bob_layers']=bob_review.check(mesh,card)
+        if 'lower_form' in card:
+            import lower_review
+            report['lower_required']=True
+            report['lower_form']=lower_review.check(S,card)
         if 'sleeve_form' in card:
             import sleeve_review
             report['sleeve_required']=True
@@ -312,8 +316,9 @@ def review(cfg, folder):
         from occlusion_review import VIEWS as LID_VIEWS
         from hand_review import VIEWS as HAND_VIEWS
         from sleeve_review import VIEWS as SLEEVE_VIEWS
+        from lower_review import VIEWS as LOWER_VIEWS
         frame(target,angle,framing,name in DETAILS or name in FACE_VIEWS or name in LID_VIEWS
-              or name in HAND_VIEWS or name in SLEEVE_VIEWS)
+              or name in HAND_VIEWS or name in SLEEVE_VIEWS or name in LOWER_VIEWS)
         S.render.filepath = str(folder/(name+'.png'))
         if bpy.ops.render.render(write_still=True) != {'FINISHED'}:
             raise RuntimeError('Render failed '+name)
@@ -389,6 +394,15 @@ def review(cfg, folder):
                  bust,-28,max(unit*3.66,span.x*1.22))
         shot('jacket',bust,22,unit*3.62)
         shot('drape',lower,29,top*.65)
+        if 'lower_form' in card:
+            def garment_detail(pose):
+                def included(o):
+                    return o.get('atelier_role') in ('skirt','trousers') or o.name.startswith('SM_Orbit')
+                for key,(when,_) in lower_review.VIEWS.items():
+                    if pose==when:
+                        isolated(key,included,*lower_review.camera(S,key))
+                        report['views'][key]['pose']=pose
+            garment_detail('rest')
         shot('nape',fc,144,face_scale*1.16)
         rig=S.objects['SM_Face'].find_armature()
         if rig and 'hand.R' in rig.pose.bones:
@@ -502,6 +516,8 @@ def review(cfg, folder):
                     sculpt.check('bend')
             mc, ms = bounds(objs)
             shot('bend',mc,62,max(scale,full_scale(ms)))
+            if inspection and 'lower_form' in card:
+                garment_detail('bend')
             report['stress_pose'] = True
             if sculpt:
                 curl(rig,'hand_form' in card)

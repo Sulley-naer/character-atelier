@@ -139,6 +139,11 @@ def contacts(scene,plan):
         body.modifiers[0].levels=level
         scene.frame_set(1)
     extra={}
+    if 'lower_form' in card and card['outfit'] in ('orbit','haori'):
+        import lower_review
+        extra['lower_motion']=lower_review.motion(scene,card)
+        if not lower_review.motion_ok(extra['lower_motion'],card['outfit']):
+            errors.append('Animated hem or lining collision')
     if 'face_form' in card:
         import face_review
         extra['strokes']=face_review.strokes(scene,card)

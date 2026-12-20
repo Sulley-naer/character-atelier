@@ -194,6 +194,15 @@ def clay_blockers(info, *, constructed=False, diagnostics=False, relief=False):
                 or data.get('status')!='pass' or data.get('blockers')!=[]
                 or 'portrait' not in info or 'blink_geometry' not in info):
             issues.append('头脸曲面、眼睑和睫毛检查未通过')
+    if 'lower_form' in info or 'lower_required' in info:
+        import lower_review
+        required |= lower_review.VIEWS.keys()
+        data=info.get('lower_form')
+        issues.extend(lower_review.issues(data))
+        issues.extend(lower_review.view_issues(views,info.get('meshes')))
+        if (info.get('lower_required') is not True or 'relief' not in info
+                or not lower_review.valid(data)):
+            issues.append('裙边或屈膝动作检查失败')
     if 'sleeve_form' in info or 'sleeve_required' in info:
         import sleeve_review
         required |= sleeve_review.VIEWS.keys()
@@ -312,6 +321,14 @@ def state(folder, *, parent=False):
         require('palette.json' in snap['evidence'] and report.get('rig')=='pass','Missing technical evidence')
         require({'front','side','back','hero','blink','wave'} <= set(report['views']),'Incomplete color views')
         original=read(folder/prior['folder']/'clay.json')
+        if 'lower_form' in original:
+            import lower_review
+            import motion_review
+            require('design.json' in snap['evidence'] and 'lower_form' in read(folder/'design.json')
+                    and lower_review.COLOUR.keys()<=set(report['views']),'Missing painted garment views')
+            glb=folder/'character.glb'
+            require(lower_review.exchange_ok(glb,motion_review.clip(glb,rig),original['lower_form']),
+                    'Painted knee shapes differ from the white model')
         if 'sleeve_form' in original:
             import sleeve_review
             import motion_review
@@ -361,6 +378,18 @@ def state(folder, *, parent=False):
             require(info.get('face_form_required') is True and report.get('face_form')
                     and isinstance(info.get('face_form'),dict)
                     and report['face_form']==info['face_form'].get('status'),'Missing facial volume evidence')
+        if 'lower_form' in design or 'lower_form' in report or 'lower_form' in info:
+            import lower_review
+            require(info.get('lower_required') is True and report.get('lower_form')
+                    and isinstance(info.get('lower_form'),dict)
+                    and report['lower_form']==info['lower_form'].get('status'),'Missing lower garment evidence')
+            if design and ('lower_form' not in design or design.get('outfit')!=info['lower_form'].get('outfit')):
+                issues.append('设计卡与下装不符')
+            if report.get('rig')=='pass':
+                import motion_review
+                glb=folder/'character.glb'
+                if not lower_review.exchange_ok(glb,motion_review.clip(glb,rig),info['lower_form']):
+                    issues.append('白模 GLB 裤腿补形或下装证据异常')
         if 'sleeve_form' in design or 'sleeve_form' in report or 'sleeve_form' in info:
             require(info.get('sleeve_required') is True and report.get('sleeve_form')
                     and isinstance(info.get('sleeve_form'),dict)

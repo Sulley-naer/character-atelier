@@ -17,8 +17,8 @@ import viewer
 from quality import digest, read, require, write
 
 SCHEMA='atelier-delivery-1'
-VERSION='1.5.0'
-SUPPORTED=('1.0.0','1.1.0','1.2.0','1.3.0','1.4.0',VERSION)
+VERSION='1.6.0'
+SUPPORTED=('1.0.0','1.1.0','1.2.0','1.3.0','1.4.0','1.5.0',VERSION)
 REQUIRED={'index.html','viewer.html','character.blend','character.glb','recovery/clay.blend',
           'records/reviews.json','records/rig-report.json','records/reopened.json','design.json'}
 
@@ -68,6 +68,11 @@ def check_binding(meta,data,summary,card):
             and (not record['eyes'] or 'eyes' in summary)
             and record['sculpt']==summary.get('high',{}).get('vertices'),'Different reviewed product')
     groups=meta['views']
+    if 'lower_form' in card:
+        import lower_review
+        require(meta['version'] not in ('1.0.0','1.1.0','1.2.0','1.3.0','1.4.0','1.5.0')
+                and lower_review.VIEWS.keys()<=set(groups['white'])
+                and lower_review.COLOUR.keys()<=set(groups['colour']),'Missing lower garment views')
     if 'sleeve_form' in card:
         import sleeve_review
         require(meta['version'] not in ('1.0.0','1.1.0','1.2.0','1.3.0','1.4.0')
@@ -184,6 +189,13 @@ def validate_reopen(summary,rig,card):
         eyes=summary['eyes']
         require(eyes['schema']==blink_review.protocol(card) and eyes['status']=='pass'
                 and not eyes['blockers'] and not blink_review.issues(eyes),'Eye closure failed on reopen')
+    if 'lower_form' in card or 'lower_form' in summary or 'lower_motion' in summary:
+        import lower_review
+        require('lower_form' in card and lower_review.valid(summary.get('lower_form'),card),
+                'Lower garment or knee check failed on reopen')
+        if 'lower_motion' in summary:
+            require(lower_review.motion_ok(summary['lower_motion'],card['outfit']),
+                    'Lower garment motion failed on reopen')
     if 'sleeve_form' in card or 'sleeve_form' in summary:
         import sleeve_review
         require('sleeve_form' in card and sleeve_review.valid(summary.get('sleeve_form')),
@@ -268,6 +280,16 @@ def verify(folder,*,source=None,reopen=None,expected=None):
         require(last['visible']==rig['skinned_meshes'] and last['morphs']==rig['morph_channels'],
                 'Final movement or visible meshes changed')
     tracks=motion_review.clip(folder/'character.glb',rig)
+    if 'lower_form' in card:
+        import lower_review
+        require(lower_review.exchange_ok(folder/'character.glb',tracks,summary['lower_form']),
+                'Missing or damaged knee geometry or unexpected activation')
+        flutter=card['outfit'] in ('orbit','haori') and any(r['operation']=='perform' for r in chain)
+        require(('lower_motion' in summary)==flutter,'Missing or unexpected hem movement')
+        if flutter:
+            require(all('SM_'+key+'/Hem'+side in tracks for side in ('Left','Right')
+                        for key in ('Skirt','Underhem','HemBinding0','HemBinding1')),
+                    'Incomplete hem motion')
     if 'sleeve_form' in card:
         import sleeve_review
         require(sleeve_review.motion_ok(tracks,summary['sleeve_form'],last.get('jacket')!='off'),
@@ -309,6 +331,8 @@ def verify(folder,*,source=None,reopen=None,expected=None):
                 ('blend_sha256','glb_sha256','bones','frames','fps','skinned_meshes','morph_channels'))
                 and fresh['summary'].get('paint')==summary.get('paint') and fresh['painted']==painted
                 and fresh['summary'].get('recovery')==summary.get('recovery')
+                and fresh['summary'].get('lower_form')==summary.get('lower_form')
+                and fresh['summary'].get('lower_motion')==summary.get('lower_motion')
                 and fresh['summary'].get('sleeve_form')==summary.get('sleeve_form')
                 and fresh['summary'].get('hand_form')==summary.get('hand_form')
                 and fresh['summary'].get('bob_layers')==summary.get('bob_layers')

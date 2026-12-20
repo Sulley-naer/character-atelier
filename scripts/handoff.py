@@ -37,6 +37,17 @@ def payload(meta,evidence,rig,summary):
                   ['蒙皮网格',rig['skinned_meshes']]])
     if summary['packed']:
         stats.append(['内嵌图像',summary['packed']])
+    if 'lower_form' in summary:
+        poses=summary['lower_form']['poses']
+        if 'shapes' in summary['lower_form']:
+            area=min(poses['bend'][s]['min_area'] for s in 'LR')
+            stats.append(['屈膝 78° 最小截面积',f'{100*area:.1f}% 静止值'])
+            stats.append(['左右膝补形','母版随骨骼变化 · GLB 保留形态'])
+        else:
+            gap=min(v['trim_min_mm'] for v in poses.values())
+            stats.append(['六姿势裙边最小间距',f'{gap:.2f} mm'])
+            if 'lower_motion' in summary:
+                stats.append(['摆动检查','49 帧 · 里层与滚边'])
     if 'sleeve_form' in summary:
         frames=summary['sleeve_form']['frames']
         area=min(row['R']['min_area'] for row in frames.values())

@@ -1,4 +1,4 @@
-# 本地执行与复核 · v1.5.0
+# 本地执行与复核 · v1.6.0
 
 本版测试组合为 Windows、Python 3.10 以上标准库、Blender 5.3.1 和 Blender 自带的 glTF 导入导出功能。示例使用 Cycles CPU，不需要外部账号。在技能文件夹中调用以下命令。优先传 --blender 指向可执行文件，也可设置进程环境变量 BLENDER_EXE，或从 PATH 查找 Blender。每个 --out 必须指向全新、可写、非技能目录的路径，避免覆盖。
 
@@ -100,6 +100,32 @@ python -X utf8 scripts/atelier.py create ../review/moon/rebuild.json --out ../re
 | `pin`、`expression` | 月牙饰在人物本人左 left、右 right 或禁用 none，微笑 smile 或安静 quiet。默认 left 和 smile |
 | `earrings`、`blush` | 耳坠 drop、耳钉 stud 或无 none，腮红线 lines 或无 none。默认 drop 和 lines |
 | `identity` | 可选对象，未填字段使用原版比例。仅限 anime |
+
+### 1.6 的裙摆与屈膝
+
+沿用旧卡时无需改动。正常头身卡中的 `lower_form` 会开启新的下装结构和三级人体基础层。传空对象时采用中间款式。裙装和裤装使用不同字段，切换款式时同时替换该组。先从[琥珀的星轨裙](kohaku-160.json)或[树的交领长裤](itsuki-160.json)开始。
+
+| 款式 | 字段 | 范围 | 看哪里 |
+| --- | --- | --- | --- |
+| orbit、haori | release | 0.72～1.28 | 越大，长褶越靠近腰线展开 |
+| 裙装 | bias | −1～1 | 褶线向左右偏转，默认 0 |
+| 裙装 | swell | 0.72～1.28 | 褶峰与褶谷之间的高差 |
+| 裙装 | drop | 0.58～1.35 | 下摆沿周向的起伏，整体拖尾另用 silhouette.train |
+| trousers、gi、courier | knee | 0.76～1.26 | 膝窝和膝侧斜褶 |
+| 裤装 | crease | 0.68～1.35 | 前后裤线和外缝 |
+| 裤装 | stack | 0.70～1.32 | 靴口上方的堆褶 |
+| 裤装 | calf | 0.60～1.32 | 小腿段松量，腿本身的粗细仍用 physique.calf |
+
+```text
+python -X utf8 scripts/atelier.py create references/kohaku-160.json --diagnostics --out ../review/kohaku16
+python -X utf8 scripts/atelier.py create references/itsuki-160.json --diagnostics --out ../review/itsuki16
+python -X utf8 scripts/quality.py status ../review/itsuki16
+```
+
+1. 先看整身的 drape 和 bend，再看独立下装的 lower_front、lower_back 和 lower_edge。两道滚边要沿着起伏连续贴合，里层略低于外裙。裤腿在膝前保留弧度，膝后有压褶，脚口要先收进靴子。再看 lower_bend、lower_reverse 的 78° 屈膝。上色后用 lower_colour 和 lower_turn 复看前后片。
+2. `clay.json` 的 `lower_form.poses` 检查正立、双膝 39°、双膝 78°、左膝 39°、右膝 39° 和回位。测双层衣片的厚度、自交、分件之间和贴身层的穿插。星轨裙的 13 段饰线首尾相接，检查它们与裙面、里层和滚边的接触，饰线彼此的碰触另看近景。两道滚边共测 2600 个内侧点到裙面的有向距离。穿入、悬离过远或缺件都要返修。perform 和交付重开还会测试 49 帧的裙摆运动。动作采用蒙皮和烘焙形态，无实时布料解算。
+3. 在可编辑母版选择 SM_Trousers。左右 KneeFlex 分别由同侧 shin 的局部四元数驱动，按原骨架的屈膝轴从 0° 到 78° 补形。每侧取 21 圈截面与静止时同一圈的投影面积比较。屈膝测试要求每圈至少保留 89%，同时检查最大值、里层方向和另一侧是否跟动。百分比描述截面，不代表整条腿的体积。变换轴向、改成欧拉旋转、改拓扑或另做极限动作后需重新绑定和验证。
+4. GLB 含两套膝部目标形态以及原挥手片段中它们的零权重。Blender 驱动关系保存在 .blend。导出验证会读取实际位置偏移，允许 UV 拆点和稀疏存储。单侧屈膝和双侧屈膝是验收姿势。自制新动作时保留母版，在目标帧烘焙形态并重验。普通挥手之外的整套动作、鞋靴与裤脚之间的全部接触、任意体型和极限姿势仍需单独检查。
 
 ### 1.5 的袖型与弯肘
 

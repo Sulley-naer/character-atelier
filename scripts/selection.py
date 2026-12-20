@@ -95,6 +95,11 @@ def check_delta(folder,parent,report,look,change):
         _,previous=snapshots(parent.folder,parent.latest['operation'])
         require(before==previous,'Inventory differs from the selected parent')
     tracks=motion_review.clip(folder/'character.glb',read(folder/'rig-report.json'),look['visible'])
+    if 'lower_form' in parent.card:
+        import lower_review
+        lower=read(parent.clay/'clay.json')['lower_form']
+        require(lower_review.exchange_ok(folder/'character.glb',tracks,lower),
+                'Edited variant lost the approved knee shapes')
     if op=='perform':
         require(parent.folder==parent.paint and report['review_head']==parent.head,
                 'Expression source is not the reviewed colour master')
