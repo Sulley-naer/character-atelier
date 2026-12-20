@@ -887,14 +887,55 @@ class ReviewTest(unittest.TestCase):
         self.q.write(d/'report.json',report)
         self.q.start(d,src,report,prior)
 
+    def authority(self,folder,stage,decision):
+        path=folder/('fixture-'+stage+'-'+decision+'.json')
+        if not path.exists():
+            self.q.write(path,dict(stage=stage,decision=decision,reference='fixture message 01',
+                                   scope='synthetic test only',blend_sha256=self.q.digest(folder/'character.blend')))
+        return path
+
     def decide(self,stage,decision='checked',folder=None):
-        return self.q.record(folder or self.folder,stage,decision,'test fixture only',
-                             {k:'synthetic observation' for k in self.q.STAGES[stage][1]})
+        folder=folder or self.folder
+        auth=self.authority(folder,stage,decision) if decision in ('delegated','confirmed') else None
+        return self.q.record(folder,stage,decision,'test fixture only',
+                             {k:'pass:synthetic '+k for k in self.q.STAGES[stage][1]},authority=auth)
 
     def shape(self):
         self.decide('form','delegated')
         self.decide('sculpt')
         self.decide('topology')
+
+    def test_authority_bound_to_current_file_and_stage(self):
+        path=self.authority(self.folder,'form','delegated')
+        original=self.q.read(path)
+        observations={key:'pass:synthetic '+key for key in self.q.STAGES['form'][1]}
+        def submit(auth=path, basis='fixture only', checks=observations):
+            return self.q.record(self.folder,'form','delegated',basis,checks,authority=auth)
+        for override in [dict(stage='final'),dict(decision='confirmed'),dict(blend_sha256='0'*64),
+                         dict(scope='未授权'),dict(reference='')]:
+            with self.subTest(change=override),self.assertRaises(ValueError):
+                path.write_text(json.dumps({**original,**override}),encoding='utf8')
+                submit()
+        path.write_text(json.dumps(original),encoding='utf8')
+        for bad in [dict(auth=None),dict(basis='未收到确认，也未获授权'),
+                    dict(checks=dict(observations,portrait='pass:未测'))]:
+            with self.assertRaises(ValueError):
+                submit(**bad)
+        self.assertEqual(self.q.state(self.folder)['pending'],'form')
+        self.assertEqual(submit()['pending'],'sculpt')
+        path.write_bytes(path.read_bytes()+b' ')
+        with self.assertRaisesRegex(ValueError,'Evidence changed'):
+            self.q.state(self.folder)
+
+    def test_reread_does_not_accept_unchecked_observations(self):
+        self.decide('form','confirmed')
+        self.decide('sculpt')
+        path=self.folder/'02-sculpt.json'
+        row=self.q.read(path)
+        row['checks']['layers']='未测'
+        path.write_text(json.dumps(row),encoding='utf8')
+        with self.assertRaises(ValueError):
+            self.q.state(self.folder)
 
     def test_no_approval_or_skipping(self):
         for op in [lambda:self.q.approved(self.folder),lambda:self.decide('form'),
@@ -939,7 +980,8 @@ class ReviewTest(unittest.TestCase):
     def test_extra_evidence_and_existing_source(self):
         f=self.root/'measurement.csv'
         f.write_bytes(b'1')
-        self.q.record(self.folder,'form','confirmed','fixture',{k:'test' for k in self.q.STAGES['form'][1]},[f])
+        self.q.record(self.folder,'form','confirmed','fixture',{k:'pass:test '+k for k in self.q.STAGES['form'][1]},[f],
+                      authority=self.authority(self.folder,'form','confirmed'))
         f.write_bytes(b'2')
         with self.assertRaises(ValueError):
             self.q.state(self.folder)

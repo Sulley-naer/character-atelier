@@ -34,9 +34,7 @@ def decision(row):
     require(row['schema']==SCHEMA and row['decision'] in (*ACCEPTED,'rejected')
             and isinstance(row['basis'],str) and row['basis'].strip(), 'Missing selection basis or decision')
     if row['decision']!='rejected':
-        require(isinstance(row['checks'],dict) and row['checks'].keys()==CHECKS.keys()
-                and all(isinstance(v,str) and v.strip() for v in row['checks'].values()),
-                'Record both match and protected observations')
+        q.observations(row['basis'],row['checks'],CHECKS,strict=row.get('review_protocol')==2)
 
 
 def entry(operation,head,verdict,blend,glb=None,**extra):
@@ -166,11 +164,23 @@ def validate_row(folder,row,report,look,seen):
     decision(row)
     require(row['manifest']==digest(folder/'variant.json') and report['views'],
             'Selection needs unchanged evidence and rendered views')
+    manifest=read(folder/'variant.json')
+    if manifest.get('review_protocol')==2:
+        require(row.get('review_protocol')==2,'Missing review protocol')
+    if row.get('review_protocol')==2:
+        q.verify_authority(folder,row,'selection',report['blend_sha256'])
     if row['attachments']:
         q.verify(folder,row['attachments'])
     if row['decision']=='rejected':
         return None
     op=report['operation']
+    if op=='replay' and manifest.get('review_protocol')==2:
+        from atelier import check_placement
+        filenames=['placement-'+name+'.json' for name in ('base','edit','inventory')]
+        require(set(filenames)<=manifest['evidence'].keys(),'Missing placement proof')
+        base,edit,current=(read(folder/name) for name in filenames)
+        check_placement(base,edit)
+        check_placement(base,current)
     names=proof_names(op)
     require(set(row['proof'])==set(names),'Missing proof files')
     q.verify(folder,row['proof'])
@@ -244,14 +254,16 @@ def directories(history):
     return result
 
 
-def select(folder,verdict,basis,checks,*,parent=None,change=None,attachments=()):
+def select(folder,verdict,basis,checks,*,parent=None,change=None,attachments=(),authority=None):
     folder=folder.resolve()
     path=folder/'selection.json'
     require(not path.exists(),'A selection already exists. Keep it and build a new variation.')
     report,look=q.verified_variant(folder)
-    row=dict(schema=SCHEMA,manifest=digest(folder/'variant.json'),decision=verdict,basis=basis,checks=checks,
+    row=dict(schema=SCHEMA,review_protocol=2,manifest=digest(folder/'variant.json'),decision=verdict,basis=basis,checks=checks,
              attachments=q.fingerprint(folder,attachments),utc=datetime.now(timezone.utc).isoformat())
     decision(row)
+    q.bind_authority(folder,row,authority)
+    q.verify_authority(folder,row,'selection',report['blend_sha256'])
     if verdict!='rejected':
         if parent is None:
             require(report.get('source_folder'),'Give --parent for an older variation')

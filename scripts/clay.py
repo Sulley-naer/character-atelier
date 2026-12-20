@@ -76,7 +76,8 @@ def studio(height, center, size, samples):
     S.cycles.samples = samples
     S.cycles.max_bounces = 2
     S.render.use_persistent_data = True
-    S.cycles.use_denoising = True
+    from blender_compat import cpu_denoising
+    S.cycles.use_denoising = cpu_denoising()
     S.cycles.use_adaptive_sampling = False
     S.cycles.seed = 85
     S.view_settings.view_transform = 'AgX'
@@ -318,6 +319,8 @@ def review(cfg, folder):
         report['notes'].append('No visual evidence. Approval disabled.')
         return report
     frame = studio(height, center, cfg['size'], cfg['samples'])
+    if not S.cycles.use_denoising:
+        report['notes'].append('OpenImageDenoise unavailable. Inspect noise before approving.')
     def shot(name, target, angle, framing):
         from sculpt_review import VIEWS as DETAILS
         from face_review import VIEWS as FACE_VIEWS

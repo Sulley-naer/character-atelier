@@ -405,6 +405,36 @@ def compact(src):
     print('Meshes',len(a['meshes']),'->',len(b['meshes']))
 
 
+def check_placement(base, other):
+    """Block ambiguous replay before making a candidate, even when names still match."""
+    reason = 'Target moved or changed orientation. Confirm the highlighted side and start a new finish.'
+    fields = {'frame','rig','axes','origin','peers'}
+    need(fields <= base.keys() and fields <= other.keys(), 'Missing placement evidence')
+    need(base['frame']==other['frame'] and base['rig']==other['rig'], reason)
+    need(math.dist(base['axes'],other['axes']) <= 1e-5, reason)
+    shift = [x-y for x,y in zip(other['origin'],base['origin'])]
+    if math.hypot(*shift) <= 1e-5:
+        return
+    peers = base['peers']
+    need(not base['rig'] and peers and peers.keys()==other['peers'].keys(), reason)
+    for name, origin in peers.items():
+        delta = [x-y for x,y in zip(other['peers'][name],origin)]
+        need(math.dist(shift,delta) <= 1e-5, reason)
+
+
+def check_edit_scope(task, command, source_hash, name, slot, value):
+    """A recorded request only permits one object, one material slot and one value."""
+    import brief
+    rules = task.get('selected_rules')
+    need(task.get('request_id') and isinstance(rules,list) and rules
+         and all(isinstance(k,str) and k in brief.RULE for k in rules), 'Select applicable task rules')
+    scope = task.get('edit_scope')
+    need(isinstance(scope,dict) and type(scope.get('slot')) is int
+         and type(scope.get('roughness')) in (int,float)
+         and scope==dict(operation=command,source_sha256=source_hash,target=name,
+                         slot=slot,roughness=value), 'Edit outside the recorded task scope')
+
+
 def replay_value(base, current, edit, name, idx):
     # Copy just the approved constant, never an object or graph from a stale file.
     materials=[]
@@ -433,21 +463,32 @@ def finish_job(src, before, original):
          'External resources require a verified packed local copy first')
     inputs={'source':src}
     hashes={'source':original}
+    evidence={}
     if args.cmd=='replay':
         for key in ('base','edit'):
             path=getattr(args,key).resolve()
             need(path.is_file() and path.suffix.lower()=='.blend','Expected .blend for '+key)
             inputs[key]=path
             hashes[key]=sha(path)
-            launch('check',path,file=key+'.json')
+            launch('check',path,file=key+'.json',locate=args.target)
         try:
             value=replay_value(read(root/'base.json'),before,read(root/'edit.json'),args.target,args.slot)
+            base=read(root/'placement-base.json')
+            for key in ('edit','inventory'):
+                check_placement(base,read(root/('placement-'+key+'.json')))
+            evidence['placement_check']='pass'
         except RuntimeError as e:
             write(root/'review.json',dict(field_check='blocked',reason=str(e),inputs_sha256=hashes,
                                           target=args.target,slot=args.slot))
             raise
     else:
         value=args.roughness
+    if args.task:
+        inputs['task']=args.task.resolve(strict=True)
+        hashes['task']=sha(inputs['task'])
+        task=read(inputs['task'])
+        check_edit_scope(task,args.cmd,original,args.target,args.slot,value)
+        evidence['request_id']=task['request_id']
     def stable():
         need(all(sha(path)==hashes[key] for key,path in inputs.items()),'Input changed during edit')
     stable()
@@ -458,7 +499,7 @@ def finish_job(src, before, original):
     stable()
     write(root/'review.json',dict(source_hash=original,candidate_hash=sha(root/'candidate.blend'),
           inputs_sha256=hashes,target=args.target,slot=args.slot,roughness=value,field_check=verdict,
-          visual='pending',scope='local model generation'))
+          visual='pending',scope='local model generation',**evidence))
     need(verdict=='pass',verdict)
     if args.proof:
         finish_proof(src,root/'candidate.blend',args.target,args.slot)
@@ -592,8 +633,10 @@ def variant_pages(folder,result):
     files=[folder/p for p in ('report.json','design.json','painted.json','rig-report.json','surfaces.json',
                                'character.glb','high-error.json','character.blend','candidate.blend',
                                'performance.json','contacts.json','switch.json','review.json','difference.json') if (folder/p).is_file()]
+    if result['operation']=='replay':
+        files.extend(folder/('placement-'+name+'.json') for name in ('inventory','base','edit'))
     files+=[folder/(v+'.png') for v in result['views']]
-    write(folder/'variant.json',dict(schema='atelier-variant-1',evidence=quality.fingerprint(folder,files)))
+    write(folder/'variant.json',dict(schema='atelier-variant-1',review_protocol=2,evidence=quality.fingerprint(folder,files)))
     if result['views']:
         viewer.variant(folder)
         gallery.build([folder],folder/'review.html')
@@ -747,6 +790,7 @@ def main():
         if cmd!='demo':p.add_argument('source',type=Path)
         if cmd=='rig-check':p.add_argument('glb',type=Path)
         if cmd in ('finish','replay'):
+            p.add_argument('--task',type=Path,help='Enforce a completed brief edit_scope')
             p.add_argument('--target',required=True)
             p.add_argument('--slot',type=int,default=0)
         if cmd=='finish':
@@ -857,7 +901,7 @@ def main():
     if args.cmd=='compact':compact(src);return
     if args.cmd=='demo':demo();return
     original=sha(src)
-    launch('check',src,file='inventory.json')
+    launch('check',src,file='inventory.json',locate=args.target if args.cmd=='replay' else None)
     before=read(root/'inventory.json')
     if args.cmd in ('finish','replay'):
         finish_job(src,before,original)

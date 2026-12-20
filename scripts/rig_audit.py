@@ -75,7 +75,22 @@ def compare_skin(a, b):
                 position_tolerance=POSITION_EPS, weight_tolerance=WEIGHT_EPS, mismatched_meshes=missing)
 
 
-def collect(imported=False):
+def imported_range(actions, glb):
+    """Count clips in the GLB. Older Blender builds split one clip by animated owner."""
+    from surface_review import read_glb
+    doc, _ = read_glb(glb)
+    clips = doc.get('animations', [])
+    if len(clips)!=1 or not clips[0].get('channels') or not actions:
+        raise ValueError('Expected a single imported animation clip')
+    if len(actions)>1 and any(hasattr(a, 'layers') for a in actions):
+        raise ValueError('Unexpected split layered actions')
+    times = [min(a.frame_range[0] for a in actions), max(a.frame_range[1] for a in actions)]
+    if any(not math.isfinite(t) or abs(t-round(t))>.0001 for t in times):
+        raise ValueError('Expected integer frame boundaries')
+    return tuple(map(round,times))
+
+
+def collect(imported=False, *, glb=None):
     import bpy as b
     scene = b.context.scene
     rigs = [o for o in scene.objects if o.type=='ARMATURE']
@@ -116,13 +131,7 @@ def collect(imported=False):
     start,end=scene.frame_start,scene.frame_end
     if imported:
         # Import leaves the new scene's default timeline intact. Use actual action keys.
-        actions=list(b.data.actions)
-        if len(actions)!=1:
-            raise ValueError('Expected a single imported animation clip')
-        times=list(actions[0].frame_range)
-        if any(abs(t-round(t))>.0001 for t in times):
-            raise ValueError('Expected integer frame boundaries')
-        start,end=map(round,times)
+        start,end=imported_range(list(b.data.actions),glb)
     if end < start or end-start>599:
         raise ValueError('Split long actions into clips of at most 600 frames')
     def flatten(m):

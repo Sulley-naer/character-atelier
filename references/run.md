@@ -1,8 +1,8 @@
-# 本地执行与复核 · v1.8.0
+# 本地执行与复核 · v1.8.1
 
 用 `python -B -X utf8 scripts/atelier.py --version` 检查正在调用的版本。
 
-本版测试组合为 Windows、Python 3.10 以上标准库、Blender 5.3.1 和 Blender 自带的 glTF 导入导出功能。示例使用 Cycles CPU，不需要外部账号。在技能文件夹中调用以下命令。优先传 --blender 指向可执行文件，也可设置进程环境变量 BLENDER_EXE，或从 PATH 查找 Blender。每个 --out 必须指向全新、可写、非技能目录的路径，避免覆盖。
+使用 Python 3.10 以上标准库、Blender 和自带的 glTF 导入导出功能。此前示例使用 Windows 与 Blender 5.3.1，本轮在 Linux 与 Blender 4.3.2 测试，Windows 待复测。若 Cycles 明确报告缺少 OpenImageDenoise，CPU 渲染会关闭降噪并记录提示。检查噪点，必要时增加采样。示例使用 Cycles CPU，不需要外部账号。在技能文件夹中调用以下命令。优先传 --blender 指向可执行文件，也可设置进程环境变量 BLENDER_EXE，或从 PATH 查找 Blender。每个 --out 必须指向全新、可写、非技能目录的路径，避免覆盖。
 
 ## 1.8 的视线、掌弓与衣褶
 
@@ -50,7 +50,19 @@ python -X utf8 scripts/quality.py status ../review/kaito09
 | rig 骨骼与物理 | binding 绑定动作与往返、dynamics 附件动态 | 漂移、穿插、表情丢失、目标要求的物理未测 |
 | final 最终呈现 | match 对照目标与多角度、reopen 重开交付文件和限制 | 关键要求未证实或尚未选择最终外观 |
 
-`quality.py record 目录 阶段 --decision 决定 --basis "实际依据" --check "键=具体观察"` 可重复给各个键传入 `--check`。需要补充截图或报告时加一项或多项 `--evidence 本地文件`，相对路径从执行命令的目录算起。逐阶段提交。实际工作有失败、关键项未测或需返修时，先停下，保留待审或用 rejected 退回并写清原因，不要填写通过记录。示例只演示退回分支，另用练习目录。
+使用 `quality.py status 目录` 读取待审阶段和 next_checks。逐项观察实际结果。新记录用 `quality.py record 目录 阶段 --decision 决定 --basis "实际依据" --check "键=pass:具体观察"`，每个键单独传一次 `--check`。例如确实看过抬臂时的画面后，可以写 `--check "movement=pass:抬臂时腕口与手掌分离，放下后回到原位"`。静态项目写清所查静置姿势及约定范围。任一必需项失败、未测或缺图都应保持待审，或用 rejected 退回。禁止为跳过流程补写观察。
+
+**确认与代选**　写入 confirmed 或 delegated 时，另传 `--authority 路径`，指向本地独立 JSON 文件。先核实真实选择或明确授权，再由制作者据实整理。只记录必要出处和范围，避免存入整段对话。授权文件需随原审阅目录保留，变更后旧记录会失效。工具核对字段和文件指纹，无法鉴定发言人的身份或代替看图。
+
+| 字段 | 填写方式 |
+|---|---|
+| stage | 与 record 的阶段一致。使用 select 时填 selection |
+| decision | 与本次决定完全一致，取 confirmed 或 delegated |
+| blend_sha256 | record 使用当前 status 的 source_sha256。select 使用候选版的 blend_sha256 |
+| reference | 真实用户选择或授权的可追溯出处，例如项目决策记录编号 |
+| scope | 用户允许选择的范围、版本及限制，不能从审美代选推导出付费或外传许可 |
+
+checked 只记录技术实测。checked 与 rejected 均不传 --authority。附加截图或报告用可重复的 `--evidence 本地文件`。相对路径从执行命令的目录计算。旧记录沿用原格式读取，明显的未测、未授权占位仍会被拦截。旧目录追加新记录时遵守新规则。保留失效记录，在新目录按实复核。以下只演示退回分支。
 
 ```powershell
 python -X utf8 scripts/quality.py record ../review/trial form --decision rejected --basis "侧脸下颌与原画不符，抬臂后袖口和手掌相交"
@@ -522,10 +534,10 @@ python -X utf8 scripts/atelier.py undo-finish ../ruri-mixed/candidate.blend --ch
 
 ```powershell
 python -X utf8 scripts/quality.py status ../ruri-motion
-python -X utf8 scripts/quality.py select ../ruri-motion --decision delegated --basis "$授权依据" --check "match=$画面观察" --check "protected=$保留项与限制"
+python -X utf8 scripts/quality.py select ../ruri-motion --decision delegated --basis "$授权依据" --authority "$授权文件" --check "match=pass:$画面观察" --check "protected=pass:$保留项与限制"
 ```
 
-例中的三个变量需要填真实的授权与观察。只有用户明确选中该版才可写 `confirmed`。受托代选写 `delegated`，没有选择就保留待审。退回时填写 `--decision rejected --basis "具体原因"`。新版会记录来源目录，旧版可以给 `--parent` 指明上一版审阅目录。复用或撤销时还要保留已选的局改目录，必要时用 `--change` 指明。仅复核原始可控属性，不能把整份过时工程写回现版。选择依据保存在 `selection.json`，再次查询用 `quality.py status`。先前生成的图册只反映生成时的选择。
+例中的四个变量需填真实的授权依据、授权文件路径和检查结果。只有用户明确选中该版才可写 `confirmed`。受托代选写 `delegated`，没有选择就保留待审。退回时填写 `--decision rejected --basis "具体原因"`。新版会记录来源目录，旧版可以给 `--parent` 指明上一版审阅目录。复用或撤销时还要保留已选的局改目录，必要时用 `--change` 指明。仅复核原始可控属性，不能把整份过时工程写回现版。选择依据保存在 `selection.json`，再次查询用 `quality.py status`。先前生成的图册只反映生成时的选择。
 
 ### 打包、移动和复验
 
@@ -641,6 +653,23 @@ python -X utf8 -m unittest discover -s scripts -v
 这项检查只覆盖 Blender 本机往返。交付范围为模型生成与文件检查，不要求安装或运行游戏引擎。
 
 ## 盘点与局改
+
+自然语言任务先在独立任务目录运行 `python -X utf8 scripts/brief.py --request "原始请求" --new ../task-001.json`。无匹配时先澄清。核对原话、保护项、授权及目标面区，保留 request_id，把实际适用的规则编号写入 selected_rules。先用 inspect 核对目标槽，再记录本轮获准尝试的范围。
+
+对用户工程使用 `finish` 或 `replay` 时，给下文的命令加 `--task ../task-001.json`。将任务里的 edit_scope 填为含以下五项的 JSON 对象。
+
+| 字段 | 值 |
+|---|---|
+| operation | finish 或 replay |
+| source_sha256 | 当前被修改的 .blend 文件 SHA-256 小写十六进制值。PowerShell 可用 `(Get-FileHash -Algorithm SHA256 文件路径).Hash.ToLowerInvariant()` |
+| target | 核实后的对象全名，左右以角色本人为准 |
+| slot | 非负整数，材质槽从 0 开始 |
+| roughness | 本轮候选的固定粗糙度数值。replay 使用已选局改记录中的数值 |
+
+命令与记录不符时停止，重核来源和授权。成功时 review.json 会记录请求编号和输入指纹。--task 只校验以上范围与规则编号，其他文字保护项仍须核对。原有不带参数的独立命令保留，适用于不依赖任务记录的测试。
+
+replay 还会在各工程的起始帧核对目标变换。绑定部件相对骨架比较。没有骨架时，若目标发生位移，需要其余网格提供相同平移的证据。保留 placement-*.json。互换位置、转向、单个孤立物体位移或参考不一致时停止，回到目标高亮确认。这项检查不能判断同位置上更换的纹样或任意帧的变形。
+
 
 ```powershell
 python -X utf8 scripts/atelier.py --blender "C:/Program Files/Blender Foundation/Blender 5.3/blender.exe" inspect "../examples/V1.blend" --out "../review/scan01"

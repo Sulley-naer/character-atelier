@@ -85,12 +85,10 @@ def sync(obj):
         blink.value=value
         blink.keyframe_insert('value',frame=f)
     blink.value=0.
-    for layer in keys.animation_data.action.layers:
-        for strip in layer.strips:
-            for bag in strip.channelbags:
-                for curve in bag.fcurves:
-                    if curve.data_path in {keys.key_blocks[k].path_from_id('value')
-                                           for k in ('Blink','SlideEarly','SlideLate')}:
-                        for point in curve.keyframe_points:
-                            point.interpolation='LINEAR'
-                        curve.update()
+    from blender_compat import action_curves
+    for curve in action_curves(keys.animation_data.action):
+        if curve.data_path in {keys.key_blocks[k].path_from_id('value')
+                               for k in ('Blink','SlideEarly','SlideLate')}:
+            for point in curve.keyframe_points:
+                point.interpolation='LINEAR'
+            curve.update()

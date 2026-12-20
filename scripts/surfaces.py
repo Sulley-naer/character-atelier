@@ -1,10 +1,11 @@
 """Compare evaluated world positions in the two versions of an anime mesh."""
 import tempfile
+from pathlib import Path
 
 import bpy
 import numpy as np
 from mathutils.kdtree import KDTree
-from rig_audit import POSITION_EPS
+from rig_audit import POSITION_EPS, imported_range
 
 
 def meshes():
@@ -129,9 +130,9 @@ def check(glb,folder=None):
         if bpy.ops.import_scene.gltf(filepath=glb) != {'FINISHED'}:
             raise RuntimeError('Unable to import GLB')
         imported = meshes()
-        if imported.keys()!=lengths.keys() or len(bpy.data.actions)!=1:
-            raise ValueError('Unexpected mesh or action set')
-        start,end=map(round,bpy.data.actions[0].frame_range)
+        if imported.keys()!=lengths.keys():
+            raise ValueError('Unexpected mesh set')
+        start,end=imported_range(list(bpy.data.actions),Path(glb))
         if end-start+1!=count:
             raise ValueError('Frame count changed')
         peak,worst=0,None

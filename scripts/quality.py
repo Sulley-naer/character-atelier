@@ -3,6 +3,8 @@ import argparse
 import hashlib
 import json
 import os
+import re
+import unicodedata
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -98,23 +100,79 @@ def start(folder, source, report, prior=None):
         from surface_review import validate
         files.extend(validate(folder,read(folder/'paint.json'),report))
     files.extend(folder/(view+'.png') for view in report['views'])
-    snap = dict(schema=SCHEMA, source=label(source,folder), prior=prior,
+    snap = dict(schema=SCHEMA, review_protocol=2, source=label(source,folder), prior=prior,
                 evidence=fingerprint(folder,files), stages={
                     k:dict(title=title, checks=checks) for k,(title,checks) in STAGES.items()
                 })
     write(folder/'quality.json',snap)
 
 
-def validate_decision(stage, decision, basis, checks):
+# Catch explicit non-results in both legacy and current records. Content still needs
+# human review. A local reference cannot independently authenticate the speaker.
+UNRESOLVED = re.compile(
+    r'未(?:获(?:得)?|收到|经|有|做|能|完成|进行|实际|通过)?(?:任何|明确|用户|用户的)?'
+    r'(?:审核|审阅|复核|检查|检验|验证|测|通过|确认|授权|同意|批准|评估|看过)'
+    r'|没(?:有)?(?:收到|得到|获得|做|实际)?(?:用户)?(?:授权|确认|测|检查|同意|看|验收)'
+    r'|无授权|未经允许|拒绝授权|尚无授权|未获准|不合格|未执行|未做测试|未核实|未核对'
+    r'|待(?:测|确认|验证|检查|审|授权|定)|不通过|失败|需返修|未完成|未通过'
+    r'|\b(?:untested|unchecked|unverified|unconfirmed|unauthori[sz]ed|pending|fail(?:ed)?|failure|rejected|todo|tbd|unknown)\b'
+    r'|\b(?:no|not)\s+(?:yet\s+)?(?:authori[sz]\w*|approved|tested|checked|verified|confirmed|reviewed|consent)\b',
+    re.I)
+
+
+def resolved(text):
+    if not isinstance(text,str):
+        return False
+    text=unicodedata.normalize('NFKC',text).strip()
+    return (any(c.isalnum() for c in text) and
+            text.casefold().strip('.。!！') not in {'na','n/a','none','null','skip','skipped',
+                'placeholder','pass','ok','无','不适用','略','跳过','占位','通过','同上','未看'} and
+            not UNRESOLVED.search(text) and not UNRESOLVED.search(re.sub(r'\s+', '', text)))
+
+
+def observations(basis, checks, expected, *, strict):
+    require(resolved(basis),'Give a concrete review basis. Unresolved decisions must stay pending.')
+    require(isinstance(checks,dict) and checks.keys()==expected.keys(),
+            'Record each check: '+', '.join(expected))
+    for key, value in checks.items():
+        require(isinstance(value,str),'Expected an observation for '+key)
+        prefix, sep, notes = value.partition(':')
+        explicit = sep and prefix.strip().lower()=='pass'
+        require((not strict or explicit) and resolved(notes if explicit else value),
+                'Expected '+key+'=pass:<actual observation>. Failed or untested checks block approval.')
+
+
+def validate_decision(stage, decision, basis, checks, *, strict=False):
     require(isinstance(basis,str) and basis.strip(),'Give the reason or authorization')
     require(decision in DECISIONS,'Unknown decision')
     if decision == 'rejected':
         return
     if stage in ('form','final'):
         require(decision in ('confirmed','delegated'),'Requires user selection or explicit delegation')
-    expected = STAGES[stage][1]
-    require(set(checks)==set(expected) and all(isinstance(x,str) and x.strip() for x in checks.values()),
-            'Record each check: '+', '.join(expected))
+    observations(basis,checks,STAGES[stage][1],strict=strict)
+
+
+def bind_authority(folder, row, authority):
+    if row['decision'] in ('confirmed','delegated'):
+        require(authority is not None,'Supply --authority with a scoped user decision')
+        path=Path(authority).resolve(strict=True)
+        require(path.suffix.lower()=='.json','Expected a local JSON authority record')
+        row['authority']=label(path,folder)
+        row['attachments'].update(fingerprint(folder,[path]))
+    else:
+        require(authority is None,'Only confirmed or delegated decisions take --authority')
+
+
+def verify_authority(folder, row, stage, blend):
+    if row['decision'] not in ('confirmed','delegated'):
+        return
+    name=row.get('authority')
+    require(isinstance(name,str) and name in row.get('attachments',{}),'Missing authority evidence')
+    auth=read(folder/name)
+    require(isinstance(auth,dict) and auth.get('stage')==stage
+            and auth.get('decision')==row['decision'] and auth.get('blend_sha256')==blend
+            and resolved(auth.get('reference')) and resolved(auth.get('scope')),
+            'User decision must identify this stage, file, source reference and authorized scope')
 
 
 def filename(stage):
@@ -490,7 +548,10 @@ def state(folder, *, parent=False):
         require(not pending and not rejected,'Out-of-order stage decision')
         row = read(path)
         require(row['stage']==stage and row['previous']==head,'Stale decision: '+stage)
-        validate_decision(stage,row['decision'],row['basis'],row['checks'])
+        strict=snap.get('review_protocol')==2 or row.get('review_protocol')==2
+        validate_decision(stage,row['decision'],row['basis'],row['checks'],strict=strict)
+        if strict:
+            verify_authority(folder,row,stage,snap['evidence'][snap['source']])
         if row.get('attachments'):
             verify(folder,row['attachments'])
         if row['decision']=='rejected':
@@ -509,13 +570,15 @@ def state(folder, *, parent=False):
                 delivery='review_complete' if prior and valid else 'pending')
 
 
-def record(folder,stage,decision,basis,checks,attachments=()):
+def record(folder,stage,decision,basis,checks,attachments=(),*,authority=None):
     current = state(folder)
     require(stage in STAGES and stage==current['pending'],'Stage blocked, already decided or out of order')
-    validate_decision(stage,decision,basis,checks)
+    validate_decision(stage,decision,basis,checks,strict=True)
     require(current['evidence_ready'] or decision=='rejected', ' / '.join(current['blockers']))
-    row = dict(stage=stage,previous=current['head'],decision=decision,basis=basis,checks=checks,
+    row = dict(stage=stage,review_protocol=2,previous=current['head'],decision=decision,basis=basis,checks=checks,
                attachments=fingerprint(folder,attachments),utc=datetime.now(timezone.utc).isoformat())
+    bind_authority(folder,row,authority)
+    verify_authority(folder,row,stage,current['source_sha256'])
     write(folder/filename(stage),row)
     return state(folder)
 
@@ -574,7 +637,8 @@ def cli():
             choices=DECISIONS if name=='record' else ('confirmed','delegated','rejected')
             p.add_argument('--decision',choices=choices,required=True)
             p.add_argument('--basis',required=True)
-            p.add_argument('--check',action='append',default=[],metavar='KEY=OBSERVATION')
+            p.add_argument('--check',action='append',default=[],metavar='KEY=pass:OBSERVATION')
+            p.add_argument('--authority',type=Path,help='Local scoped user decision JSON')
             p.add_argument('--evidence',action='append',default=[],type=Path)
     args=ap.parse_args()
     try:
@@ -593,9 +657,9 @@ def cli():
             if args.op=='select':
                 import selection
                 result=selection.select(args.folder,args.decision,args.basis,checks,
-                                        parent=args.parent,change=args.change,attachments=args.evidence)
+                                        parent=args.parent,change=args.change,attachments=args.evidence,authority=args.authority)
             else:
-                result=record(args.folder,args.stage,args.decision,args.basis,checks,args.evidence)
+                result=record(args.folder,args.stage,args.decision,args.basis,checks,args.evidence,authority=args.authority)
     except (OSError,TypeError,KeyError,ValueError,IndexError,RuntimeError) as exc:
         ap.error(str(exc))
     print(json.dumps(result,ensure_ascii=False,indent=2))

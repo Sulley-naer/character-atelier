@@ -86,6 +86,30 @@ def uv_digest(mesh):
     return hashed.hexdigest()
 
 
+def replay_placement(name):
+    """Sample one reproducible pose, separately from legacy inventory files."""
+    target = S.objects.get(name)
+    if not target or target.type != 'MESH':
+        return {}
+    S.frame_set(S.frame_start)
+    b.context.view_layer.update()
+    rig = target.find_armature()
+    matrix = target.matrix_world.copy()
+    peers = {}
+    if rig:
+        try:
+            matrix = rig.matrix_world.inverted() @ matrix
+        except ValueError:
+            return {}
+    else:
+        # Keep independent origins so moving the entire unrigged asset is possible.
+        peers = {o.name: list(o.matrix_world.translation) for o in S.objects
+                 if o.type == 'MESH' and o != target}
+    return dict(frame=S.frame_start, rig=rig.name if rig else None,
+                axes=[v for row in matrix.to_3x3() for v in row],
+                origin=list(matrix.translation), peers=peers)
+
+
 def snapshot():
     rec={'blender':b.app.version_string,'objects':{},'armatures':{},'materials':{},'images':{},'actions':{},'libraries':[]}
     for o in S.objects:
@@ -110,8 +134,9 @@ def snapshot():
         rec['images'][img.name]={'packed':packed,'external_file_found':path.is_file() if not packed else None,'source':img.source,
                                 'sha256':hashlib.sha256(img.packed_file.data).hexdigest() if packed else None}
     rec['libraries']=[x.name for x in D.libraries]
+    from blender_compat import action_curves
     for a in D.actions:
-        curves=[(cu.data_path,cu.array_index,[(vec(k.co),k.interpolation,vec(k.handle_left),vec(k.handle_right)) for k in cu.keyframe_points]) for l in a.layers for st in l.strips for bag in getattr(st,'channelbags',[]) for cu in bag.fcurves]
+        curves=[(cu.data_path,cu.array_index,[(vec(k.co),k.interpolation,vec(k.handle_left),vec(k.handle_right)) for k in cu.keyframe_points]) for cu in action_curves(a)]
         rec['actions'][a.name]=[len(curves),digest(curves)]
     return rec
 def finish():
@@ -399,7 +424,7 @@ elif op in ('rig-source','rig-import'):
     from rig_audit import collect
     if op=='rig-import' and b.ops.import_scene.gltf(filepath=src)!={'FINISHED'}:
         raise RuntimeError('GLB import failed')
-    write(op+'.json',collect(op=='rig-import'))
+    write(op+'.json',collect(op=='rig-import',glb=Path(src) if op=='rig-import' else None))
 elif op=='create':
     import couture
     design=cfg['design']
@@ -493,7 +518,10 @@ elif op=='undo-finish':
     slot.link='DATA'
     save('candidate.blend')
 elif op=='finish':finish()
-elif op=='check':write(cfg['file'],snapshot())
+elif op=='check':
+    write(cfg['file'],snapshot())
+    if cfg.get('locate'):
+        write('placement-'+cfg['file'],replay_placement(cfg['locate']))
 elif op=='demo-check':
     write(cfg['ver']+'.json',dict(asset=snapshot(),motion=probe()))
 

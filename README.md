@@ -1,6 +1,8 @@
 # Character Atelier · 角色制作工坊
 
-在本地 Blender 中制作和返修日系角色的 Codex Skill。v1.8.0 增加双眼视线、掌弓与指根塑形、裙摆受力控制，以及面向已有工程的逐帧网格穿插检查。保留可编辑母版，先看白模。
+在本地 Blender 中制作和返修日系角色的 Codex Skill。**当前源码 v1.8.1** 改进了中文需求检索、局部修改的范围保护、审阅证据和 Blender 兼容性。[下载与版本检查](#试用) · [本轮验证结果](docs/Requirements%20Analysis%20Collection.md)
+
+v1.8.0 增加双眼视线、掌弓与指根塑形、裙摆受力控制，以及面向已有工程的逐帧网格穿插检查。保留可编辑母版，先看白模。
 
 [后续开发方向](docs/future-development.md)记录了底模复用、动作驱动修形等六项候选改进。v1.9 尚未立项。
 
@@ -22,7 +24,7 @@ python -B -X utf8 scripts/atelier.py layercheck ../review/Kohaku/character.blend
 
 **检查范围**　视线复核包括 49 帧驱动、21 个几何时点和 20 组单眼试动。诊断 GLB 另核对 180 条视线曲线和 78 个非整数帧的眼部表面。导出的是形态目标和采样动作。Blender 自定义驱动保留在母版。网格检查只覆盖所选对象的采样时刻。外部角色返修需要单独适配原网格，交付质量仍需美术复核。
 
-**开发者测试**　运行 `python -B -X utf8 -m unittest discover -s scripts -p "test_*.py"`。在仓库根目录可用 `python -B -X utf8 tools/check-layercheck.py` 验证含子帧的动态网格。眼型与服装测试使用独立的临时角色。视线往返测试会重读白模和诊断 GLB，再比较 25 个眼位。Node 测试读取真实 GLB 和动画混合器，使用模拟的界面和绘图环境。
+**开发者测试**　运行 `python -B -X utf8 -m unittest discover -s scripts -p "test_*.py"`。在仓库根目录可用 `python -B -X utf8 tools/check-layercheck.py` 验证含子帧的动态网格。运行 `python -B -X utf8 tools/check-replay.py` 检查局改、撤回、整体平移和左右互换。眼型与服装测试使用独立的临时角色。视线往返测试会重读白模和诊断 GLB，再比较 25 个眼位。Node 测试读取真实 GLB 和动画混合器，使用模拟的界面和绘图环境。
 
 ```powershell
 & $env:BLENDER_EXE -b --factory-startup --disable-autoexec --python-exit-code 1 -P tools/check-gaze.py -- ../review/eyes.jsonl
@@ -236,7 +238,11 @@ Mio 的左右袖口、腰带和内搭共用材质。这个示例展示了如何�
 
 ## 试用
 
-可从仓库直接使用当前代码，或从 [Releases](https://github.com/Sulley-naer/character-atelier/releases/latest) 下载对应版本的安装包。解压后将 `character-atelier` 文件夹放进你的 Codex 技能目录，确保 `SKILL.md` 在该文件夹第一层，并完整保留 `scripts`、`references`、`agents` 和 `assets`。也可直接在仓库根目录运行下方命令。
+使用仓库当前代码，或[下载 main 分支源码](https://github.com/Sulley-naer/character-atelier/archive/refs/heads/main.zip)。解压后将包含 `SKILL.md` 的 `character-atelier-main` 文件夹改名为 `character-atelier`。先在这个目录执行 `python -B -X utf8 scripts/atelier.py --version`，核对版本与本文一致。GitHub Releases 中的旧包不一定对应当前源码。
+
+将整个目录放入 Codex 技能目录，保留 `scripts`、`references`、`agents` 和 `assets`。升级前将原安装移到技能目录之外单独保留。已有模型工程无需迁移。也可在源码目录直接使用命令行。
+
+**升级注意**　1.8.1 新写入的审阅记录须逐项填入 `pass:实际观察`。用户确认或代选另附与候选文件匹配的授权记录。发现待测项要停下。[审阅格式与旧记录](references/run.md#六个阶段的证据) · [限制局改范围](references/run.md#盘点与局改)
 
 可以这样请 Codex 帮忙
 
@@ -244,7 +250,7 @@ Mio 的左右袖口、腰带和内搭共用材质。这个示例展示了如何�
 
 ### 本地复现
 
-使用 Python 3.10+ 标准库、Blender 及其 glTF 导入导出功能。已在 Windows 和 Blender 5.3.1 上验证示例。命令行工具无需外部服务账号。使用 AI 客户端时，请另行确认其数据处理方式。
+使用 Python 3.10+ 标准库、Blender 及其 glTF 导入导出功能。此前示例在 Windows 和 Blender 5.3.1 上验证。1.8.1 在 Linux 和 Blender 4.3.2 上实测了部分路径，尚待 Windows 回归。命令行工具无需外部服务账号。使用 AI 客户端时，请另行确认其数据处理方式。
 
 将 Blender 加入 PATH，或将环境变量 `BLENDER_EXE` 指向可执行文件。也可以在子命令前传入 `--blender "完整路径"`。以下命令在技能目录运行。
 

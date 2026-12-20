@@ -288,7 +288,10 @@ def coat():
 
 def studio():
     S.render.engine='CYCLES'
-    S.cycles.device='CPU';S.cycles.samples=8;S.cycles.use_denoising=True
+    from blender_compat import cpu_denoising
+    S.cycles.device='CPU'
+    S.cycles.samples=8
+    S.cycles.use_denoising=cpu_denoising()
     S.cycles.max_bounces=4;S.cycles.seed=39
     S.render.resolution_percentage=100
     S.render.resolution_x=640;S.render.resolution_y=720

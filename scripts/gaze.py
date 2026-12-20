@@ -55,14 +55,12 @@ def controls(rig):
         for frame,x,z in CUES:
             rig[prop]=float(x if axis=='X' else z)
             rig.keyframe_insert(data_path='["'+prop+'"]',frame=frame,group='Gaze')
-    for layer in rig.animation_data.action.layers:
-        for strip in layer.strips:
-            for bag in strip.channelbags:
-                for curve in bag.fcurves:
-                    if curve.data_path in ('["GazeX"]','["GazeZ"]'):
-                        for point in curve.keyframe_points:
-                            point.interpolation='LINEAR'
-                        curve.update()
+    from blender_compat import action_curves
+    for curve in action_curves(rig.animation_data.action):
+        if curve.data_path in ('["GazeX"]','["GazeZ"]'):
+            for point in curve.keyframe_points:
+                point.interpolation='LINEAR'
+            curve.update()
 
 
 def drive(obj,key,side):
