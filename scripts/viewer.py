@@ -109,7 +109,7 @@ def delivery(folder,card,clay,rig,painted):
     emit(folder,folder/'viewer.html',(),meta,'',home='index.html')
 
 
-def render(folder,out,links,meta,sculpt,home='review.html',legacy=False):
+def render(folder,out,links,meta,sculpt,home='review.html',legacy=False,studio=True):
     def url(p):
         from urllib.parse import quote
         return quote(quality.label(p.resolve(),out.parent.resolve()),safe='/:')
@@ -146,6 +146,10 @@ def render(folder,out,links,meta,sculpt,home='review.html',legacy=False):
         controls=once(controls,"      $('#motion').hidden=want||boots;", "      gazePanel.hidden=want||boots;$('#motion').hidden=want||boots;")
         controls=once(controls,"'Halo','Fleck0'", "'UpperRim','LowerRim','Halo','Fleck0'")
         controls=once(controls,"extent=1.81*unit;width=1.45*unit","extent=1.29*unit;width=1.14*unit")
+    # Keep 1.8.2 and earlier pages reproducible for manifest verification.
+    if studio and not legacy:
+        layout=(ASSETS/'studio.html').read_text('utf8')
+        template=template.replace('</body>',layout+'</body>')
     values=dict(NAV=nav,MODEL=data,SCULPT=sculpt,CONFIG=config,RUNTIME=runtime,CONTROLS=controls)
     return re.sub(r'__([A-Z]+)__',lambda m:values[m[1]],template)
 
