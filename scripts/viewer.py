@@ -109,7 +109,7 @@ def delivery(folder,card,clay,rig,painted):
     emit(folder,folder/'viewer.html',(),meta,'',home='index.html')
 
 
-def render(folder,out,links,meta,sculpt,home='review.html'):
+def render(folder,out,links,meta,sculpt,home='review.html',legacy=False):
     def url(p):
         from urllib.parse import quote
         return quote(quality.label(p.resolve(),out.parent.resolve()),safe='/:')
@@ -122,6 +122,8 @@ def render(folder,out,links,meta,sculpt,home='review.html'):
     script='turntable.js' if meta.get('boots') or meta.get('gaze') else 'turntable-16.js'
     controls=inline((ASSETS/script).read_text('utf8'))
     template=(ASSETS/'turntable.html').read_text('utf8')
+    if not legacy:
+        template=template.replace('</style>',(ASSETS/'pearl.css').read_text('utf8')+'</style>')
     if meta.get('boots'):
         template=template.replace('<button id="jacket"', '<button data-part="boots">双靴</button><button id="jacket"')
         panel=(ASSETS/'boot-panel.html').read_text('utf8')

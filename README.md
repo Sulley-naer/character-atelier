@@ -1,6 +1,8 @@
 # Character Atelier · 角色制作工坊
 
-在本地 Blender 中制作和返修日系角色的 Codex Skill。**当前源码 v1.8.1** 改进了中文需求检索、局部修改的范围保护、审阅证据和 Blender 兼容性。[下载与版本检查](#试用) · [本轮验证结果](docs/Requirements%20Analysis%20Collection.md)
+在本地 Blender 中制作和返修日系角色的 Codex Skill。**当前源码 v1.8.2** 统一交付图册和离线 3D 预览。解压[技能构建包](https://github.com/Sulley-naer/character-atelier/releases/latest)即可安装。角色交付目录中双击 index.html 或 viewer.html 即可查看，无需启动服务器。旧包保留原版页面校验，旧审阅记录仍须符合现行证据规则。
+
+v1.8.1 改进了中文需求检索、局部修改的范围保护、审阅证据和 Blender 兼容性。[下载与版本检查](#试用) · [本轮验证结果](docs/Requirements%20Analysis%20Collection.md)
 
 v1.8.0 增加双眼视线、掌弓与指根塑形、裙摆受力控制，以及面向已有工程的逐帧网格穿插检查。保留可编辑母版，先看白模。
 

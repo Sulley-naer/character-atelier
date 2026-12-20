@@ -219,7 +219,8 @@ def build(folders,out,labels=None,*,links=()):
     payload=json.dumps(dict(entries=entries,views=shared,related=related,stages=[x[0] for x in quality.STAGES.values()]),
                        ensure_ascii=False).replace('<',r'\u003c')
     with out.open('x',encoding='utf8') as f:
-        f.write(PAGE.replace('__DATA__',payload))
+        css=(Path(__file__).resolve().parents[1]/'assets'/'pearl.css').read_text('utf8')
+        f.write(PAGE.replace('</style>',css+'</style>').replace('__DATA__',payload))
 
 
 PAGE="""<!doctype html>
