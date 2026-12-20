@@ -754,6 +754,8 @@ def main():
         if cmd in ('demo','create','wardrobe','clay','develop','perform','jacket','finish','replay','undo-finish'):
             p.add_argument('--size',type=int,default=512);p.add_argument('--samples',type=int,default=8)
             if cmd not in ('develop','finish','replay','undo-finish'):p.add_argument('--no-render',action='store_true')
+    import hair_adapter
+    hair_adapter.add_parser(sub)
     p=sub.add_parser('deliver',help='Build and reopen a portable reviewed model in a new directory')
     p.add_argument('source',type=Path)
     p.add_argument('--out',type=Path,required=True)
@@ -788,6 +790,10 @@ def main():
     exe=str(Path(args.blender).expanduser().resolve())
     need(Path(exe).is_file(),'Set --blender to a Blender executable')
     root=args.out.resolve()
+    if args.cmd in ('hairmesh','haircheck'):
+        try:hair_adapter.run(args,exe)
+        except (ValueError,RuntimeError,OSError,subprocess.SubprocessError) as exc:ap.error(str(exc))
+        return
     need(not root.is_relative_to(HERE.parent),'Use a new directory outside the skill')
     if args.cmd in ('demo','create','wardrobe','clay','develop','perform','jacket','finish','replay','undo-finish'):
         need(256<=args.size<=2048 and 1<=args.samples<=128,'Invalid render settings')

@@ -17,8 +17,8 @@ import viewer
 from quality import digest, read, require, write
 
 SCHEMA='atelier-delivery-1'
-VERSION='1.7.0'
-SUPPORTED=('1.0.0','1.1.0','1.2.0','1.3.0','1.4.0','1.5.0','1.6.0',VERSION)
+VERSION='1.7.1'
+SUPPORTED=('1.0.0','1.1.0','1.2.0','1.3.0','1.4.0','1.5.0','1.6.0','1.7.0',VERSION)
 REQUIRED={'index.html','viewer.html','character.blend','character.glb','recovery/clay.blend',
           'records/reviews.json','records/rig-report.json','records/reopened.json','design.json'}
 
