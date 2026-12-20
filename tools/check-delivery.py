@@ -118,6 +118,22 @@ def portable(folder,other):
             file='records/rig-report.json'
             stale('different subframes',file,changed(clone/file,
                   ['surfaces','eyelids','frame_error_m','20.5'],.00006))
+        if 'bob_layers' in reopened:
+            file='records/reopened.json'
+            for case,keys,new in [
+                ('lost locks',['locks'],{}),
+                ('floating side',['locks','SM_SideWisp.L','root'],.09),
+                ('missing rear anchor',['locks','SM_BackLock.R','crossings'],0),
+                ('blunt panel',['locks','SM_Veil.L','tip_ratio'],.9),
+                ('detached temple',['locks','SM_Temple.R','bound'],False),
+                ('folded accent',['locks','SM_Feather.L','turn_cos'],-.98)]:
+                stale(case,file,changed(clone/file,['bob_layers']+keys,new))
+        if 'bob_mm' in reopened:
+            for case,frame,name,value in [('moving root','17','SM_BackLock.R',[.03,1.43]),
+                                          ('wrong tip reset','49','SM_Veil.L',[0,.15]),
+                                          ('lost motion sample','08','SM_Feather.L',None)]:
+                stale(case,'records/reopened.json',changed(clone/'records/reopened.json',
+                      ['bob_mm',str(int(frame)),name],value))
         if 'face_form' in reopened:
             file='records/reopened.json'
             for case,keys,new in [

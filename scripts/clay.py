@@ -241,6 +241,10 @@ def review(cfg, folder):
             import portrait_review
             report['portrait_required']=card['pin']
             report['portrait']=portrait_review.check(mesh,card)
+        if 'bob_layers' in card:
+            import bob_review
+            report['bob_required']=True
+            report['bob_layers']=bob_review.check(mesh,card)
         inspection=Inspection(mesh,card)
         report['construction']=inspection.data
         if 'relief' in card or S.get('atelier_construction') in ('0.9','0.10'):
@@ -351,6 +355,14 @@ def review(cfg, folder):
                     S.frame_set(int(f),subframe=f-int(f))
                     shot(name,head_world() @ focus,angle,unit*.49)
             S.frame_set(first)
+        if 'bob_layers' in card:
+            for key,angle in bob_review.VIEWS.items():
+                target=fc+V((0,.15 if key=='bob_core' else .024,-.047))*unit
+                if key=='bob_core':
+                    isolated(key,lambda o:o.name=='SM_Crown' or o.get('atelier_bob')=='core',
+                             target,angle,unit*1.57)
+                else:
+                    shot(key,target,angle,unit*1.58)
         def foundation(o):
             return (o.get('atelier_role')=='body'
                     or o.name.startswith(('SM_Digit_','SM_Palm','SM_Sole','SM_Shoe','SM_Heel'))

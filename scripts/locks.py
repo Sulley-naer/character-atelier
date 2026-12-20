@@ -194,7 +194,10 @@ def hair(card):
     if bound:
         from gathered import tie
         tie(card,lock)
-    for s,t in SIDES:
+    if 'bob_layers' in card:
+        from bob import build
+        build(card,lock)
+    for s,t in (() if 'bob_layers' in card else SIDES):
         for i in range(0 if bound else 9):
             a=(edges[i]+edges[i+1])*.5+.043+.028*sin(4*i+s)
             if short and i==8:continue

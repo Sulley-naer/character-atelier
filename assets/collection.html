@@ -20,6 +20,9 @@ article .row{padding-top:7px;gap:4px}article p span:before{content:'　·　'}ar
 article nav{border-top:1px solid #c9cec4;margin-top:12px;padding-top:13px;gap:17px}
 .go{border-radius:4px;padding:5px 12px}footer{margin-top:30px;padding:15px 0;border-top:1px solid #b9c4b9;font-size:13px}
 :focus-visible{outline:3px solid #c4783d;outline-offset:2px}dialog{max-width:98vw;max-height:98dvh;padding:0;background:#12211f;color:#fff;border:none}dialog::backdrop{background:#0a1815e8}dialog img{max-height:85dvh;max-width:95vw;display:block;margin:auto;cursor:zoom-out}dialog .row{padding:10px 14px}
+main[data-size="1"]{max-width:580px}main[data-size="1"] #grid{grid-template-columns:minmax(0,1fr)}
+main[data-size="2"]{max-width:960px}main[data-size="2"] #grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+@media(min-width:1151px){main[data-size="3"]{max-width:1260px}main[data-size="3"] #grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:1150px){#grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:860px){#grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:20px 12px}header aside{font-size:13px}#controls{gap:10px}main{padding:16px 0}}
 @media(max-width:560px){body{font-size:13px}article nav{gap:6px 10px}article p{font-size:12px}button{padding:5px 9px}.go{padding:4px 9px}#controls{padding:12px 0}article nav{margin-top:7px;padding-top:7px}article h2{font-size:25px}article .row span{font-size:12px}article .row{display:block}article nav{display:grid;grid-template-columns:1fr 1fr;text-align:center;gap:5px}article nav a{padding:5px;border:1px solid #c9cec4;border-radius:4px}article p span{display:block}article p span:before{content:none}header aside{font-size:12px}}
@@ -37,6 +40,7 @@ const add=(p,t,v='')=>{const el=document.createElement(t);el.textContent=v;p.app
 const nav=(p,t,v,f)=>{const b=add(p,'button',t);b.dataset.id=v;b.onclick=f};
 const highlight=(p,value)=>{for(const b of p.children)b.setAttribute('aria-pressed',b.dataset.id===value)};
 const link=(nav,href,title)=>{const a=add(nav,'a',title);a.href=href;return a};
+$('main').dataset.size=String(data.rows.length);
 $('#version').textContent='V '+data.version;
 $('#summary').textContent=new Set(data.rows.map(r=>r.name)).size+' 个角色　/　'+data.rows.length+' 份工程　/　离线图册';
 let group,view,active;

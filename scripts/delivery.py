@@ -17,8 +17,8 @@ import viewer
 from quality import digest, read, require, write
 
 SCHEMA='atelier-delivery-1'
-VERSION='1.2.0'
-SUPPORTED=('1.0.0','1.1.0',VERSION)
+VERSION='1.3.0'
+SUPPORTED=('1.0.0','1.1.0','1.2.0',VERSION)
 REQUIRED={'index.html','viewer.html','character.blend','character.glb','recovery/clay.blend',
           'records/reviews.json','records/rig-report.json','records/reopened.json','design.json'}
 
@@ -68,6 +68,11 @@ def check_binding(meta,data,summary,card):
             and (not record['eyes'] or 'eyes' in summary)
             and record['sculpt']==summary.get('high',{}).get('vertices'),'Different reviewed product')
     groups=meta['views']
+    if 'bob_layers' in card:
+        import bob_review
+        require(meta['version'] not in ('1.0.0','1.1.0','1.2.0')
+                and bob_review.VIEWS.keys()<=set(groups['white'])
+                and bob_review.COLOUR.keys()<=set(groups['colour']),'Missing layered bob views')
     if card.get('blink_mode')=='occlusion':
         import occlusion_review
         require(meta['version'] not in ('1.0.0','1.1.0') and occlusion_review.VIEWS.keys()<=set(groups['white'])
@@ -168,6 +173,10 @@ def validate_reopen(summary,rig,card):
         eyes=summary['eyes']
         require(eyes['schema']==blink_review.protocol(card) and eyes['status']=='pass'
                 and not eyes['blockers'] and not blink_review.issues(eyes),'Eye closure failed on reopen')
+    if 'bob_layers' in card or 'bob_layers' in summary:
+        import bob_review
+        require('bob_layers' in card and bob_review.valid(summary.get('bob_layers')),
+                'Layered bob failed on reopen')
     if 'face_form' in card or 'face_form' in summary:
         import face_review
         data=summary.get('face_form')
@@ -240,6 +249,14 @@ def verify(folder,*,source=None,reopen=None,expected=None):
         require(last['visible']==rig['skinned_meshes'] and last['morphs']==rig['morph_channels'],
                 'Final movement or visible meshes changed')
     tracks=motion_review.clip(folder/'character.glb',rig)
+    if 'bob_layers' in card:
+        import bob_review
+        animated=any(step['operation']=='perform' for step in chain)
+        require(bob_review.motion_ok(tracks,animated) and ('bob_mm' in summary)==animated
+                and (not animated or bob_review.drift_ok(summary['bob_mm'])),
+                'Incomplete or contradictory bob movement')
+    else:
+        require('bob_mm' not in summary,'Unexpected bob movement')
     if 'face_form' in card:
         import face_review
         face_review.correctives(tracks,required=True)
@@ -269,6 +286,8 @@ def verify(folder,*,source=None,reopen=None,expected=None):
                 ('blend_sha256','glb_sha256','bones','frames','fps','skinned_meshes','morph_channels'))
                 and fresh['summary'].get('paint')==summary.get('paint') and fresh['painted']==painted
                 and fresh['summary'].get('recovery')==summary.get('recovery')
+                and fresh['summary'].get('bob_layers')==summary.get('bob_layers')
+                and fresh['summary'].get('bob_mm')==summary.get('bob_mm')
                 and ('strokes' in fresh['summary'])==('strokes' in summary)
                 and all(fresh['summary'][k]==summary[k] for k in ('meshes','packed','source_packed','actions'))
                 and ('eyes' in fresh['summary'])==('eyes' in summary),'Reopened files differ from receipt')

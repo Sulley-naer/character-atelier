@@ -24,6 +24,13 @@ def inspect(scene, source, snapshot, master_state):
                 actions=len(inv['actions']),meshes=sum(ob['type']=='MESH' for ob in inv['objects'].values()))
     if 'relief' in card:
         result['master']=master_state(capture=source)
+    if 'bob_layers' in card:
+        import bob_review
+        result['bob_layers']=bob_review.check(scene.objects,card)
+        require(bob_review.valid(result['bob_layers']),'Invalid bob on reopen')
+        if scene.get('atelier_performance'):
+            result['bob_mm']=bob_review.motion(scene)
+            require(bob_review.drift_ok(result['bob_mm']),'Bob drift or missing motion')
     if source:
         return result
     if scene.get('atelier_eyes') or 'sculpt' in card:

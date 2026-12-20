@@ -37,6 +37,11 @@ def payload(meta,evidence,rig,summary):
                   ['蒙皮网格',rig['skinned_meshes']]])
     if summary['packed']:
         stats.append(['内嵌图像',summary['packed']])
+    if 'bob_layers' in summary:
+        stats.append(['分层短发',str(len(summary['bob_layers']['locks']))+' 束'])
+        if 'bob_mm' in summary:
+            peak=max(row[1] for parts in summary['bob_mm'].values() for row in parts.values())
+            stats.append(['发梢最大位移',f'{peak:.2f} mm'])
     if 'eyelids' in rig.get('surfaces',{}):
         timings=rig['surfaces']['eyelids']['frame_error_m']
         stats.append(['眼部帧间对照',str(len(timings))+' 次'])

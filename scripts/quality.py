@@ -194,6 +194,15 @@ def clay_blockers(info, *, constructed=False, diagnostics=False, relief=False):
                 or data.get('status')!='pass' or data.get('blockers')!=[]
                 or 'portrait' not in info or 'blink_geometry' not in info):
             issues.append('头脸曲面、眼睑和睫毛检查未通过')
+    if 'bob_layers' in info or 'bob_required' in info:
+        import bob_review
+        required |= bob_review.VIEWS.keys()
+        data=info.get('bob_layers')
+        issues.extend(bob_review.issues(data))
+        issues.extend(bob_review.view_issues(views,info.get('meshes')))
+        if (info.get('bob_required') is not True or 'portrait' not in info
+                or not bob_review.valid(data)):
+            issues.append('分层短发检查未通过')
     if 'portrait' in info or 'portrait_required' in info:
         import portrait_review
         required |= portrait_review.VIEWS
@@ -284,6 +293,10 @@ def state(folder, *, parent=False):
                 'Proportions differ from approved master')
         require('palette.json' in snap['evidence'] and report.get('rig')=='pass','Missing technical evidence')
         require({'front','side','back','hero','blink','wave'} <= set(report['views']),'Incomplete color views')
+        if 'bob_layers' in read(folder/prior['folder']/'clay.json'):
+            import bob_review
+            require('design.json' in snap['evidence'] and 'bob_layers' in read(folder/'design.json')
+                    and bob_review.COLOUR.keys()<=set(report['views']),'Missing painted bob views')
         if ('blink_geometry' in read(folder/prior['folder']/'clay.json')
                 and 'design.json' in snap['evidence'] and read(folder/'design.json').get('style')=='chibi'):
             require({'face','profile','halfblink'} <= set(report['views']), 'Incomplete chibi eye views')
@@ -318,6 +331,10 @@ def state(folder, *, parent=False):
             require(info.get('face_form_required') is True and report.get('face_form')
                     and isinstance(info.get('face_form'),dict)
                     and report['face_form']==info['face_form'].get('status'),'Missing facial volume evidence')
+        if 'bob_layers' in design or 'bob_layers' in report or 'bob_layers' in info:
+            require(info.get('bob_required') is True and report.get('bob_layers')
+                    and isinstance(info.get('bob_layers'),dict)
+                    and report['bob_layers']==info['bob_layers'].get('status'),'Missing layered bob evidence')
         if 'portrait' in design and info.get('portrait_required')!=design['pin']:
             issues.append('正面眼部与发饰检查缺失或左右不符')
         if relief and isinstance(info.get('relief'),dict):

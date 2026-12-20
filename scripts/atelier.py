@@ -182,6 +182,8 @@ def clay_job(src, design=None):
                 geometry=info['geometry']['status'])
     if 'face_form' in info:
         report['face_form']=info['face_form']['status']
+    if 'bob_layers' in info:
+        report['bob_layers']=info['bob_layers']['status']
     if 'blink_geometry' in info:
         report['blink_geometry']=info['blink_geometry']['status']
         report['blink_protocol']=info['blink_geometry']['schema']
@@ -238,6 +240,9 @@ def develop(folder, approved_src, head):
         if design.get('blink_mode')=='occlusion':
             import occlusion_review
             views.extend(occlusion_review.COLOUR)
+        if 'bob_layers' in design:
+            import bob_review
+            views.extend(bob_review.COLOUR)
     elif 'blink_geometry' in read(folder/'clay.json'):
         views+=['face','halfblink','profile']
     if finish!='palette':
@@ -635,6 +640,13 @@ def package_check(folder):
             if recovery:
                 need(recovery['images']==sorted(final['images'].values()),'Packed recovery images changed')
                 summary['recovery']=recovery
+            if 'bob_layers' in final:
+                need(final['bob_layers']==initial.get('bob_layers')
+                     and (not recovery or check.get('bob_layers')==final['bob_layers']),
+                     'The neutral bob changed between source and delivery')
+                summary['bob_layers']=final['bob_layers']
+                if 'bob_mm' in final:
+                    summary['bob_mm']=final['bob_mm']
             if 'face_form' in final:
                 summary['face_form']=final['face_form']
             if 'strokes' in final:

@@ -5,7 +5,7 @@ description: 用本地 Blender 新建、检查和返修日系动漫或 Q 版角�
 
 # 角色制作与返修
 
-v1.2.0
+v1.3.0
 
 ## 识别本轮任务
 
@@ -45,6 +45,7 @@ python -X utf8 scripts/brief.py T25 T26 K04
 
 - 新建人物时，先阅读原画，辨认人物本人左右、发型、服装、配色和动作。正常比例的日系人物可复制 [Mizuki 星轨裙](references/mizuki-09.json) 或 [Akane 长裤](references/akane-09.json)，保留 style 为 anime。按 height_cm 和 heads 调整身高与头身，身体宽度和眼睛分别用 width_scale 和 eye_scale 调整。保留 construction 和 relief，用 create 生成后核对 proportions.json、29 张白模图、52 骨和手指。仅有 construction 时沿用 0.8 的 19 张，均无时保留 11 张。不要用新卡覆盖手改版。检查下颌、侧脸、发饰、肩肘、手腕、着地和挥手时的穿插。交付时说明 Blender 分色与 GLB 基础材质的区别。
 - 正面站姿参考图可用 [标定页](assets/landmarks.html) 和 scripts/calibrate.py 拟合骨架比例，按运行说明对照逐点误差。颅顶不计发量，左右以人物本人为准，透视和衣物遮挡处只作估计。新卡可参考 [Ruri 马尾交领长裙](references/ruri-10.json) 和 [Itsuki 发髻交领长裤](references/itsuki-10.json)，用 silhouette 调整束发、腰结、袖形和裙摆。独立检查侧脸、后脑、肩袖、后裙与膝盖。
+- 要做有层次的齐颈短发，复制 [琥珀](references/kohaku-130.json) 或 [茜](references/akane-130.json)。在 anime 卡中保留 hair 为 bob，用 bob_layers 分开调后颈层次、整体偏梳、外层间距和鬓角。按[分层短发](references/run.md#13-的分层短发)先看独立内层，再看后颈、两侧鬓角、耳饰和挥手时的衣领。两张样例卡各有 46 张白模图。检查 clay.json 的 bob_layers，34 束发根、弯曲和绑定通过后仍须看重叠和剪影。旧卡不会自动改变发型。
 - 需要眨眼特写时，复制 [琥珀](references/kohaku-120.json) 或 [树](references/itsuki-120.json)。blink_mode 设为 occlusion，眼皮从虹膜前方滑过。按[眼睑遮挡](references/run.md#12-的眼睑遮挡)看 42 张白模中的眼角、瞳孔和高光，检查早期、半闭、将闭、闭合、回位与反向斜侧。上色后再看同组特写。保留三路联动，核对 27 个时点和 GLB 的 18 个帧间误差。旧卡不自动换眼。
 - 沿用 1.1 的五官和眼片收拢方案时，从 [琥珀](references/kohaku-110.json) 或 [树](references/itsuki-110.json) 开始。用 face_form 分开调眉弓、眼睑、鼻翼、唇峰、上下唇和颏部。37 张图中先看 skin_form、skin_profile 和 skin_lips，确认去掉发束和描线后仍有鼻唇与下巴的体积，再看 lid_open、lid_half、lid_shut。检查 clay.json 的 face_form，眼片穿帮、边缘悬空、线条有碎点就返修。保留 Blink 与两路贴合修正，未做独立眼球、口腔和口型同步。旧角色沿用旧卡，手工改过的头脸另存再复核。
 - 近看五官和短发时可复制 [琥珀](references/kohaku-13.json)。portrait 在原有高雕基础上增加鼻尖、颧颊、唇形、眼片深度与 bob 发梢内扣。31 张白模中多看 temple 与 features，检查前发是否压眼、发夹是否埋进刘海、侧面虹膜是否离脸过远。查看 clay.json 的 portrait 和正面、闭眼、斜侧与背面，链坠和动作中的遮挡需人工复核。

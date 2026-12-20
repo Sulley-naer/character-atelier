@@ -1,0 +1,123 @@
+{
+  "name": "Akane",
+  "request": "成年旅行制图师，栗红短发、黄铜扣短外套、深色长裤和短靴。",
+  "inferred": "裁切利落，保留领结与腰间罗盘。",
+  "style": "anime",
+  "identity": {
+    "jaw": 0.97,
+    "chin": 1.05,
+    "nose": 1.02,
+    "eye_gap": 0.98,
+    "eye_open": 0.9,
+    "eye_tilt": 0.009,
+    "brow_weight": 1.21,
+    "brow_angle": 0.004,
+    "mouth_width": 1.03,
+    "shoulders": 1,
+    "waist": 0.97,
+    "neck": 1
+  },
+  "bob_layers": {
+    "graduation": 0.78,
+    "sweep": 0.82,
+    "separation": 0.88,
+    "temple": 1.095
+  },
+  "blink_mode": "occlusion",
+  "face_form": {
+    "brow_ridge": 1,
+    "lid_rim": 1,
+    "nose_wing": 1,
+    "lip_arch": 1,
+    "upper_lip": 1,
+    "lower_lip": 1,
+    "chin_pad": 1
+  },
+  "portrait": {
+    "nose_tip": 1,
+    "eye_depth": 1,
+    "lip_volume": 1,
+    "cheek_plane": 1,
+    "bob_turn": 1
+  },
+  "silhouette": {
+    "tie_height": 0,
+    "swing": 0,
+    "tail_length": 1,
+    "fan": 1,
+    "bow": 1,
+    "sleeve": 1,
+    "train": 1,
+    "fringe": 0
+  },
+  "relief": {
+    "torso": 1,
+    "arms": 0.98,
+    "legs": 1.04,
+    "hands": 1,
+    "nails": 1.08,
+    "sleeve_fit": 0.94,
+    "crease": 1.04,
+    "layering": 1.13,
+    "taper": 1.06
+  },
+  "construction": {
+    "definition": 1.02,
+    "ease": 1.02,
+    "folds": 1.0,
+    "volume": 1.01,
+    "flow": 1.09,
+    "part": -0.13,
+    "flare": 1
+  },
+  "sculpt": {
+    "cheeks": 1.04,
+    "jaw_angle": -0.35,
+    "chin_depth": 0.14,
+    "eye_level": 0.002,
+    "iris": 0.96,
+    "lid_curve": 0.13,
+    "bridge": 0.91,
+    "lip_height": 0.003,
+    "smirk": 0.004,
+    "brow_lift": 0.006
+  },
+  "physique": {
+    "inseam": 1.02,
+    "pelvis": 1.09,
+    "ribcage": 0.96,
+    "shoulder_drop": 0.055,
+    "reach": 1,
+    "hands": 0.98,
+    "upper_arm": 0.97,
+    "forearm": 0.96,
+    "thigh": 1.06,
+    "calf": 0.95,
+    "stance": 1.13
+  },
+  "mark": "right",
+  "hair": "bob",
+  "outfit": "trousers",
+  "earrings": "drop",
+  "blush": "lines",
+  "pin": "none",
+  "expression": "smile",
+  "heads": 7.65,
+  "height_cm": 175,
+  "width_scale": 1.05,
+  "eye_scale": 0.93,
+  "palette": {
+    "hair": "A34435",
+    "shadow": "5E2429",
+    "highlight": "F69764",
+    "eyes": "9F4823",
+    "iris_light": "FFB632",
+    "dress": "31555A",
+    "ribbon": "202736",
+    "accent": "C4473C",
+    "gold": "F5C266",
+    "boots": "5C3530",
+    "skin": "FFDDC9"
+  },
+  "references": {}
+}

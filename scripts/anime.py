@@ -80,6 +80,16 @@ def eye_view(key):
 def view(key):
     h=S['height_m']
     head=h/S['head_count']
+    from bob_review import COLOUR
+    if key in COLOUR:
+        a=radians(COLOUR[key])
+        ctr=V((0,head*.024,h-head*.54))
+        cam=S.camera
+        cam.data.type='ORTHO'
+        cam.data.ortho_scale=head*1.58
+        cam.location=ctr+7*V((sin(a),-cos(a),0))
+        cam.rotation_euler=(ctr-cam.location).to_track_quat('-Z','Y').to_euler()
+        return
     angle,el,scale={'hero':(15,.041,1.139),'front':(0,0,1.117),'side':(90,0,1.117),
         'back':(180,0,1.117),'cloth':(6,.02,.521),'fringe':(-34,.04,.34),'wave':(-9,.025,1.14),'blink':(0,0,.30),
         'halfblink':(0,0,.30),'face':(11,.015,.32),'profile':(75,.0,.32),'bust':(-12,.047,.542)}[key]
