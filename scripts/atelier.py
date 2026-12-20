@@ -182,6 +182,8 @@ def clay_job(src, design=None):
                 geometry=info['geometry']['status'])
     if 'face_form' in info:
         report['face_form']=info['face_form']['status']
+    if 'gaze_form' in info:
+        report['gaze_form']=info['gaze_form']['status']
     if 'boot_form' in info:
         report['boot_form']=info['boot_form']['status']
     if 'lower_form' in info:
@@ -248,6 +250,9 @@ def develop(folder, approved_src, head):
         if design.get('blink_mode')=='occlusion':
             import occlusion_review
             views.extend(occlusion_review.COLOUR)
+        if 'gaze_form' in design:
+            import gaze_review
+            views.extend(gaze_review.VIEWS)
         if 'boot_form' in design:
             import boot_review
             views.extend(boot_review.COLOUR)
@@ -288,7 +293,7 @@ def develop(folder, approved_src, head):
                 delivery='pending',scope='material and exchange candidates',surface=finish)
     write(root/'report.json',report)
     quality.start(root,src,report,dict(folder=quality.label(folder,root),head=head))
-    if 'boot_form' in design:
+    if 'boot_form' in design or 'gaze_form' in design:
         import viewer
         viewer.developed(root)
     import gallery
@@ -663,6 +668,16 @@ def package_check(folder):
             if recovery:
                 need(recovery['images']==sorted(final['images'].values()),'Packed recovery images changed')
                 summary['recovery']=recovery
+            if 'gaze_form' in final['card']:
+                import gaze_review
+                gaze=final.get('gaze_form')
+                need(gaze_review.exchange_ok(rig) and gaze and not gaze_review.issues(gaze,final['card']),
+                     'Missing gaze evidence')
+                for stage in (initial,check) if recovery else (initial,):
+                    baseline=stage.get('gaze_form')
+                    need(baseline and not gaze_review.issues(baseline,final['card'])
+                         and baseline['settings']==gaze['settings'],'Different gaze controls')
+                summary['gaze_form']=gaze
             if 'boot_form' in final:
                 import boot_review
                 boots=final['boot_form']
@@ -722,7 +737,9 @@ def package_check(folder):
 
 def main():
     global exe,args,root
+    from delivery import VERSION
     ap=argparse.ArgumentParser(description=__doc__)
+    ap.add_argument('--version',action='version',version='Character Atelier '+VERSION)
     ap.add_argument('--blender',default=os.getenv('BLENDER_EXE') or shutil.which('blender'))
     sub=ap.add_subparsers(dest='cmd',required=True)
     for cmd in ['demo','inspect','finish','create','rig-check','wardrobe','compact','replay','clay','develop','perform','jacket','undo-finish']:
@@ -756,6 +773,8 @@ def main():
             if cmd not in ('develop','finish','replay','undo-finish'):p.add_argument('--no-render',action='store_true')
     import hair_adapter
     hair_adapter.add_parser(sub)
+    import layercheck
+    layercheck.add_parser(sub)
     p=sub.add_parser('deliver',help='Build and reopen a portable reviewed model in a new directory')
     p.add_argument('source',type=Path)
     p.add_argument('--out',type=Path,required=True)
@@ -815,6 +834,18 @@ def main():
     elif args.cmd=='create':
         from design import validate
         card=validate(read(args.source),args.source.resolve().parent)
+    if args.cmd=='layercheck':
+        try:plan=layercheck.plan(args)
+        except ValueError as exc:ap.error(str(exc))
+        digest=sha(src)
+        root.mkdir(parents=True,exist_ok=False)
+        launch('layercheck',src,plan=plan,digest=digest)
+        data=read(root/'layers.json')
+        need(sha(src)==digest==data['source_sha256'],'Source changed during inspection')
+        (root/'index.html').write_text(layercheck.summary(data),encoding='utf8')
+        print(data['status'],root/'index.html')
+        if data['status']!='clear':raise SystemExit(2)
+        return
     root.mkdir(parents=True,exist_ok=False)
     if args.cmd=='rig-check':rig_check(src,glb);return
     if args.cmd=='create':create(card);return

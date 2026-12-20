@@ -107,6 +107,8 @@ def hand(net,rim,s,t,c):
             dz=-(.022*abs(u+.21)+.009*u*u)*roll
             if spec:
                 x,y,dz=hand_form.metacarpus(u,v,d,w,h,spec)
+                if 'palm_form' in c:
+                    y+=hand_form.palm_depth(u,v,d,c['palm_form'])
             row[i,j]=add(palm(s,x,y,d+dz),group,('palm',u,v,d))
         rows.append(row)
         ids=[row.get(k) for k in border]

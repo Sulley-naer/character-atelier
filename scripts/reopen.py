@@ -24,6 +24,10 @@ def inspect(scene, source, snapshot, master_state):
                 actions=len(inv['actions']),meshes=sum(ob['type']=='MESH' for ob in inv['objects'].values()))
     if 'relief' in card:
         result['master']=master_state(capture=source)
+    if 'gaze_form' in card:
+        import gaze_review
+        result['gaze_form']=gaze_review.measure(scene,card)
+        require(result['gaze_form']['status']=='pass','Gaze or return failed on reopen')
     if 'boot_form' in card:
         import boot_review
         result['boot_form']=boot_review.check(scene,card)

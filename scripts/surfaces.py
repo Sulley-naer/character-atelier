@@ -57,10 +57,13 @@ def distance(a, b):
     return max(directed_distance(a, b), directed_distance(b, a))
 
 
-def eye_samples(objects,first):
+def eye_samples(objects,first,*,gaze=False):
     """Compare the eye motion after factoring out whole-head interpolation."""
     from face_review import LAYERS
     from occlusion_review import FRAMES
+    if gaze:
+        from gaze_review import SUBFRAMES as FRAMES
+        from gaze import LAYERS
     scene=bpy.context.scene
     eye={name:objects[name] for name in LAYERS}
     rig=objects['SM_Face'].find_armature()
@@ -94,11 +97,16 @@ def check(glb,folder=None):
     if count<1:
         raise ValueError('Invalid source frame range')
     import json
-    eyes=json.loads(scene.get('design','{}')).get('blink_mode')=='occlusion'
-    boots='boot_form' in json.loads(scene.get('design','{}'))
+    card=json.loads(scene.get('design','{}'))
+    eyes=card.get('blink_mode')=='occlusion'
+    boots='boot_form' in card
     if boots:
         import boot_review
         boots_source=boot_review.samples(scene,objects,first)
+    glance='gaze_form' in card
+    if glance:
+        import gaze_review
+        gaze_original=eye_samples(objects,first,gaze=True)
     if eyes:
         original=eye_samples(objects,first)
     # Retain a single full-body frame in RAM. The temporary buffer lives in the job
@@ -142,6 +150,13 @@ def check(glb,folder=None):
         boots_imported=boot_review.samples(bpy.context.scene,imported,start)
         detail['boots']=boot_review.compare(boots_source,boots_imported,distance)
         passed=passed and boot_review.exchange_ok(dict(surfaces=detail))
+    if glance:
+        exchange=eye_samples(imported,start,gaze=True)
+        error={f:max(distance(points,exchange[f][k]) for k,points in row.items())
+               for f,row in gaze_original.items()}
+        detail['gaze']=dict(meshes=len(next(iter(gaze_original.values()))),
+                            frame_error_m=error,space='first-pose head')
+        passed=passed and gaze_review.exchange_ok(dict(surfaces=detail))
     if eyes:
         result=eye_samples(imported,start)
         deltas={when:max(distance(pts,result[when][name]) for name,pts in row.items())

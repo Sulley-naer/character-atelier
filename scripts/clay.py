@@ -238,6 +238,10 @@ def review(cfg, folder):
             import face_review
             report['face_form_required']=True
             report['face_form']=face_review.measure(S,card)
+        if 'gaze_form' in card:
+            import gaze_review
+            report['gaze_required']=True
+            report['gaze_form']=gaze_review.measure(S,card)
     if atelier and selected is None and (S.get('atelier_construction') or 'construction' in card):
         from construction_review import Inspection
         report['construction_required']=True
@@ -318,11 +322,12 @@ def review(cfg, folder):
         from sculpt_review import VIEWS as DETAILS
         from face_review import VIEWS as FACE_VIEWS
         from occlusion_review import VIEWS as LID_VIEWS
+        from gaze_review import VIEWS as GAZE_VIEWS
         from hand_review import VIEWS as HAND_VIEWS
         from sleeve_review import VIEWS as SLEEVE_VIEWS
         from boot_review import VIEWS as BOOT_VIEWS
         from lower_review import VIEWS as LOWER_VIEWS
-        frame(target,angle,framing,name in DETAILS or name in FACE_VIEWS or name in LID_VIEWS
+        frame(target,angle,framing,name in DETAILS or name in FACE_VIEWS or name in LID_VIEWS or name in GAZE_VIEWS
               or name in HAND_VIEWS or name in SLEEVE_VIEWS or name in LOWER_VIEWS or name in BOOT_VIEWS)
         S.render.filepath = str(folder/(name+'.png'))
         if bpy.ops.render.render(write_still=True) != {'FINISHED'}:
@@ -380,6 +385,12 @@ def review(cfg, folder):
                 for name,(f,angle) in occlusion_review.VIEWS.items():
                     S.frame_set(int(f),subframe=f-int(f))
                     shot(name,head_world() @ focus,angle,unit*.49)
+            if 'gaze_form' in card:
+                import gaze_review
+                centre=initial @ (fc+V((0,-.318,card['sculpt']['eye_level']-.025))*unit)
+                for name,(f,angle) in gaze_review.VIEWS.items():
+                    S.frame_set(f)
+                    shot(name,head_world() @ centre,angle,unit*.72)
             S.frame_set(first)
         if 'bob_layers' in card:
             for key,angle in bob_review.VIEWS.items():

@@ -114,7 +114,7 @@ def issues(data):
     return errors
 
 
-def measure(scene,card):
+def measure(scene,card,*,sight=None):
     """Read evaluated vertices. Rays target the actual covering triangles.
 
     The white edge predicts the exposed portion, independently of the lid
@@ -188,7 +188,7 @@ def measure(scene,card):
         # against the same rest and shut pair, including the reverse stroke.
         skin=tree([('SM_Face',points('SM_Face'))])
         row=rows[when]={}
-        w=FRAMES[when]
+        w=weight(f) if sight is not None else FRAMES[when]
         t=max(0.,3-abs(f-19))
         i=min(2,int(t))
         shift=separation*.0011*((1-t+i)*weight(16+i)**2+(t-i)*weight(17+i)**2)
@@ -218,6 +218,8 @@ def measure(scene,card):
                 r=row[name]=dict(count=len(pts),weight=round(blink.value,7),area=rounded(area),
                                  clear=int(sum(depth>0)),min_depth=rounded(np.nanmin(depth)),
                                  max_depth=rounded(np.nanmax(depth)))
+                if sight is not None:
+                    r['center']=[float(x) for x in pts[225,[0,2]]]
                 if k=='White':
                     grid=pts.reshape(11,41,3)
                     low,high=grid[0],grid[-1]
@@ -251,6 +253,10 @@ def measure(scene,card):
                         r['sealed']=sum(int(covered(cover,samples,(x,-1,0)).sum()) for x in (-.625,0,.625))
                 under.append((name,pts))
     try:
+        if sight is not None:
+            for when in sight:
+                frame(when)
+            return rows
         for when in ('1','19',*(k for k in FRAMES if k not in ('1','19'))):
             frame(when)
     finally:

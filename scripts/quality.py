@@ -183,6 +183,15 @@ def clay_blockers(info, *, constructed=False, diagnostics=False, relief=False):
                 issues.append('眼睑遮挡需要完整头脸曲面')
         if not isinstance(eyes,dict) or eyes.get('status')!='pass' or eyes.get('blockers')!=[]:
             issues.append('眨眼几何检查未通过')
+    if 'gaze_form' in info or 'gaze_required' in info:
+        import gaze_review
+        data=info.get('gaze_form')
+        required |= gaze_review.VIEWS.keys()
+        issues.extend(gaze_review.issues(data))
+        issues.extend(gaze_review.view_issues(views))
+        if (not isinstance(data,dict) or info.get('gaze_required') is not True
+                or data.get('status')!='pass' or data.get('blockers')!=[] or 'blink_geometry' not in info):
+            issues.append('视线联动检查失败')
     formed='face_form' in info or 'face_form_required' in info
     if formed:
         import face_review
@@ -300,6 +309,14 @@ def state(folder, *, parent=False):
     require(snap['source'] in snap['evidence'] and source.suffix.lower()=='.blend','Missing reviewed source')
     report = read(folder/'report.json')
     issues = []
+    # All features in this snapshot must refer to the same exchange clip.
+    curves=None
+    def tracks():
+        nonlocal curves
+        if curves is None:
+            from motion_review import clip
+            curves=clip(folder/'character.glb',rig)
+        return curves
     prior = snap['prior']
     require(not (parent and prior),'Cannot chain two presentation folders')
     for n in ['report.json',*[v+'.png' for v in report['views']]]:
@@ -315,6 +332,12 @@ def state(folder, *, parent=False):
         if 'surfaces' in rig:
             require('surfaces.json' in snap['evidence'] and rig['surfaces'].get('status')=='pass'
                     and read(folder/'surfaces.json')==rig['surfaces'],'Missing or failed surface audit')
+        if 'design.json' in snap['evidence'] and 'gaze_form' in read(folder/'design.json'):
+            import gaze_review
+            require(gaze_review.exchange_ok(rig),'Missing gaze subframe comparison')
+            tracks()
+            if prior:
+                require(gaze_review.VIEWS.keys()<=set(report['views']),'Missing painted gaze views')
         if 'design.json' in snap['evidence'] and read(folder/'design.json').get('blink_mode')=='occlusion':
             import occlusion_review
             require(occlusion_review.exchange_ok(rig),'Missing eye subframe comparison')
@@ -329,6 +352,12 @@ def state(folder, *, parent=False):
         require('palette.json' in snap['evidence'] and report.get('rig')=='pass','Missing technical evidence')
         require({'front','side','back','hero','blink','wave'} <= set(report['views']),'Incomplete color views')
         original=read(folder/prior['folder']/'clay.json')
+        if 'gaze_form' in original:
+            require('design.json' in snap['evidence'] and 'gaze_form' in read(folder/'design.json'),
+                    'Missing painted gaze controls')
+            import gaze_review
+            require(not gaze_review.issues(original['gaze_form'],read(folder/'design.json')),
+                    'Gaze settings differ from the white model')
         if 'boot_form' in original:
             import boot_review
             require('design.json' in snap['evidence'] and boot_review.valid(original['boot_form'],
@@ -336,18 +365,16 @@ def state(folder, *, parent=False):
                     and boot_review.exchange_ok(rig),'Missing boot views or changed toe response')
         if 'lower_form' in original:
             import lower_review
-            import motion_review
             require('design.json' in snap['evidence'] and 'lower_form' in read(folder/'design.json')
                     and lower_review.COLOUR.keys()<=set(report['views']),'Missing painted garment views')
             glb=folder/'character.glb'
-            require(lower_review.exchange_ok(glb,motion_review.clip(glb,rig),original['lower_form']),
+            require(lower_review.exchange_ok(glb,tracks(),original['lower_form']),
                     'Painted knee shapes differ from the white model')
         if 'sleeve_form' in original:
             import sleeve_review
-            import motion_review
             require('design.json' in snap['evidence'] and 'sleeve_form' in read(folder/'design.json')
                     and sleeve_review.COLOUR.keys()<=set(report['views']),'Missing painted sleeve views')
-            require(sleeve_review.motion_ok(motion_review.clip(folder/'character.glb',rig),
+            require(sleeve_review.motion_ok(tracks(),
                                             original['sleeve_form']),'Painted sleeve differs from white motion')
         if 'hand_form' in original:
             import hand_review
@@ -387,6 +414,14 @@ def state(folder, *, parent=False):
         if 'blink_geometry' in report or 'blink_geometry' in info:
             require(report.get('blink_geometry') and isinstance(info.get('blink_geometry'),dict)
                     and report['blink_geometry']==info['blink_geometry'].get('status'),'Missing eye aperture evidence')
+        if 'gaze_form' in design or 'gaze_form' in report or 'gaze_form' in info:
+            import gaze_review
+            data=info.get('gaze_form')
+            require(info.get('gaze_required') is True and isinstance(data,dict)
+                    and report.get('gaze_form')==data.get('status'),'Missing gaze evidence')
+            if design:
+                require('gaze_form' in design,'Unexpected gaze evidence')
+                issues.extend(gaze_review.issues(data,design))
         if 'face_form' in design or 'face_form' in report or 'face_form' in info:
             require(info.get('face_form_required') is True and report.get('face_form')
                     and isinstance(info.get('face_form'),dict)
@@ -408,9 +443,8 @@ def state(folder, *, parent=False):
             if design and ('lower_form' not in design or design.get('outfit')!=info['lower_form'].get('outfit')):
                 issues.append('设计卡与下装不符')
             if report.get('rig')=='pass':
-                import motion_review
                 glb=folder/'character.glb'
-                if not lower_review.exchange_ok(glb,motion_review.clip(glb,rig),info['lower_form']):
+                if not lower_review.exchange_ok(glb,tracks(),info['lower_form']):
                     issues.append('白模 GLB 裤腿补形或下装证据异常')
         if 'sleeve_form' in design or 'sleeve_form' in report or 'sleeve_form' in info:
             require(info.get('sleeve_required') is True and report.get('sleeve_form')
@@ -418,8 +452,7 @@ def state(folder, *, parent=False):
                     and report['sleeve_form']==info['sleeve_form'].get('status'),'Missing sleeve evidence')
             if report.get('rig')=='pass':
                 import sleeve_review
-                import motion_review
-                if not sleeve_review.motion_ok(motion_review.clip(folder/'character.glb',rig),info['sleeve_form']):
+                if not sleeve_review.motion_ok(tracks(),info['sleeve_form']):
                     issues.append('白模 GLB 未保留右袖弯肘补形')
         if 'hand_form' in design or 'hand_form' in report or 'hand_form' in info:
             require(info.get('hand_required') is True and report.get('hand_form')

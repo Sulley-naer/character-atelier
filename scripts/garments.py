@@ -608,7 +608,7 @@ def skirt(c):
     from functools import lru_cache
     @lru_cache(maxsize=20000)
     def pleats(a,t):
-        return lower_form.drape(a,t,spec,k['folds'])
+        return lower_form.drape(a,t,spec,k['folds'],c.get('drape_form'))
     def point(a,t,lift):
         side=sin(a)
         front=cos(a)
@@ -648,6 +648,10 @@ def skirt(c):
         if spec and c['outfit']=='haori':
             front_zone=ease((front-.18)/.72)
             w+=front_zone*(ease((t-.021)/.753)-w)
+        if 'drape_form' in c and c['outfit']=='orbit':
+            # A short, lifted front panel needs a wider weight transition.
+            # Keep lining and trims in phase during a deep knee bend.
+            w+=ease((front-.12)/.65)*(ease((t-.02)/.734)-w)
         l=ease((side+.48)/.96)
         wt={'thigh.L':w*l,'thigh.R':w*(1-l),'spine_01':1-w}
         if c['outfit']=='haori':

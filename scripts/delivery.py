@@ -17,8 +17,8 @@ import viewer
 from quality import digest, read, require, write
 
 SCHEMA='atelier-delivery-1'
-VERSION='1.7.1'
-SUPPORTED=('1.0.0','1.1.0','1.2.0','1.3.0','1.4.0','1.5.0','1.6.0','1.7.0',VERSION)
+VERSION='1.8.0'
+SUPPORTED=('1.0.0','1.1.0','1.2.0','1.3.0','1.4.0','1.5.0','1.6.0','1.7.0','1.7.1',VERSION)
 REQUIRED={'index.html','viewer.html','character.blend','character.glb','recovery/clay.blend',
           'records/reviews.json','records/rig-report.json','records/reopened.json','design.json'}
 
@@ -93,6 +93,12 @@ def check_binding(meta,data,summary,card):
         require(meta['version'] not in ('1.0.0','1.1.0','1.2.0')
                 and bob_review.VIEWS.keys()<=set(groups['white'])
                 and bob_review.COLOUR.keys()<=set(groups['colour']),'Missing layered bob views')
+    if any(k in card for k in ('gaze_form','palm_form','drape_form')):
+        require(meta['version']=='1.8.0','Unexpected pre-1.8 design')
+    if 'gaze_form' in card:
+        import gaze_review
+        require(all(gaze_review.VIEWS.keys()<=set(groups[k]) for k in ('white','colour')),
+                'Missing gaze views')
     if card.get('blink_mode')=='occlusion':
         import occlusion_review
         require(meta['version'] not in ('1.0.0','1.1.0') and occlusion_review.VIEWS.keys()<=set(groups['white'])
@@ -184,6 +190,12 @@ def validate_reopen(summary,rig,card):
     motion_review.audit_rig(rig,card['style']=='anime')
     require(summary['blender']==rig['blender'] and summary['actions']>0
             and summary['meshes']>=rig['skinned_meshes'], 'Missing actual Blender inspection')
+    if 'gaze_form' in card or 'gaze_form' in summary or 'gaze' in rig.get('surfaces',{}):
+        import gaze_review
+        require('gaze_form' in card,'Unexpected gaze data')
+        data=summary.get('gaze_form')
+        require(gaze_review.exchange_ok(rig) and not gaze_review.issues(data,card)
+                and data.get('status')=='pass' and data.get('blockers')==[],'Failed gaze verification')
     if card.get('blink_mode')=='occlusion':
         import occlusion_review
         require(occlusion_review.exchange_ok(rig),'Missing eye subframe comparison')

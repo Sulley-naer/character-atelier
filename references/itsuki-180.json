@@ -1,0 +1,152 @@
+{
+  "name": "Itsuki",
+  "request": "成年男性草药师，收起的发髻插木簪，窄目平眉，交领窄袖与长裤，肩膀宽，身形修长。",
+  "inferred": "深棕发，松绿衣装与黄铜小件，保留轻微嘴角不对称和右眼下的痣。",
+  "style": "anime",
+  "identity": {
+    "jaw": 1.22,
+    "chin": 1.27,
+    "nose": 1.29,
+    "eye_gap": 0.98,
+    "eye_open": 0.636,
+    "eye_tilt": 0.003,
+    "brow_weight": 1.82,
+    "brow_angle": 0,
+    "mouth_width": 1.23,
+    "shoulders": 1.22,
+    "waist": 1.082,
+    "neck": 1.19
+  },
+  "hand_form": {
+    "length": 0.982,
+    "fan": 1.07,
+    "cup": 1.14,
+    "opposition": 0.96,
+    "nail_bed": 0.91
+  },
+  "blink_mode": "occlusion",
+  "face_form": {
+    "brow_ridge": 1.38,
+    "lid_rim": 1.083,
+    "nose_wing": 1.114,
+    "lip_arch": 0.652,
+    "upper_lip": 0.795,
+    "lower_lip": 0.82,
+    "chin_pad": 1.211
+  },
+  "portrait": {
+    "nose_tip": 1.155,
+    "eye_depth": 1.06,
+    "lip_volume": 0.897,
+    "cheek_plane": 1.161,
+    "bob_turn": 1
+  },
+  "silhouette": {
+    "tie_height": -0.52,
+    "swing": 0,
+    "tail_length": 1,
+    "fan": 0.88,
+    "bow": 0.745,
+    "sleeve": 0.78,
+    "train": 1,
+    "fringe": -0.75
+  },
+  "relief": {
+    "torso": 1.21,
+    "arms": 1.12,
+    "legs": 1.07,
+    "hands": 1,
+    "nails": 1,
+    "sleeve_fit": 1,
+    "crease": 0.9,
+    "layering": 0.9,
+    "taper": 1
+  },
+  "construction": {
+    "definition": 1.18,
+    "ease": 1,
+    "folds": 0.82,
+    "volume": 0.99,
+    "flow": 0.86,
+    "part": -0.11,
+    "flare": 1
+  },
+  "sculpt": {
+    "cheeks": 0.96,
+    "jaw_angle": 0.66,
+    "chin_depth": 0.74,
+    "eye_level": 0.009,
+    "iris": 0.81,
+    "lid_curve": -0.77,
+    "bridge": 1.26,
+    "lip_height": 0.004,
+    "smirk": -0.006,
+    "brow_lift": 0
+  },
+  "physique": {
+    "inseam": 1,
+    "pelvis": 1,
+    "ribcage": 1.13,
+    "shoulder_drop": -0.04,
+    "reach": 1,
+    "hands": 1.1,
+    "upper_arm": 1.21,
+    "forearm": 1.12,
+    "thigh": 1,
+    "calf": 1,
+    "stance": 1.23
+  },
+  "mark": "right",
+  "hair": "chignon",
+  "outfit": "gi",
+  "earrings": "none",
+  "blush": "none",
+  "pin": "none",
+  "expression": "quiet",
+  "heads": 7.84,
+  "height_cm": 187,
+  "width_scale": 1,
+  "eye_scale": 1,
+  "palette": {
+    "hair": "533331",
+    "shadow": "2D1C2C",
+    "highlight": "905336",
+    "eyes": "5A7453",
+    "iris_light": "BAC875",
+    "dress": "46796B",
+    "ribbon": "16293B",
+    "accent": "A55739",
+    "gold": "DBA858",
+    "boots": "412B29",
+    "skin": "E8BA97"
+  },
+  "references": {},
+  "sleeve_form": {
+    "cap": 1.13,
+    "elbow": 0.99,
+    "gather": 1.21,
+    "fullness": 1.29
+  },
+  "lower_form": {
+    "knee": 1.19,
+    "crease": 1.06,
+    "stack": 1.11,
+    "calf": 1.17
+  },
+  "boot_form": {
+    "toe": 1.151,
+    "instep": 0.964,
+    "shaft": 0.917,
+    "welt": 1.22
+  },
+  "gaze_form": {
+    "horizontal": 0.955,
+    "vertical": 1.01,
+    "catchlight": 0.86
+  },
+  "palm_form": {
+    "arch": 0.86,
+    "pads": 1.18,
+    "lines": 1.09
+  }
+}

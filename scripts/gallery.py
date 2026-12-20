@@ -19,6 +19,10 @@ LABELS = {
     'skin_form':('独立脸部曲面','隐藏发束、描线和眼片，检查额头、眉弓、颧颊与下巴的面转折。'),
     'skin_profile':('鼻唇侧影','仅看皮肤轮廓。复查鼻尖、鼻底、上唇到下唇和颏部的过渡。'),
     'skin_lips':('鼻翼与双唇','关闭唇线和鼻部描线，检查两侧鼻翼、人中、唇峰和嘴角。'),
+    'gaze_home':('正视','第 1 帧。对比双眼瞳孔、虹膜和眼睑的初始位置。'),
+    'gaze_right':('向右上看','第 6 帧。方向按角色本人计算，观察虹膜上缘和高光的遮挡。'),
+    'gaze_left':('向左下看','第 31 帧。检查下睑附近的光点、瞳孔位置和眼白留量。'),
+    'gaze_return':('视线回正','第 49 帧。和正视对照，复核双眼是否完整回位。'),
     'lid_open':('睁眼近景','观察眼睑边缘、眼线起收、瞳孔与泪线。'),
     'lid_half':('半闭眼近景','看眼睑随动、眼片边缘与双眼皮褶线的相对位置。'),
     'lid_early':('开始合眼','观察眼皮滑下时瞳孔上缘和主高光的形状。'),
@@ -171,6 +175,11 @@ def entry(folder, base):
         eyes=info.get('blink_geometry') or {}
         frames=len(eyes.get('frames',{}))
         detail.append(f'双眼开合与贴合通过 · {frames} 个时点' if eyes.get('status')=='pass' else '双眼开合待复查')
+    if 'gaze_form' in info:
+        sight=info.get('gaze_form') or {}
+        frames=len(sight.get('frames',{}))
+        detail.append(f'双眼视线与分层通过 · {frames} 个时点' if sight.get('status')=='pass' and
+                      status['evidence_ready'] else '双眼视线待复核')
     if 'construction' in info:
         record=info['construction']
         pieces=record['parts']

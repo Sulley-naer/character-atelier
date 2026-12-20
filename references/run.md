@@ -1,6 +1,12 @@
-# 本地执行与复核 · v1.7.1
+# 本地执行与复核 · v1.8.0
+
+用 `python -B -X utf8 scripts/atelier.py --version` 检查正在调用的版本。
 
 本版测试组合为 Windows、Python 3.10 以上标准库、Blender 5.3.1 和 Blender 自带的 glTF 导入导出功能。示例使用 Cycles CPU，不需要外部账号。在技能文件夹中调用以下命令。优先传 --blender 指向可执行文件，也可设置进程环境变量 BLENDER_EXE，或从 PATH 查找 Blender。每个 --out 必须指向全新、可写、非技能目录的路径，避免覆盖。
+
+## 1.8 的视线、掌弓与衣褶
+
+新建正常头身角色时，按需开启 `gaze_form`、`palm_form` 和仅裙装可用的 `drape_form`。已有可信工程可独立运行 `layercheck`，按真实对象名检查自交和多层穿插，支持整数帧范围和指定子帧。见[示例、可调范围和复核方法](gaze.md)。对照修正前后时保留同一组采样时刻，不覆盖原件。
 
 ## 可编辑发束与动作复查
 

@@ -30,7 +30,7 @@ NEXT_LEG=LEG+48+48+7*33
 INSIDE=2*NEXT_LEG-17-7*2
 
 
-def drape(a,t,spec,folds):
+def drape(a,t,spec,folds,gather=None):
     drift=spec['bias']*(.178*t*t+.048*t*sin(2*a+.64))
     cross=.034*sin(3*a+.61)*t+.058*sin(2*a-1.03)*t*t
     pleats=0.
@@ -55,6 +55,23 @@ def drape(a,t,spec,folds):
     amount=folds*cloth
     depth=max(-(.014+.061*release),amount)
     drop=spec['drop']*(scallop+.049*sin(3*a-.65)*release+.023*sin(5*a+1.41*t)*t)
+    if gather:
+        # Model the lining, trims and adjacent rings from one continuous
+        # height field. The free hem rises most on the selected side.
+        pull=gather['pull']
+        pinch=0.
+        tension=0.
+        for side in (-1,1):
+            strength=.59+.38*side*pull
+            u=side*a
+            zone=bump(2*sin(.5*(u-1.14))/.687)
+            pinch+=strength*zone
+            middle=.48+.225*sin(u-.98)+.035*side*pull
+            q=(t-middle)/.073
+            tension+=strength*zone*(bump(q)-.62*bump((q-.99)/.85)+.46*bump((q-2.08)/1.1))
+        length=ease((t-.244)/.69)
+        depth+=.034*gather['fan']*tension*ease((t-.255)/.20)
+        drop+=.123*pinch*length+.023*gather['scallop']*length*(sin(5*a+.16)+.38*sin(9*a-.42))
     return depth,drop
 
 

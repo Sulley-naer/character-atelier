@@ -49,6 +49,18 @@ def metacarpus(u,v,d,w,h,spec):
     return x,y,dz
 
 
+def palm_depth(u,v,d,form):
+    # Proximal pads cradle a shallow arch. Leave the thumb opening, web
+    # boundary and all wrist vertices alone so existing weights still fit.
+    fade=ease(v)*ease((d-.063)/.049)*ease((.291-d)/.067)
+    vault=.0057*bump((u+.55+.19*(d-.145)/.08)/.35)*bump((d-.14)/.079)
+    vault+=.0053*bump((u-.62)/.31)*bump((d-.164)/.08)
+    vault-=.0062*bump((u-.07)/.42)*bump((d-.158)/.062)
+    fan=sum(.0048*bump((u-x)/.208)*bump((d-.244+.016*x)/.042)
+            for x in (-.75,-.25,.25,.75))
+    return fade*(vault*form['arch']+fan*form['pads'])
+
+
 def section(f,u,v,i,spec):
     """Cross-sections transition from oval to a flat nail and a soft pulp."""
     thumb=i==4

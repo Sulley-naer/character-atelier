@@ -143,6 +143,17 @@ def palm(u,v,d,settings):
         pads+=.0037*bell((transverse-.038)/.021)*bell((u-.33)/.53)
         pads+=.003*bell((d-.108+.015*u)/.014)*bell((u+.04)/.71)
         back*=1.12
+    if 'palm_form' in settings:
+        opt=settings['palm_form']
+        # Stagger the soft tissue over the four metacarpal heads.
+        for x,y,width in ((-.72,.249,.207),(-.228,.254,.221),(.248,.246,.199),(.72,.235,.18)):
+            pads+=.00325*opt['pads']*bell((u-x)/width)*bell((d-y)/.027)
+        pad_line=d-.236+.021*u+.012*(u-.32)**2
+        wrist=d-.093-.013*(u+.1)**2
+        crease=.0016*bell(pad_line/.0069)*bell((u-.34)/.49)
+        crease+=.00125*bell(wrist/.007)*bell(u/.64)
+        pads-=opt['lines']*crease
+        pads-=.0022*opt['arch']*bell((u-.08)/.41)*bell((d-.173)/.054)
     return settings['hands']*fade*(pads*palm+back*ease(-v/.83))
 
 

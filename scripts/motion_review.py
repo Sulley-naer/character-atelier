@@ -107,6 +107,8 @@ def clip(path, rig, visible=None):
         for v in blink.values()), 'Incomplete blink or unsynchronised eye layers')
     from face_review import correctives
     correctives(result)
+    from gaze_review import verify_tracks
+    verify_tracks(result,required='gaze' in rig.get('surfaces',{}))
     return result
 
 
@@ -210,6 +212,9 @@ def outfit(info):
 def variant(folder, report, painted, rig, evidence):
     audit_rig(rig)
     card=read(folder/'design.json')
+    if 'gaze_form' in card:
+        import gaze_review
+        require(gaze_review.exchange_ok(rig),'Missing gaze subframe comparison')
     if card.get('blink_mode')=='occlusion':
         import occlusion_review
         require(occlusion_review.exchange_ok(rig),'Missing eye subframe comparison')

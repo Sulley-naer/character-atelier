@@ -103,6 +103,8 @@ def build(obj,landmarks,card):
     settings=card['relief']
     if 'hand_form' in card:
         settings=dict(settings,hand_form=card['hand_form'])
+    if 'palm_form' in card:
+        settings=dict(settings,palm_form=card['palm_form'])
     shift,regions=brush_map(mesh,settings)
     unit=card['height_cm']*.01/card['heads']
     target=plain+coords(mesh,'normal')*(unit*shift[:,None])

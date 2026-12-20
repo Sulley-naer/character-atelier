@@ -188,6 +188,11 @@ def portrait_mesh(c):
             # Open rectangular patch facing the camera (-Y), no wrapped seam.
             from sample import mesh
             verts=[p for row in rows for p in row]
+            targets=None
+            if 'gaze_form' in c and not white:
+                import gaze
+                verts,targets=gaze.project(c,s,n,centre,rx,rz,d,front,C,lid,ink_pad)
+                verts=verts.tolist()
             faces=[(p,p+1,p+42,p+41) for j in range(10) for p in range(j*41,j*41+40)]
             obj=animate(mesh(n+suffix,verts,faces,m,H),close)
             if formed:
@@ -197,6 +202,8 @@ def portrait_mesh(c):
                     if not white:
                         eyelid.seat(obj,separation)
                     eyelid.sync(obj)
+                    if targets:
+                        gaze.add(obj,suffix,targets)
         if formed:
             face_form.rims(c,s,suffix,lid,front,close,C,H,lid_pad)
         cx=gap-.006*size

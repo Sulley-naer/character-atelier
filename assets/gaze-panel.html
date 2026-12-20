@@ -1,0 +1,9 @@
+<div id="gazePanel" class="controls">
+<h2>视线检查</h2>
+<div class="row"><button type="button" id="lookRight">看向右上</button><button type="button" id="lookLeft">看向左下</button><button type="button" id="lookReset">恢复动作</button></div>
+<label for="lookX">水平　<span id="lookXValue">0</span></label>
+<input id="lookX" aria-label="水平视线，正值看向角色左侧" type="range" min="-100" max="100" value="0" style="width:100%">
+<label for="lookZ">垂直　<span id="lookZValue">0</span></label>
+<input id="lookZ" aria-label="垂直视线，正值向上" type="range" min="-100" max="100" value="0" style="width:100%">
+<p style="margin:4px 0;font-size:12px">左右按角色本人计算。拖动时暂停并睁眼。点「恢复动作」回到原来的帧，播放或拖动时间轴也能退出。</p>
+</div>

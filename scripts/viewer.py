@@ -18,6 +18,9 @@ def inline(text):
 
 
 def boot_config(card,meta):
+    if 'gaze_form' in card:
+        from gaze import LAYERS
+        meta['gaze']=sorted(LAYERS)
     if 'boot_form' in card:
         from boot_review import NAMES
         meta['boots']=sorted(NAMES)
@@ -116,13 +119,31 @@ def render(folder,out,links,meta,sculpt,home='review.html'):
     config=json.dumps(meta,ensure_ascii=False).replace('<',r'\u003c')
     runtime=inline((ASSETS/'three-atelier.min.js').read_text('utf8'))
     # Verification reproduces earlier deposited pages byte-for-byte.
-    script='turntable.js' if meta.get('boots') else 'turntable-16.js'
+    script='turntable.js' if meta.get('boots') or meta.get('gaze') else 'turntable-16.js'
     controls=inline((ASSETS/script).read_text('utf8'))
     template=(ASSETS/'turntable.html').read_text('utf8')
     if meta.get('boots'):
         template=template.replace('<button id="jacket"', '<button data-part="boots">双靴</button><button id="jacket"')
         panel=(ASSETS/'boot-panel.html').read_text('utf8')
         template=template.replace('<div id="pair"',panel+'<div id="pair"')
+    if meta.get('gaze'):
+        # Prior deliveries are compared byte-for-byte. Keep their templates
+        # unchanged and require each v1.8 insertion point exactly once.
+        def once(text,anchor,value):
+            if text.count(anchor)!=1:
+                raise ValueError('Unexpected turntable template at '+anchor.strip())
+            return text.replace(anchor,value)
+        panel=(ASSETS/'gaze-panel.html').read_text('utf8')
+        template=once(template,'<div class="controls" id="motion">',panel+'<div class="controls" id="motion">')
+        extra=inline((ASSETS/'gaze-panel.js').read_text('utf8'))
+        hook='    function seek(seconds){'
+        controls=once(controls,hook,extra+'\n'+hook+'\n      restoreLook();')
+        controls=once(controls,'      mixer.setTime(Math.fround(start+t));','      mixer.setTime(Math.fround(start+t));gazeReadout();')
+        controls=once(controls,'      playing=on;', '      if(on&&returnTime!==null)seek(returnTime);\n      playing=on;')
+        controls=once(controls,'if(config.boots&&!config.painted)', 'if((config.boots||config.gaze)&&!config.painted)')
+        controls=once(controls,"      $('#motion').hidden=want||boots;", "      gazePanel.hidden=want||boots;$('#motion').hidden=want||boots;")
+        controls=once(controls,"'Halo','Fleck0'", "'UpperRim','LowerRim','Halo','Fleck0'")
+        controls=once(controls,"extent=1.81*unit;width=1.45*unit","extent=1.29*unit;width=1.14*unit")
     values=dict(NAV=nav,MODEL=data,SCULPT=sculpt,CONFIG=config,RUNTIME=runtime,CONTROLS=controls)
     return re.sub(r'__([A-Z]+)__',lambda m:values[m[1]],template)
 

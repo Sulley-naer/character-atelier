@@ -1,8 +1,37 @@
 # Character Atelier · 角色制作工坊
 
-在本地 Blender 中制作和返修日系角色的 Codex Skill。v1.7.1 新增 [HairMesh 可编辑发束、试绑和动作穿插复查](references/hairmesh.md)。支持可独立弯曲的双靴。支持可调的裙褶与裤型，支持双膝独立补形、袖山、弯肘补形与袖口收褶。可以分别调整手型、拇指方向和甲床长度，检查握姿和指骨。支持分层齐颈短发和双侧发根检查。上下眼睑能真实遮挡虹膜、瞳孔和高光。可以把已经复核的角色交付到独立文件夹，带可编辑母版、GLB、离线图册、3D 转台和恢复点。支持 Q 版眼片与闭眼弧线，检查实际眨眼幅度。支持眉眼鼻唇近景、短发内扣和贴合发束的月牙发夹，支持表情、发束和裙摆跟随、独立外套显隐与局部材质撤回。可在白模验收后分件展开 UV，生成脸、眼、头发与衣饰的基础色贴图。支持五种发型与五套衣装自由搭配，可以按正面图标定比例。连续贴身基础层保留可编辑的三级多分辨率雕刻。用离线转台固定镜头，比较雕刻前后的起伏。正常头身保留 52 骨骨架与独立指骨，Q 版保留 22 骨骨架。
+在本地 Blender 中制作和返修日系角色的 Codex Skill。v1.8.0 增加双眼视线、掌弓与指根塑形、裙摆受力控制，以及面向已有工程的逐帧网格穿插检查。保留可编辑母版，先看白模。
 
-**发型工作流**　白模阶段先定主剪影，再分层制作。用 `hairmesh` 生成独立导线工程和普通网格副本，用 `haircheck` 检查指定帧。导线编辑和烘焙需要另装 HairMesh 1.2.0。普通网格、穿插检查和原有角色命令可独立使用。仓库不含第三方插件或私人角色资产。开发回归可设置 BLENDER_EXE 后运行 `python -B -X utf8 tools/check-hairmesh.py`。
+## 从视线到裙摆
+
+| 右上视线 | 左下视线 | 张手掌心 | 裙摆与滚边 |
+| --- | --- | --- | --- |
+| ![琥珀向右上看](docs/180-right.png) | ![树向左下看](docs/180-left.png) | ![掌弓与指根](docs/180-palm.png) | ![琥珀前片](docs/180-skirt.png) |
+
+从[琥珀的裙装](references/kohaku-180.json)或[树的长裤](references/itsuki-180.json)开始。双眼可一起转向，也能单独微调。检查转台可手动控制视线、恢复动作和比较静置高雕。先核对眼睑对虹膜的遮挡，再看掌弓和半握手，最后比较静置与屈膝时的裙摆、内衬和镶条。
+
+```powershell
+python -B -X utf8 scripts/atelier.py create references/kohaku-180.json --out ../review/Kohaku --diagnostics
+python -B -X utf8 scripts/quality.py status ../review/Kohaku
+python -B -X utf8 scripts/atelier.py layercheck ../review/Kohaku/character.blend --out ../review/Skirt --mesh SM_Skirt --mesh SM_Underhem --frames 1 19.5 49
+```
+
+设置 `BLENDER_EXE` 或把 Blender 加入 PATH。输出目录必须未使用。先看 `review.html` 的同机位图，再用 `viewer.html` 旋转和拖动。旧版设计卡默认不启用新控件。查看[参数范围、动作帧和外部网格检查](references/gaze.md)。
+
+**检查范围**　视线复核包括 49 帧驱动、21 个几何时点和 20 组单眼试动。诊断 GLB 另核对 180 条视线曲线和 78 个非整数帧的眼部表面。导出的是形态目标和采样动作。Blender 自定义驱动保留在母版。网格检查只覆盖所选对象的采样时刻。外部角色返修需要单独适配原网格，交付质量仍需美术复核。
+
+**开发者测试**　运行 `python -B -X utf8 -m unittest discover -s scripts -p "test_*.py"`。在仓库根目录可用 `python -B -X utf8 tools/check-layercheck.py` 验证含子帧的动态网格。眼型与服装测试使用独立的临时角色。视线往返测试会重读白模和诊断 GLB，再比较 25 个眼位。Node 测试读取真实 GLB 和动画混合器，使用模拟的界面和绘图环境。
+
+```powershell
+& $env:BLENDER_EXE -b --factory-startup --disable-autoexec --python-exit-code 1 -P tools/check-gaze.py -- ../review/eyes.jsonl
+& $env:BLENDER_EXE -b --factory-startup --disable-autoexec --python-exit-code 1 -P tools/check-palm-drape.py -- ../review/folds.json
+& $env:BLENDER_EXE -b --factory-startup --disable-autoexec --python-exit-code 1 -P tools/check-gaze-exchange.py -- ../review/aims.json ../review/Kohaku
+node tools/check-gaze-viewer.cjs ../review/Kohaku
+```
+
+**原有能力**　正常头身保留 52 骨骨架、独立指骨和三级多分辨率人体雕刻，Q 版保留 22 骨骨架。可以按正面图标定比例，组合五种发型与五套衣装。支持鼻唇精修、闭眼遮挡、分层短发、弯肘袖褶、裤腿和前掌补形。形体验收后可分件展开 UV、制作基础色、增加表情与跟随、切换外套或局部返修。已复核作品可交付可编辑工程、GLB、离线图册、转台和恢复点。
+
+**发型工作流**　白模阶段先定主剪影，再分层制作。按[分层发束流程](references/hairmesh.md)用 `hairmesh` 生成独立导线工程和普通网格副本，用 `haircheck` 检查指定帧。导线编辑和烘焙需要另装 HairMesh 1.2.0。普通网格、穿插检查和原有角色命令可独立使用。仓库不含第三方插件或私人角色资产。开发回归可设置 BLENDER_EXE 后运行 `python -B -X utf8 tools/check-hairmesh.py`。
 
 **升级提醒**　create 默认先出白模。旧卡继续支持，原有彩图和材质版 GLB 移到 develop。确认基础白模并复核精修形体、拓扑分件之后才可启色。--diagnostics 允许提前用中性材质测试 GLB 往返。旧项目的 inspect、finish、wardrobe、compact 和 replay 仍可单独使用。
 

@@ -61,6 +61,15 @@ FACE_FORM = {
 }
 
 
+PALM_FORM = {'arch': (.62, 1.24), 'pads': (.60, 1.25), 'lines': (.35, 1.2)}
+DRAPE_FORM = {'pull': (-1., 1.), 'fan': (.6, 1.2), 'scallop': (.64, 1.22)}
+
+
+GAZE_FORM = {
+    'horizontal': (.72, 1.08), 'vertical': (.74, 1.09), 'catchlight': (.72, 1.)
+}
+
+
 BOOT_FORM = {
     'toe': (.83, 1.17), 'instep': (.87, 1.13),
     'shaft': (.86, 1.09), 'welt': (.74, 1.28)
@@ -173,12 +182,19 @@ def validate(card, folder=Path('.')):
         earrings=('drop','stud','none'),blush=('lines','none'),
         pin=('left','right','none'),expression=CHOICES['expression'])
     scales=SCALES if not anime else dict(heads=(6.8,8.0),height_cm=(150,195),width_scale=(.93,1.10),eye_scale=(.9,1.06))
-    check_fields(card, [*choices,*(['identity','sculpt','physique','mark','construction','relief','silhouette','portrait','face_form','blink_mode','bob_layers','hand_form','sleeve_form','lower_form','boot_form'] if anime else []),'name','request','inferred','palette',*scales,'references','style'], 'design')
+    check_fields(card, [*choices,*(['identity','sculpt','physique','mark','construction','relief','silhouette','portrait','face_form','blink_mode','bob_layers','hand_form','sleeve_form','lower_form','boot_form','gaze_form','palm_form','drape_form'] if anime else []),'name','request','inferred','palette',*scales,'references','style'], 'design')
     result = {k:note(card.get(k),k) for k in ('name','request','inferred')}
     require(len(result['name'].encode()) <= 36, 'Use a short character name')
     result["style"]=style
     if anime:
         result['identity']=identity(card.get('identity',{}))
+        if 'palm_form' in card:
+            result['palm_form']=detail('palm_form',card['palm_form'],PALM_FORM)
+            card={'hand_form':{},**card}
+        if 'drape_form' in card:
+            require(card.get('outfit','orbit') in ('orbit','haori'),'drape_form requires a skirt')
+            result['drape_form']=detail('drape_form',card['drape_form'],DRAPE_FORM)
+            card={'lower_form':{},**card}
         if 'boot_form' in card:
             result['boot_form']=detail('boot_form',card['boot_form'],BOOT_FORM)
             card={'lower_form':{},**card}
@@ -196,6 +212,9 @@ def validate(card, folder=Path('.')):
             require(card.get('hair')=='bob','bob_layers requires the bob haircut')
             result['bob_layers']=detail('bob_layers',card['bob_layers'],BOB_LAYERS)
             card={'portrait':{},**card}
+        if 'gaze_form' in card:
+            result['gaze_form']=detail('gaze_form',card['gaze_form'],GAZE_FORM)
+            card={'blink_mode':'occlusion',**card}
         if 'blink_mode' in card:
             require(card['blink_mode']=='occlusion','Unknown eyelid mode')
             result['blink_mode']='occlusion'
