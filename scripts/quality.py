@@ -194,6 +194,15 @@ def clay_blockers(info, *, constructed=False, diagnostics=False, relief=False):
                 or data.get('status')!='pass' or data.get('blockers')!=[]
                 or 'portrait' not in info or 'blink_geometry' not in info):
             issues.append('头脸曲面、眼睑和睫毛检查未通过')
+    if 'hand_form' in info or 'hand_required' in info:
+        import hand_review
+        required |= hand_review.VIEWS.keys()
+        data=info.get('hand_form')
+        issues.extend(hand_review.issues(data))
+        issues.extend(hand_review.view_issues(views,info.get('meshes')))
+        if (info.get('hand_required') is not True or 'relief' not in info
+                or not hand_review.valid(data)):
+            issues.append('双手形体或半握动作检查失败')
     if 'bob_layers' in info or 'bob_required' in info:
         import bob_review
         required |= bob_review.VIEWS.keys()
@@ -293,6 +302,10 @@ def state(folder, *, parent=False):
                 'Proportions differ from approved master')
         require('palette.json' in snap['evidence'] and report.get('rig')=='pass','Missing technical evidence')
         require({'front','side','back','hero','blink','wave'} <= set(report['views']),'Incomplete color views')
+        if 'hand_form' in read(folder/prior['folder']/'clay.json'):
+            import hand_review
+            require('design.json' in snap['evidence'] and 'hand_form' in read(folder/'design.json')
+                    and hand_review.COLOUR.keys()<=set(report['views']),'Missing painted hands')
         if 'bob_layers' in read(folder/prior['folder']/'clay.json'):
             import bob_review
             require('design.json' in snap['evidence'] and 'bob_layers' in read(folder/'design.json')
@@ -331,6 +344,10 @@ def state(folder, *, parent=False):
             require(info.get('face_form_required') is True and report.get('face_form')
                     and isinstance(info.get('face_form'),dict)
                     and report['face_form']==info['face_form'].get('status'),'Missing facial volume evidence')
+        if 'hand_form' in design or 'hand_form' in report or 'hand_form' in info:
+            require(info.get('hand_required') is True and report.get('hand_form')
+                    and isinstance(info.get('hand_form'),dict)
+                    and report['hand_form']==info['hand_form'].get('status'),'Missing hand evidence')
         if 'bob_layers' in design or 'bob_layers' in report or 'bob_layers' in info:
             require(info.get('bob_required') is True and report.get('bob_layers')
                     and isinstance(info.get('bob_layers'),dict)

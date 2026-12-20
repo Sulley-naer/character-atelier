@@ -61,6 +61,12 @@ FACE_FORM = {
 }
 
 
+HAND_FORM = {
+    'length': (.94, 1.08), 'fan': (.78, 1.17), 'cup': (.75, 1.22),
+    'opposition': (.79, 1.17), 'nail_bed': (.84, 1.11)
+}
+
+
 BOB_LAYERS = {
     'graduation': (.68, 1.34), 'sweep': (-1., 1.),
     'separation': (.72, 1.24), 'temple': (.80, 1.18)
@@ -144,12 +150,15 @@ def validate(card, folder=Path('.')):
         earrings=('drop','stud','none'),blush=('lines','none'),
         pin=('left','right','none'),expression=CHOICES['expression'])
     scales=SCALES if not anime else dict(heads=(6.8,8.0),height_cm=(150,195),width_scale=(.93,1.10),eye_scale=(.9,1.06))
-    check_fields(card, [*choices,*(['identity','sculpt','physique','mark','construction','relief','silhouette','portrait','face_form','blink_mode','bob_layers'] if anime else []),'name','request','inferred','palette',*scales,'references','style'], 'design')
+    check_fields(card, [*choices,*(['identity','sculpt','physique','mark','construction','relief','silhouette','portrait','face_form','blink_mode','bob_layers','hand_form'] if anime else []),'name','request','inferred','palette',*scales,'references','style'], 'design')
     result = {k:note(card.get(k),k) for k in ('name','request','inferred')}
     require(len(result['name'].encode()) <= 36, 'Use a short character name')
     result["style"]=style
     if anime:
         result['identity']=identity(card.get('identity',{}))
+        if 'hand_form' in card:
+            result['hand_form']=detail('hand_form',card['hand_form'],HAND_FORM)
+            card={'relief':{},**card}
         if 'bob_layers' in card:
             require(card.get('hair')=='bob','bob_layers requires the bob haircut')
             result['bob_layers']=detail('bob_layers',card['bob_layers'],BOB_LAYERS)

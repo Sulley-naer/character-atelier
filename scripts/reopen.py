@@ -24,6 +24,10 @@ def inspect(scene, source, snapshot, master_state):
                 actions=len(inv['actions']),meshes=sum(ob['type']=='MESH' for ob in inv['objects'].values()))
     if 'relief' in card:
         result['master']=master_state(capture=source)
+    if 'hand_form' in card:
+        import hand_review
+        result['hand_form']=hand_review.check(scene,card)
+        require(hand_review.valid(result['hand_form']),'Invalid hand geometry or grip on reopen')
     if 'bob_layers' in card:
         import bob_review
         result['bob_layers']=bob_review.check(scene.objects,card)

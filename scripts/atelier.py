@@ -182,6 +182,8 @@ def clay_job(src, design=None):
                 geometry=info['geometry']['status'])
     if 'face_form' in info:
         report['face_form']=info['face_form']['status']
+    if 'hand_form' in info:
+        report['hand_form']=info['hand_form']['status']
     if 'bob_layers' in info:
         report['bob_layers']=info['bob_layers']['status']
     if 'blink_geometry' in info:
@@ -240,6 +242,9 @@ def develop(folder, approved_src, head):
         if design.get('blink_mode')=='occlusion':
             import occlusion_review
             views.extend(occlusion_review.COLOUR)
+        if 'hand_form' in design:
+            import hand_review
+            views.extend(hand_review.COLOUR)
         if 'bob_layers' in design:
             import bob_review
             views.extend(bob_review.COLOUR)
@@ -640,6 +645,11 @@ def package_check(folder):
             if recovery:
                 need(recovery['images']==sorted(final['images'].values()),'Packed recovery images changed')
                 summary['recovery']=recovery
+            if 'hand_form' in final:
+                need(final['hand_form']==initial.get('hand_form')
+                     and (not recovery or check.get('hand_form')==final['hand_form']),
+                     'Hand geometry or response changed between source and delivery')
+                summary['hand_form']=final['hand_form']
             if 'bob_layers' in final:
                 need(final['bob_layers']==initial.get('bob_layers')
                      and (not recovery or check.get('bob_layers')==final['bob_layers']),

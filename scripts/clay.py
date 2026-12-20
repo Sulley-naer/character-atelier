@@ -151,7 +151,7 @@ def bend(rig):
     bpy.context.view_layer.update()
 
 
-def curl(rig):
+def curl(rig,formed=False,factor=1.):
     """A relaxed grip with staggered fingers, evaluated only in the review copy."""
     rig.animation_data_clear()
     for p in rig.pose.bones:
@@ -162,11 +162,16 @@ def curl(rig):
     for suffix,side in (('.L',1),('.R',-1)):
         for index,name in enumerate(('index','middle','ring','little','thumb')):
             angles=((21,39,20),(24,45,24),(29,47,25),(35,51,27),(28,21,17))[index]
+            if formed:
+                from hand_form import grip_angles,grip_axis
+                angles=grip_angles(index)
             for j,angle in enumerate(angles,1):
                 p=rig.pose.bones[f'{name}_{j:02}'+suffix]
                 basis=p.bone.matrix_local.to_quaternion()
                 axis=V((.959,0,side*.276)) if name!='thumb' else V((.9,.11*side,-.76*side) if j==1 else (.74,-.37*side,-.4*side))
-                p.rotation_quaternion=basis.inverted()@Quaternion(axis,math.radians(angle))@basis
+                if formed:
+                    axis=V(grip_axis(index,j,side))
+                p.rotation_quaternion=basis.inverted()@Quaternion(axis,math.radians(angle*factor))@basis
     bpy.context.view_layer.update()
 
 
@@ -245,6 +250,10 @@ def review(cfg, folder):
             import bob_review
             report['bob_required']=True
             report['bob_layers']=bob_review.check(mesh,card)
+        if 'hand_form' in card:
+            import hand_review
+            report['hand_required']=True
+            report['hand_form']=hand_review.check(S,card)
         inspection=Inspection(mesh,card)
         report['construction']=inspection.data
         if 'relief' in card or S.get('atelier_construction') in ('0.9','0.10'):
@@ -287,7 +296,7 @@ def review(cfg, folder):
                     sculpt.check('bend')
                 report['stress_pose']=True
                 if sculpt:
-                    curl(rig)
+                    curl(rig,'hand_form' in card)
                     inspection.check('grip')
                     sculpt.check('grip')
         report['notes'].append('No visual evidence. Approval disabled.')
@@ -297,7 +306,9 @@ def review(cfg, folder):
         from sculpt_review import VIEWS as DETAILS
         from face_review import VIEWS as FACE_VIEWS
         from occlusion_review import VIEWS as LID_VIEWS
-        frame(target, angle, framing, name in DETAILS or name in FACE_VIEWS or name in LID_VIEWS)
+        from hand_review import VIEWS as HAND_VIEWS
+        frame(target,angle,framing,name in DETAILS or name in FACE_VIEWS or name in LID_VIEWS
+              or name in HAND_VIEWS)
         S.render.filepath = str(folder/(name+'.png'))
         if bpy.ops.render.render(write_still=True) != {'FINISHED'}:
             raise RuntimeError('Render failed '+name)
@@ -392,6 +403,13 @@ def review(cfg, folder):
                 isolated('palm',covered,hand,162,palm_scale*.98)
                 tip=rig.matrix_world@rig.pose.bones['middle_03.R'].tail
                 isolated('nails',covered,hand.lerp(tip,.49),10,palm_scale*.68)
+                if 'hand_form' in card:
+                    def hand_detail(key,centre,crop,pose='rest'):
+                        isolated(key,covered,centre,hand_review.VIEWS[key],palm_scale*crop)
+                        report['views'][key]['pose']=pose
+                    hand_detail('thenar',joint('thumb_02').lerp(joint('middle_01'),.45),.65)
+                    hand_detail('knuckles',hand,.97)
+                    hand_detail('left_palm',rig.matrix_world@rig.pose.bones['hand.L'].tail,.98)
                 isolated('cuff',lambda o:covered(o) or o.get('atelier_role') in ('sleeve','cuff')
                          or o.name.startswith('SM_Stud'),joint('hand').lerp(joint('forearm'),.22),-24,unit*1.345)
                 long=card['hair'] in ('long','pony')
@@ -463,10 +481,13 @@ def review(cfg, folder):
             shot('bend',mc,62,max(scale,full_scale(ms)))
             report['stress_pose'] = True
             if sculpt:
-                curl(rig)
+                curl(rig,'hand_form' in card)
                 inspection.check('grip')
                 sculpt.check('grip')
                 grip=rig.matrix_world@rig.pose.bones['hand.R'].tail
                 isolated('grip',covered,grip+V((0,0,.033*unit)),136,palm_scale*.827)
                 report['views']['grip']['pose']='grip'
+                if 'hand_form' in card:
+                    hand_detail('grip_side',grip,.845,'grip')
+                    hand_detail('grip_left',rig.matrix_world@rig.pose.bones['hand.L'].tail,.89,'grip')
     return report

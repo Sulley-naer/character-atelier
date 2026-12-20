@@ -132,6 +132,17 @@ def palm(u,v,d,settings):
         back+=.00255*bell((u-line)/.099)*bell((d-.171)/.095)
         back+=.0041*bell((u-centre)/.149)*bell((d-.246)/.033)
     fade=ease((d-.064)/.058)*ease((.291-d)/.031)
+    if 'hand_form' in settings:
+        # Oblique thenar fold, interrupted distal crease and a short ulnar
+        # return. Keep a soft transition between the wrist and the thumb.
+        radial=u+.24+.42*((d-.143)/.094)**2
+        transverse=d-.213+.024*u-.017*u*u
+        pads+=.0049*bell((radial+.19)/.264)*bell((d-.161)/.094)
+        pads-=.0025*bell(radial/.083)*bell((d-.149)/.079)
+        pads-=.0025*bell((transverse-.017)/.008)*bell((u-.32)/.51)
+        pads+=.0037*bell((transverse-.038)/.021)*bell((u-.33)/.53)
+        pads+=.003*bell((d-.108+.015*u)/.014)*bell((u+.04)/.71)
+        back*=1.12
     return settings['hands']*fade*(pads*palm+back*ease(-v/.83))
 
 
@@ -147,6 +158,17 @@ def digit(u,v,f,settings,thumb=False):
     nail-=.00096*bell((edge-1.046)/.139)
     nail+=.00044*bell((q-.76)/.153)*bell(u/.527)
     nail*=dorsal*ease((1.034-f)/.026)
+    if 'hand_form' in settings:
+        # Restrained height and a curved, shorter cuticle. Only the lateral
+        # margins have a groove. Keep the free edge rounded and translucent
+        # shading optional by building the contour in the surface itself.
+        q=(f-(.905 if thumb else .916))/(.089 if thumb else .086)
+        half=(.693 if thumb else .654)*(1+.086*q-.052*q*q)
+        edge=(np.abs(u/np.maximum(.24,half))**2.75+np.abs(q)**3.45)**(1/3)
+        nail=(.00047+.00076*bell(u/.54))*ease((1.056-edge)/.229)
+        nail-=.00059*bell((edge-1.03)/.112)*ease((.999-q)/.49)
+        nail+=.00037*bell((q-.818)/.167)*bell(u/.551)
+        nail*=dorsal*ease((1.035-f)/.026)
     pad=.0032*bell((f-.938)/.087)*ventral
     joint=np.zeros_like(f)
     for spot,strength in ((.48,1.),(.767,.77)):
@@ -156,6 +178,10 @@ def digit(u,v,f,settings,thumb=False):
         joint+=strength*(.0015*bell(a/.045)-.00113*bell((a-.015)/.011)
                          -.00078*bell((a+.023)/.011))*dorsal*bell((u/.764)**2)
         joint-=strength*.00245*bell((a+.013)/.014)*ventral
+    if 'hand_form' in settings:
+        pad+=.00145*bell((f-.906)/.073)*ventral*bell((u+.12)/.803)
+        joint*=.63
+        joint-=.00089*bell((f-.47+.008*u-.015*u*u)/.012)*ventral*(not thumb)
     fade=ease((f-(.453 if thumb else .238))/.118)*ease((1.053-f)/.039)
     return settings['hands']*(joint+pad)*fade+settings['nails']*nail
 

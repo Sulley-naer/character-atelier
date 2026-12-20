@@ -85,9 +85,12 @@ def palm(s,u,v,d):
     return a+axis*(WRIST+d)+side*u+Y*v
 
 
-def digits(s,constructed=False):
+def digits(s,constructed=False,spec=None):
     for i,n in enumerate(FINGERS):
-        if i==4 and constructed:
+        if spec is not None:
+            from hand_form import anchors
+            yield n,[palm(s,*p) for p in anchors(i,spec)]
+        elif i==4 and constructed:
             yield n,[palm(s,u,v,d) for u,v,d in [(-.082,-.005,.119),(-.188,-.031,.184),
                     (-.226,-.077,.273),(-.233,-.096,.344)]]
         elif i==4:
@@ -129,7 +132,7 @@ def rig(c):
         bone('upper_arm'+t,a,a+v*ELBOW,'clavicle'+t)
         bone('forearm'+t,a+v*ELBOW,a+v*WRIST,'upper_arm'+t)
         bone('hand'+t,a+v*WRIST,palm(s,0,0,PALM),'forearm'+t)
-        for name,pts in digits(s,'construction' in c):
+        for name,pts in digits(s,'construction' in c,c.get('hand_form')):
             parent='hand'+t
             for i in range(3):
                 n=f'{name}_{i+1:02}'+t

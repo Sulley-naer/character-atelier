@@ -81,6 +81,20 @@ def view(key):
     h=S['height_m']
     head=h/S['head_count']
     from bob_review import COLOUR
+    from hand_review import COLOUR as HANDS
+    if key in HANDS:
+        import json
+        S.frame_set(1)
+        arm=S.objects['SM_Body'].find_armature()
+        side='R' if key=='hand_back' else 'L'
+        ctr=arm.matrix_world@arm.pose.bones['hand.'+side].tail
+        a=radians(HANDS[key])
+        cam=S.camera
+        cam.data.type='ORTHO'
+        cam.data.ortho_scale=head*json.loads(S['design'])['physique']['hands']*1.06
+        cam.location=ctr+7*V((sin(a),-cos(a),0))
+        cam.rotation_euler=(ctr-cam.location).to_track_quat('-Z','Y').to_euler()
+        return
     if key in COLOUR:
         a=radians(COLOUR[key])
         ctr=V((0,head*.024,h-head*.54))

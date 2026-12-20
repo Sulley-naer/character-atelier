@@ -100,7 +100,10 @@ def build(obj,landmarks,card):
     high=evaluated(obj)
     mesh=high.data
     plain=coords(mesh)
-    shift,regions=brush_map(mesh,card['relief'])
+    settings=card['relief']
+    if 'hand_form' in card:
+        settings=dict(settings,hand_form=card['hand_form'])
+    shift,regions=brush_map(mesh,settings)
     unit=card['height_cm']*.01/card['heads']
     target=plain+coords(mesh,'normal')*(unit*shift[:,None])
     # Multires reshape stores tangent-space grids on the original low cage.

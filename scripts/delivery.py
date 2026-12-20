@@ -17,8 +17,8 @@ import viewer
 from quality import digest, read, require, write
 
 SCHEMA='atelier-delivery-1'
-VERSION='1.3.0'
-SUPPORTED=('1.0.0','1.1.0','1.2.0',VERSION)
+VERSION='1.4.0'
+SUPPORTED=('1.0.0','1.1.0','1.2.0','1.3.0',VERSION)
 REQUIRED={'index.html','viewer.html','character.blend','character.glb','recovery/clay.blend',
           'records/reviews.json','records/rig-report.json','records/reopened.json','design.json'}
 
@@ -68,6 +68,11 @@ def check_binding(meta,data,summary,card):
             and (not record['eyes'] or 'eyes' in summary)
             and record['sculpt']==summary.get('high',{}).get('vertices'),'Different reviewed product')
     groups=meta['views']
+    if 'hand_form' in card:
+        import hand_review
+        require(meta['version'] not in ('1.0.0','1.1.0','1.2.0','1.3.0')
+                and hand_review.VIEWS.keys()<=set(groups['white'])
+                and hand_review.COLOUR.keys()<=set(groups['colour']),'Missing hand views')
     if 'bob_layers' in card:
         import bob_review
         require(meta['version'] not in ('1.0.0','1.1.0','1.2.0')
@@ -173,6 +178,10 @@ def validate_reopen(summary,rig,card):
         eyes=summary['eyes']
         require(eyes['schema']==blink_review.protocol(card) and eyes['status']=='pass'
                 and not eyes['blockers'] and not blink_review.issues(eyes),'Eye closure failed on reopen')
+    if 'hand_form' in card or 'hand_form' in summary:
+        import hand_review
+        require('hand_form' in card and hand_review.valid(summary.get('hand_form')),
+                'Hand geometry or grip failed on reopen')
     if 'bob_layers' in card or 'bob_layers' in summary:
         import bob_review
         require('bob_layers' in card and bob_review.valid(summary.get('bob_layers')),
@@ -286,6 +295,7 @@ def verify(folder,*,source=None,reopen=None,expected=None):
                 ('blend_sha256','glb_sha256','bones','frames','fps','skinned_meshes','morph_channels'))
                 and fresh['summary'].get('paint')==summary.get('paint') and fresh['painted']==painted
                 and fresh['summary'].get('recovery')==summary.get('recovery')
+                and fresh['summary'].get('hand_form')==summary.get('hand_form')
                 and fresh['summary'].get('bob_layers')==summary.get('bob_layers')
                 and fresh['summary'].get('bob_mm')==summary.get('bob_mm')
                 and ('strokes' in fresh['summary'])==('strokes' in summary)

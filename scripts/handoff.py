@@ -37,6 +37,11 @@ def payload(meta,evidence,rig,summary):
                   ['蒙皮网格',rig['skinned_meshes']]])
     if summary['packed']:
         stats.append(['内嵌图像',summary['packed']])
+    if 'hand_form' in summary:
+        sides=summary['hand_form']['sides']
+        nails=[r['nail_mm'] for palm in sides.values() for r in palm['digits'].values()]
+        stats.append(['双手检查','十指 · 三种握姿'])
+        stats.append(['甲床起伏',f'{min(nails):.2f}–{max(nails):.2f} mm'])
     if 'bob_layers' in summary:
         stats.append(['分层短发',str(len(summary['bob_layers']['locks']))+' 束'])
         if 'bob_mm' in summary:

@@ -118,6 +118,17 @@ def portable(folder,other):
             file='records/rig-report.json'
             stale('different subframes',file,changed(clone/file,
                   ['surfaces','eyelids','frame_error_m','20.5'],.00006))
+        if 'hand_form' in reopened:
+            file='records/reopened.json'
+            for case,keys,new in [
+                ('missing palm',['sides','R'],{}),
+                ('no thenar',['sides','L','radial'],0),
+                ('backwards thumb',['sides','R','opposition'],-.02),
+                ('detached digit',['sides','L','digits','index','bound'],False),
+                ('missing nail',['sides','R','digits','thumb','nail_mm'],0),
+                ('stuck tip',['sides','R','digits','little','poses','grip','travel'],0),
+                ('bad half grip',['contacts','half','high'],[24])]:
+                stale(case,file,changed(clone/file,['hand_form']+keys,new))
         if 'bob_layers' in reopened:
             file='records/reopened.json'
             for case,keys,new in [

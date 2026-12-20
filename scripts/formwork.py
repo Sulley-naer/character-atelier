@@ -67,6 +67,8 @@ def hand(net,rim,s,t,c):
     from math import atan2
     from figure import palm,digits,mapped,arm
     from mathutils import Vector
+    import hand_form
+    spec=c.get('hand_form')
     axis=arm(s)[1]
     group='hand'+t
     refined='relief' in c
@@ -103,6 +105,8 @@ def hand(net,rim,s,t,c):
             y-=.0036*knuckle*bump((d-.191)/.056)*max(0,-v)
             y+=.010*u*u*roll
             dz=-(.022*abs(u+.21)+.009*u*u)*roll
+            if spec:
+                x,y,dz=hand_form.metacarpus(u,v,d,w,h,spec)
             row[i,j]=add(palm(s,x,y,d+dz),group,('palm',u,v,d))
         rows.append(row)
         ids=[row.get(k) for k in border]
@@ -120,7 +124,7 @@ def hand(net,rim,s,t,c):
             end[i,j]=net.add(pos,group)
     # Draw successive sections around each phalanx. A flattened cover,
     # narrow creases and fuller distal pads keep the fingertips rounded.
-    for digit,(name,points) in enumerate(digits(s,True)):
+    for digit,(name,points) in enumerate(digits(s,True,spec)):
         thumb=name=='thumb'
         if thumb:
             coords=([(j,1) for j in range(4)]+[(4,r) for r in range(1,4)]
@@ -156,6 +160,19 @@ def hand(net,rim,s,t,c):
                           (.767,.939,-.57),(.818,.90,-.85),(.856,.888,-1),
                           (.886,.884,-1),(.928,.861,-1),(.968,.827,-1),(.998,.746,-1),
                           (1.025,.614,-1),(1.046,.419,-1),(1.059,.191,-1)]
+        if spec:
+            width=hand_form.WIDTH[digit]
+            if thumb:
+                sections=[(.419,1.103,0),(.505,1.035,0),(.578,.996,0),(.658,.947,0),
+                          (.714,.941,0),(.756,.948,0),(.801,.934,0),(.849,.921,0),
+                          (.894,.909,0),(.94,.887,0),(.977,.834,0),(1.006,.708,0),
+                          (1.031,.553,0),(1.05,.333,0),(1.06,.161,0)]
+            else:
+                sections=[(.173,1.025,0),(.27,.977,0),(.36,.932,0),(.425,.945,0),
+                          (.475,.97,0),(.525,.948,0),(.593,.897,0),(.667,.861,0),
+                          (.728,.859,0),(.77,.866,0),(.82,.835,0),(.869,.816,0),
+                          (.915,.801,0),(.961,.76,0),(.996,.694,0),(1.021,.561,0),
+                          (1.04,.38,0),(1.051,.185,0)]
         for k,(f,r,wt) in enumerate(sections):
             if thumb and not refined:
                 f=.295+.705*f if f<1 else f
@@ -171,7 +188,11 @@ def hand(net,rim,s,t,c):
             guide=Vector((0,1,0)) if thumb else Vector((s*.959,0,.276))
             ex=(guide-tangent*guide.dot(tangent)).normalized()
             ey=tangent.cross(ex).normalized()
-            if ey.dot(axis if thumb else Vector((0,1,0)))<0:
+            # The opposing tip can cross the wrist axis. Follow the same
+            # handed frame through that point to avoid a half-turn in one ring.
+            if thumb and spec:
+                ey*=s
+            elif ey.dot(axis if thumb else Vector((0,1,0)))<0:
                 ey.negate()
             seq=[]
             for a in angles:
@@ -199,6 +220,10 @@ def hand(net,rim,s,t,c):
                 phase=ease((f-.799)/.065) if refined and not thumb else 0.
                 local=f+phase*(.002,-.002,0,.004,0)[digit]
                 across*=1+phase*(.022,-.03,.014,.091,0)[digit]
+                if spec:
+                    sx,sy,across,dorsal,local=hand_form.section(f,u,v,digit,spec)
+                    p=shaft+(ex*sx+ey*sy)*(width*r)
+                    weights=hand_form.weights(bones,thumb,f,dorsal)
                 seq.append(add(p,weights,('thumb' if thumb else 'finger',across,dorsal,local)))
             net.bridge(last,seq)
             last=seq
