@@ -24,6 +24,10 @@ def inspect(scene, source, snapshot, master_state):
                 actions=len(inv['actions']),meshes=sum(ob['type']=='MESH' for ob in inv['objects'].values()))
     if 'relief' in card:
         result['master']=master_state(capture=source)
+    if 'boot_form' in card:
+        import boot_review
+        result['boot_form']=boot_review.check(scene,card)
+        require(boot_review.valid(result['boot_form'],card),'Invalid boot fit or ground contact on reopen')
     if 'lower_form' in card:
         import lower_review
         result['lower_form']=lower_review.check(scene,card)

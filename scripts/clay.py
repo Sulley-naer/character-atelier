@@ -250,6 +250,10 @@ def review(cfg, folder):
             import bob_review
             report['bob_required']=True
             report['bob_layers']=bob_review.check(mesh,card)
+        if 'boot_form' in card:
+            import boot_review
+            report['boot_required']=True
+            report['boot_form']=boot_review.check(S,card)
         if 'lower_form' in card:
             import lower_review
             report['lower_required']=True
@@ -316,9 +320,10 @@ def review(cfg, folder):
         from occlusion_review import VIEWS as LID_VIEWS
         from hand_review import VIEWS as HAND_VIEWS
         from sleeve_review import VIEWS as SLEEVE_VIEWS
+        from boot_review import VIEWS as BOOT_VIEWS
         from lower_review import VIEWS as LOWER_VIEWS
         frame(target,angle,framing,name in DETAILS or name in FACE_VIEWS or name in LID_VIEWS
-              or name in HAND_VIEWS or name in SLEEVE_VIEWS or name in LOWER_VIEWS)
+              or name in HAND_VIEWS or name in SLEEVE_VIEWS or name in LOWER_VIEWS or name in BOOT_VIEWS)
         S.render.filepath = str(folder/(name+'.png'))
         if bpy.ops.render.render(write_still=True) != {'FINISHED'}:
             raise RuntimeError('Render failed '+name)
@@ -385,7 +390,7 @@ def review(cfg, folder):
                 else:
                     shot(key,target,angle,unit*1.58)
         def foundation(o):
-            return (o.get('atelier_role')=='body'
+            return (o.get('atelier_role')=='body' or o.get('atelier_boot')
                     or o.name.startswith(('SM_Digit_','SM_Palm','SM_Sole','SM_Shoe','SM_Heel'))
                     or any(c.name.startswith(('02 ','03 ','04 ')) for c in o.users_collection))
         isolated('foundation',foundation,center,0,scale)
@@ -403,6 +408,15 @@ def review(cfg, folder):
                         isolated(key,included,*lower_review.camera(S,key))
                         report['views'][key]['pose']=pose
             garment_detail('rest')
+        if 'boot_form' in card:
+            with boot_review.turns(S,boot_review.parts(S)) as apply_pose:
+                for key,(pose,_) in boot_review.VIEWS.items():
+                    apply_pose(pose)
+                    pair=key in ('boot_pair','boot_rear')
+                    def include_boot(o):
+                        return o.get('atelier_boot') and (pair or o.name.endswith('.R'))
+                    isolated(key,include_boot,*boot_review.camera(S,key))
+                    report['views'][key]['pose']=pose
         shot('nape',fc,144,face_scale*1.16)
         rig=S.objects['SM_Face'].find_armature()
         if rig and 'hand.R' in rig.pose.bones:

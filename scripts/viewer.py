@@ -17,6 +17,12 @@ def inline(text):
     return re.sub(r'</script',r'<\\/script',text,flags=re.I)
 
 
+def boot_config(card,meta):
+    if 'boot_form' in card:
+        from boot_review import NAMES
+        meta['boots']=sorted(NAMES)
+
+
 def build(folder, out=None, links=()):
     folder=folder.resolve()
     out=out or folder/'viewer.html'
@@ -36,6 +42,7 @@ def build(folder, out=None, links=()):
         meta['sculpt']=dict(vertices=review['high'],low=review['low'],moved=review['moved'],
                             knee=measurements['traits']['knee_height_cm']/100)
         sculpt=base64.b64encode(zlib.compress((folder/'sculpt.glb').read_bytes(),3)).decode('ascii')
+    boot_config(card,meta)
     emit(folder,out,links,meta,sculpt)
 
 
@@ -54,6 +61,7 @@ def variant(folder, out=None, links=()):
               frame_count=rig['frames'],fps=rig['fps'],verified=True,hair=card['hair'],
               outfit=card['outfit'],painted=True,coat=outfit['jacket'] if outfit['state']=='on' else [],
               expected=outfit['visible'],expressions=has_expressions(read_glb(folder/'character.glb')[0]))
+    boot_config(card,meta)
     emit(folder,out or folder/'viewer.html',links,meta,'')
 
 
@@ -71,7 +79,26 @@ def delivery_config(folder, card, clay, rig, painted):
               simple=not painted,chibi=q,faceCenter=face['target'][2],faceScale=face['ortho_scale'])
     if painted and painted['outfit']['state']=='on':
         meta['coat']=painted['outfit']['jacket']
+    boot_config(card,meta)
     return meta
+
+
+def developed(folder, out=None, links=()):
+    """Preview the audited colour candidate before a performance or delivery exists."""
+    folder=folder.resolve()
+    state=quality.state(folder)
+    snap=quality.read(folder/'quality.json')
+    quality.require(snap.get('prior') and 'design.json' in snap['evidence']
+                    and state['technical']=='pass' and state['evidence_ready'],
+                    'Use a developed and audited candidate')
+    parent=folder/snap['prior']['folder']
+    card=quality.read(folder/'design.json')
+    clay=quality.read(parent/'clay.json')
+    rig=quality.read(folder/'rig-report.json')
+    meta=delivery_config(folder,card,clay,rig,None)
+    # Jacket membership is only verified after a stage or delivery inventory.
+    meta['simple']='construction' not in card
+    emit(folder,out or folder/'viewer.html',links,meta,'')
 
 
 def delivery(folder,card,clay,rig,painted):
@@ -88,8 +115,14 @@ def render(folder,out,links,meta,sculpt,home='review.html'):
     data=base64.b64encode((folder/'character.glb').read_bytes()).decode('ascii')
     config=json.dumps(meta,ensure_ascii=False).replace('<',r'\u003c')
     runtime=inline((ASSETS/'three-atelier.min.js').read_text('utf8'))
-    controls=inline((ASSETS/'turntable.js').read_text('utf8'))
+    # Verification reproduces earlier deposited pages byte-for-byte.
+    script='turntable.js' if meta.get('boots') else 'turntable-16.js'
+    controls=inline((ASSETS/script).read_text('utf8'))
     template=(ASSETS/'turntable.html').read_text('utf8')
+    if meta.get('boots'):
+        template=template.replace('<button id="jacket"', '<button data-part="boots">双靴</button><button id="jacket"')
+        panel=(ASSETS/'boot-panel.html').read_text('utf8')
+        template=template.replace('<div id="pair"',panel+'<div id="pair"')
     values=dict(NAV=nav,MODEL=data,SCULPT=sculpt,CONFIG=config,RUNTIME=runtime,CONTROLS=controls)
     return re.sub(r'__([A-Z]+)__',lambda m:values[m[1]],template)
 
@@ -106,4 +139,5 @@ if __name__=='__main__':
     parser.add_argument('--out',type=Path)
     args=parser.parse_args()
     if (args.folder/'variant.json').exists():variant(args.folder,args.out)
+    elif quality.read(args.folder/'quality.json').get('prior'):developed(args.folder,args.out)
     else:build(args.folder,args.out)

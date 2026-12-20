@@ -17,8 +17,8 @@ import viewer
 from quality import digest, read, require, write
 
 SCHEMA='atelier-delivery-1'
-VERSION='1.6.0'
-SUPPORTED=('1.0.0','1.1.0','1.2.0','1.3.0','1.4.0','1.5.0',VERSION)
+VERSION='1.7.0'
+SUPPORTED=('1.0.0','1.1.0','1.2.0','1.3.0','1.4.0','1.5.0','1.6.0',VERSION)
 REQUIRED={'index.html','viewer.html','character.blend','character.glb','recovery/clay.blend',
           'records/reviews.json','records/rig-report.json','records/reopened.json','design.json'}
 
@@ -68,6 +68,11 @@ def check_binding(meta,data,summary,card):
             and (not record['eyes'] or 'eyes' in summary)
             and record['sculpt']==summary.get('high',{}).get('vertices'),'Different reviewed product')
     groups=meta['views']
+    if 'boot_form' in card:
+        import boot_review
+        require(meta['version'] not in ('1.0.0','1.1.0','1.2.0','1.3.0','1.4.0','1.5.0','1.6.0')
+                and boot_review.VIEWS.keys()<=set(groups['white'])
+                and boot_review.COLOUR.keys()<=set(groups['colour']),'Missing footwear views')
     if 'lower_form' in card:
         import lower_review
         require(meta['version'] not in ('1.0.0','1.1.0','1.2.0','1.3.0','1.4.0','1.5.0')
@@ -189,6 +194,10 @@ def validate_reopen(summary,rig,card):
         eyes=summary['eyes']
         require(eyes['schema']==blink_review.protocol(card) and eyes['status']=='pass'
                 and not eyes['blockers'] and not blink_review.issues(eyes),'Eye closure failed on reopen')
+    if 'boot_form' in card or 'boot_form' in summary or 'boots' in rig.get('surfaces',{}):
+        import boot_review
+        require('boot_form' in card and boot_review.valid(summary.get('boot_form'),card)
+                and boot_review.exchange_ok(rig),'Boot or toe check failed on reopen')
     if 'lower_form' in card or 'lower_form' in summary or 'lower_motion' in summary:
         import lower_review
         require('lower_form' in card and lower_review.valid(summary.get('lower_form'),card),
@@ -331,6 +340,7 @@ def verify(folder,*,source=None,reopen=None,expected=None):
                 ('blend_sha256','glb_sha256','bones','frames','fps','skinned_meshes','morph_channels'))
                 and fresh['summary'].get('paint')==summary.get('paint') and fresh['painted']==painted
                 and fresh['summary'].get('recovery')==summary.get('recovery')
+                and fresh['summary'].get('boot_form')==summary.get('boot_form')
                 and fresh['summary'].get('lower_form')==summary.get('lower_form')
                 and fresh['summary'].get('lower_motion')==summary.get('lower_motion')
                 and fresh['summary'].get('sleeve_form')==summary.get('sleeve_form')

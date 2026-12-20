@@ -1,4 +1,4 @@
-# 本地执行与复核 · v1.6.0
+# 本地执行与复核 · v1.7.0
 
 本版测试组合为 Windows、Python 3.10 以上标准库、Blender 5.3.1 和 Blender 自带的 glTF 导入导出功能。示例使用 Cycles CPU，不需要外部账号。在技能文件夹中调用以下命令。优先传 --blender 指向可执行文件，也可设置进程环境变量 BLENDER_EXE，或从 PATH 查找 Blender。每个 --out 必须指向全新、可写、非技能目录的路径，避免覆盖。
 
@@ -100,6 +100,33 @@ python -X utf8 scripts/atelier.py create ../review/moon/rebuild.json --out ../re
 | `pin`、`expression` | 月牙饰在人物本人左 left、右 right 或禁用 none，微笑 smile 或安静 quiet。默认 left 和 smile |
 | `earrings`、`blush` | 耳坠 drop、耳钉 stud 或无 none，腮红线 lines 或无 none。默认 drop 和 lines |
 | `identity` | 可选对象，未填字段使用原版比例。仅限 anime |
+
+### 1.7 的鞋靴与足趾
+
+在正常头身卡加入 `"boot_form": {}`。四个字段默认都是 1。自动启用下装和高雕依赖，保留已有下装参数。未提供该字段时沿用旧鞋靴。裙装配长靴，裤装配收裤脚的短靴。可先看[琥珀](kohaku-170.json)与[树](itsuki-170.json)。
+
+| 字段 | 范围 | 调整内容 |
+| --- | --- | --- |
+| toe | 0.83～1.17 | 提高数值会加宽前掌，略微缩短鞋头 |
+| instep | 0.87～1.13 | 提高脚背，在鞋头到脚踝的弧面上增加体积 |
+| shaft | 0.86～1.09 | 调整靴筒与外侧拼片的高度，短靴变化较小 |
+| welt | 0.74～1.28 | 调整鞋底厚度和沿条外扩量 |
+
+```text
+python -X utf8 scripts/atelier.py create references/kohaku-170.json --diagnostics --out ../review/kohaku17
+python -X utf8 scripts/atelier.py create references/itsuki-170.json --diagnostics --out ../review/itsuki17
+python -X utf8 scripts/gallery.py ../review/kohaku17 ../review/itsuki17 --out ../review/boots.html
+```
+
+先看 `boot_pair`、`boot_rear`、`boot_side`。确认内外侧轮廓、鞋头包片和脚踝松量，靴口能容纳小腿或裤脚。再看 `boot_lift`、`boot_bend`、`boot_rise`。抬趾时脚跟稳定，屈膝时鞋跟和前掌保持着地，踮脚时鞋跟抬起。局部近景只显示右靴。上色后再看 `boot_colour`、`boot_turn` 和整身照。
+
+每只靴子有 12 件，包括有内衬的开口鞋面、沿条鞋底、鞋头包片及饰线、靴口及滚边、踝带及滚边、扣件、铆钉、侧片及饰线。扣件嵌入踝带，铆钉嵌入扣座。两组连接都要测到接触，其他靴件穿插会阻止通过。鞋底的对比色沿条应沿两侧绕过鞋头和鞋跟连成一圈，断开会在白模检查时提示。检查 `clay.json` 的 `boot_form`，看七个姿势、两脚支撑和回位。每个姿势测自交、靴间交叠、人体、主下装与靴子的相交，以及两只靴子合计 328 对接缝顶点和 7742 个饰边取样点。鞋面、鞋底独立可编辑，接缝两侧的顶点、连边与蒙皮权重须一一对应。每个姿势另查接缝旁的内衬是否穿入鞋底。GLB 复查按静止时的对应关系追踪由 UV 或材质拆开的顶点，保留拆分副本。查看 `rig-report.json` 里 `surfaces.boots.seam_error_m` 的七个数值，任一姿势超过 0.0001 毫米都会拦下。仅覆盖这些分件与姿势，仍需人工看形体。
+
+含 `boot_form` 的卡片在白模诊断、上色副本、动作副本和交付目录均有转台。上色初稿尚未复验外套清单，暂不显示隐藏外套开关。旧的上色目录可按需用 `python -X utf8 scripts/viewer.py 上色目录` 补建，已有文件不会覆盖。
+
+在 `viewer.html` 点「双靴」，选择人物自身的左脚或右脚。拖动滑块看动作，点「平站」归零，切回「完整」恢复原动画所在帧。转台只显示双靴的局部骨骼变化，未模拟全身重心或布料。导出 GLB 的挥手保持站姿。脚趾骨负责前掌，不含独立脚趾。换成露趾鞋时需要另做足部。
+
+`surfaces.json` 的 `boots` 保存站立、左右抬趾 27°、屈膝 39° 与 78°、踮脚 22° 和回位时，母版与重导入 GLB 的逐件最大位置偏差。单位为米，阈值 0.00001 米。程序临时驱动骨骼，结束后还原时间和姿势。屈膝检查固定脚踝，踮脚检查把前掌移回地面，未制作走路动画或自动落脚系统。
 
 ### 1.6 的裙摆与屈膝
 

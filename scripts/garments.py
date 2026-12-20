@@ -724,5 +724,10 @@ def outfit(c):
     else:
         skirt(c)
     collection('08   LOWER  |  Boots')
-    for s,t in SIDES:
-        legs(s,t,pants,coat.courier,joined=True)
+    if 'boot_form' in c:
+        import footwear
+        for s,t in SIDES:
+            footwear.build(c,s,t,pants)
+    else:
+        for s,t in SIDES:
+            legs(s,t,pants,coat.courier,joined=True)

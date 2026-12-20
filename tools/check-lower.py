@@ -26,6 +26,13 @@ def build(card):
         garments.skirt(card)
     else:
         garments.trousers(card)
+    if 'boot_form' in card:
+        import footwear
+        for mat in ('Ink','boots'):
+            sample.material(mat,'777777')
+        garments.collection('08   LOWER  |  Boots')
+        for sign,side in ((1,'.L'),(-1,'.R')):
+            footwear.build(card,sign,side,card['outfit'] not in ('orbit','haori'))
     figure.fit(card)
     scene.frame_set(1)
     return body

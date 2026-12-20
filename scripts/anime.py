@@ -83,10 +83,11 @@ def view(key):
     from bob_review import COLOUR
     from hand_review import COLOUR as HANDS
     from sleeve_review import COLOUR as SLEEVES
-    import lower_review
-    if key in lower_review.COLOUR:
-        S.frame_set(lower_review.COLOUR[key][0])
-        ctr,angle,scale=lower_review.camera(S,key)
+    import lower_review,boot_review
+    if key in lower_review.COLOUR or key in boot_review.COLOUR:
+        review=boot_review if key in boot_review.COLOUR else lower_review
+        S.frame_set(review.COLOUR[key][0])
+        ctr,angle,scale=review.camera(S,key)
         cam=S.camera
         cam.data.type='ORTHO'
         cam.data.ortho_scale=scale

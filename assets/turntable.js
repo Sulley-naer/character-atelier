@@ -24,6 +24,7 @@ $('#details').textContent=(config.chibi?'Q 版　·　':+(stature*100).toFixed(2
 if(config.simple){
   for(const b of document.querySelectorAll('button[data-part]'))b.hidden=b.dataset.part!=='all';
 }
+if(config.boots&&!config.painted)$('section small').textContent='CHARACTER ATELIER　/　白模检查';
 if(config.chibi)box.dataset.style='chibi';
 const hints={
   all:config.painted?'默认近似 Blender 分色。点「GLB 原色」查看交换材质，精确渲染请看多视角审阅。':config.sculpt?'当前为一级动作层。点「人体高雕」可查看三级静态表面，切换同角度对照。':'先看全身的比例和轮廓，再切到基础层比较肩胯与衣物松量。',
@@ -31,6 +32,7 @@ const hints={
   body:'隐藏外衣和头发。转到背面看肩胛，播放挥手看肩肘、腕部和指根。',
   coat:'显示前后片、内襟、两袖与袖口。切到挥手，观察袖山和腋下的接缝。',
   bottom:['orbit','haori'].includes(config.outfit)?'转动查看前后落差、褶深和独立下摆层。':'从腰口、裆缝看到裤脚。留意膝部褶皱和两侧的差异。',
+  boots:'按人物本人左右选择动作，拖动滑块看鞋面、脚踝和鞋底。仅预览双靴骨骼，退出会恢复原动作。',
   hair:'单独查看发冠、刘海与后脑层次。拖动旋转，观察发束交叠与发尖。'
 };
 function fail(err){
@@ -148,9 +150,124 @@ function init(T){
        (config.expressions&&mouth?.morphTargetDictionary?.Smile===undefined))){
       fail(new Error('Incomplete GLB preview'));return;
     }
+    // FK diagnostic only. Touch neither the baked clip nor the master.
+    const bootNames=new Set(config.boots||[]);
+    const joints=new Map([...bones].map(b=>[b.name.replaceAll('.',''),b]));
+    const feet=meshes.filter(m=>bootNames.has(m.name));
+    const groundMeshes=feet.filter(m=>m.name.startsWith('SM_Sole.'));
+    const footPanel=$('#footStudy');
+    let baseBones=[],savedTime=0,footMode='right';
+    if(bootNames.size && (new Set(feet.map(m=>m.name)).size!==bootNames.size ||
+       !['footL','footR','toeL','toeR','shinL','shinR'].every(k=>joints.has(k)))){
+      fail(new Error('Incomplete footwear'));return;
+    }
+    const angleLimit={left:27,right:27,rise:22,bend:78};
+    const legNames=['shinL','shinR','footL','footR','toeL','toeR'];
+    const rootPosition=g.scene.position.clone();
+    const v3=(...xyz)=>new T.Vector3(...xyz);
+    function restoreBoots(){
+      for(const [bone,q] of baseBones)bone.quaternion.copy(q);
+      g.scene.position.copy(rootPosition);
+      g.scene.updateMatrixWorld(true);
+    }
+    function turnBone(key,deg){
+      const bone=joints.get(key);
+      const axis=v3(1,0,0).applyQuaternion(bone.parent.getWorldQuaternion(bone.quaternion.clone()).invert());
+      bone.quaternion.premultiply(bone.quaternion.clone().setFromAxisAngle(axis,deg*Math.PI/180));
+      bone.updateWorldMatrix(false,true);
+    }
+    function soleStats(){
+      // Match the master on tread stations 60–77 and the mean position
+      // of the toe ring. Deduplicate material and UV splits first.
+      const data={L:{low:Infinity,heel:Infinity,tip:Infinity},R:{low:Infinity,heel:Infinity,tip:Infinity}};
+      const v=v3(),ring={L:new Map(),R:new Map()};
+      for(const {o,name} of groundMeshes){
+        const side=data[name.slice(-1)];
+        const attr=o.geometry.attributes.position;
+        const {min,max}=o.geometry.boundingBox;
+        for(let i=0;i<attr.count;++i){
+          o.getVertexPosition(i,v).applyMatrix4(o.matrixWorld);
+          side.low=Math.min(side.low,v.y);
+          const u=(attr.getZ(i)-min.z)/(max.z-min.z);
+          if(u<.147&&u>.003)side.heel=Math.min(side.heel,v.y);
+          if(u>.9999)ring[name.slice(-1)].set([attr.getX(i),attr.getY(i),attr.getZ(i)].join(','),v.y);
+        }
+      }
+      for(const s of ['L','R']){
+        const points=Array.from(ring[s].values());
+        data[s].tip=points.reduce((sum,val)=>sum+val,0)/points.length;
+      }
+      return data;
+    }
+    let standing;
+    function bootPose(){
+      const degrees=Math.round(angleLimit[footMode]*Number($('#flex').value)/100);
+      restoreBoots();
+      const pin=joints.get('footR').getWorldPosition(v3());
+      for(const s of ['L','R']){
+        if(footMode==='bend'){
+          // Only the lower leg is shown. Its absolute rotation at full squat
+          // is +35 degrees. Hold the ankle in place as in the Blender probe.
+          turnBone('shin'+s,35*degrees/78);
+          turnBone('foot'+s,-35*degrees/78);
+        }else if(footMode==='rise'){
+          turnBone('foot'+s,degrees);
+          turnBone('toe'+s,-degrees);
+        }else if(s===footMode[0].toUpperCase())turnBone('toe'+s,-degrees);
+      }
+      if(footMode==='bend')g.scene.position.add(pin.sub(joints.get('footR').getWorldPosition(v3())));
+      g.scene.updateMatrixWorld(true);
+      let result=soleStats();
+      if(footMode==='rise'){
+        g.scene.position.y-=Math.min(result.L.low,result.R.low);
+        g.scene.updateMatrixWorld(true);
+        result=soleStats();
+      }
+      $('#flexAngle').textContent=degrees+'°';
+      box.dataset.boot=footMode;
+      box.dataset.degrees=degrees;
+      const lift=footMode==='rise';
+      for(const s of ['L','R']){
+        const d=lift?result[s].heel-standing[s].heel:result[s].tip-standing[s].tip;
+        box.dataset['sole'+s]=Math.abs(d)<.000001?'0':(1000*d).toFixed(2);
+      }
+      $('#footMeasure').textContent=(lift?'后跟':'鞋尖')+'抬升　左 '+box.dataset.soleL+' mm　右 '+box.dataset.soleR+' mm';
+      for(const b of footPanel.querySelectorAll('[data-step]'))b.setAttribute('aria-pressed',b.dataset.step===footMode);
+      dirty=true;
+    }
+    function beginBoots(){
+      savedTime=t;
+      setPlay(false);
+      seek(0);
+      baseBones=legNames.map(key=>[joints.get(key),joints.get(key).quaternion.clone()]);
+      for(const {o} of groundMeshes)o.geometry.computeBoundingBox();
+      standing=soleStats();
+      footMode='right';
+      $('#flex').value=0;
+      bootPose();
+    }
+    function endBoots(){
+      restoreBoots();
+      baseBones=[];
+      delete box.dataset.boot;
+      delete box.dataset.degrees;
+      delete box.dataset.soleL;
+      delete box.dataset.soleR;
+      seek(savedTime);
+    }
+    if(footPanel){
+      for(const btn of footPanel.querySelectorAll('[data-step]'))btn.onclick=()=>{
+        footMode=btn.dataset.step;
+        $('#flex').value=100;
+        bootPose();
+      };
+      $('#flex').oninput=bootPose;
+      $('#plant').onclick=()=>{$('#flex').value=0;bootPose()};
+    }
     function updateMeshes(){
       for(const {o,layer,name,material,paint} of meshes){
-        o.visible=part==='all'?!coatOff||!coatNames.has(name):layer===part;
+        o.visible=part==='boots'?bootNames.has(name):part==='all'?!coatOff||!coatNames.has(name):
+          layer===part||(part==='body'&&bootNames.has(name));
         o.material=!config.painted||neutral?clay:pbr?material:paint;
       }
       box.dataset.visible=new Set(meshes.filter(m=>m.o.visible).map(m=>m.name)).size;
@@ -273,6 +390,12 @@ function init(T){
           mark.y=stature-2.36*unit;extent=3.48*unit;width=3.08*unit;
         }
       }
+      if(part==='boots'){
+        const tall=['haori','orbit'].includes(config.outfit);
+        mark.set(0,(tall?.84:.52)*unit,.30*unit);
+        extent=(tall?2.28:1.5)*unit;
+        width=1.91*unit;
+      }
       const dist=Math.max(extent,width/camera.aspect)*.5/Math.tan(camera.fov*Math.PI/360);
       controls.target.copy(mark);
       camera.position.set(dist*Math.sin(a),.019*dist,dist*Math.cos(a)).add(mark);
@@ -303,12 +426,16 @@ function init(T){
         if(loading===null)return;
       }
       loading=null;
+      const boots=newPart==='boots';
+      if(part==='boots'&&!boots)endBoots();
+      if(boots&&part!=='boots')beginBoots();
+      if(footPanel)footPanel.hidden=!boots;
       if(want){setPlay(false);seek(0)}
       if(study)study.visible=want;
       pair.hidden=!want;
-      $('#motion').hidden=want;
+      $('#motion').hidden=want||boots;
       for(const b of document.querySelectorAll('button[data-focus]'))
-        b.hidden=want||(config.simple&&!['hand','face'].includes(b.dataset.focus))||(!config.painted&&!config.sculpt&&['elbow','cuff','tips'].includes(b.dataset.focus))||(config.painted&&!coatNames.size&&b.dataset.focus==='cuff');
+        b.hidden=want||boots||(config.simple&&!['hand','face'].includes(b.dataset.focus))||(!config.painted&&!config.sculpt&&['elbow','cuff','tips'].includes(b.dataset.focus))||(config.painted&&!coatNames.size&&b.dataset.focus==='cuff');
       if(!want){
         delete box.dataset.zone;
         delete box.dataset.surface;
@@ -334,7 +461,7 @@ function init(T){
         surface(100);
         detail(zone);
       }else facing(focus==='tips'?166:focus==='elbow'?-19:focus==='cuff'?-24:
-          part==='hair'?148:part==='coat'?-24:14);
+          part==='boots'?-34:part==='hair'?148:part==='coat'?-24:14);
     }
     function seek(seconds){
       t=seconds;
@@ -379,9 +506,9 @@ function init(T){
       setPlay(false);seek((+btn.dataset.frame-1)/config.fps);
       if((btn.classList.contains('expression')||btn.dataset.frame==='17.5')&&(focus!=='face'||part!=='all'))choose('all','face');
     };
-    $('#reset').onclick=()=>{pbr=neutral=coatOff=false;setPlay(false);seek(0);choose('all')};
+    $('#reset').onclick=()=>{pbr=neutral=coatOff=false;setPlay(false);if(part==='boots')savedTime=0;seek(0);choose('all')};
     document.addEventListener('keydown',e=>{
-      if(part!=='sculpt'&&e.code==='Space'&&!e.repeat&&!e.target.closest('button,input,a')){e.preventDefault();play.click()}
+      if(part!=='sculpt'&&part!=='boots'&&e.code==='Space'&&!e.repeat&&!e.target.closest('button,input,a')){e.preventDefault();play.click()}
     });
     seek(0);
     fit();

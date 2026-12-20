@@ -194,6 +194,14 @@ def clay_blockers(info, *, constructed=False, diagnostics=False, relief=False):
                 or data.get('status')!='pass' or data.get('blockers')!=[]
                 or 'portrait' not in info or 'blink_geometry' not in info):
             issues.append('头脸曲面、眼睑和睫毛检查未通过')
+    if 'boot_form' in info or 'boot_required' in info:
+        import boot_review
+        required |= boot_review.VIEWS.keys()
+        data=info.get('boot_form')
+        issues.extend(boot_review.issues(data))
+        issues.extend(boot_review.view_issues(views,info.get('meshes')))
+        if (info.get('boot_required') is not True or 'lower_form' not in info or not boot_review.valid(data)):
+            issues.append('靴子造型、屈膝或足趾检查失败')
     if 'lower_form' in info or 'lower_required' in info:
         import lower_review
         required |= lower_review.VIEWS.keys()
@@ -321,6 +329,11 @@ def state(folder, *, parent=False):
         require('palette.json' in snap['evidence'] and report.get('rig')=='pass','Missing technical evidence')
         require({'front','side','back','hero','blink','wave'} <= set(report['views']),'Incomplete color views')
         original=read(folder/prior['folder']/'clay.json')
+        if 'boot_form' in original:
+            import boot_review
+            require('design.json' in snap['evidence'] and boot_review.valid(original['boot_form'],
+                    read(folder/'design.json')) and boot_review.COLOUR.keys()<=set(report['views'])
+                    and boot_review.exchange_ok(rig),'Missing boot views or changed toe response')
         if 'lower_form' in original:
             import lower_review
             import motion_review
@@ -378,6 +391,15 @@ def state(folder, *, parent=False):
             require(info.get('face_form_required') is True and report.get('face_form')
                     and isinstance(info.get('face_form'),dict)
                     and report['face_form']==info['face_form'].get('status'),'Missing facial volume evidence')
+        if 'boot_form' in design or 'boot_form' in report or 'boot_form' in info:
+            import boot_review
+            require(info.get('boot_required') is True and report.get('boot_form')
+                    and isinstance(info.get('boot_form'),dict)
+                    and report['boot_form']==info['boot_form'].get('status'),'Missing boot evidence')
+            if design and not boot_review.valid(info['boot_form'],design):
+                issues.append('靴子设计或姿势复核不符')
+            if report.get('rig')=='pass' and not boot_review.exchange_ok(rig):
+                issues.append('白模 GLB 足趾或脚踝对照失败')
         if 'lower_form' in design or 'lower_form' in report or 'lower_form' in info:
             import lower_review
             require(info.get('lower_required') is True and report.get('lower_form')

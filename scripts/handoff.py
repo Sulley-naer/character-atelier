@@ -37,6 +37,17 @@ def payload(meta,evidence,rig,summary):
                   ['蒙皮网格',rig['skinned_meshes']]])
     if summary['packed']:
         stats.append(['内嵌图像',summary['packed']])
+    if 'boot_form' in summary:
+        poses=summary['boot_form']['poses']
+        errors=rig['surfaces']['boots']['pose_error_m']
+        tips=[poses[key][s]['toe_mm'] for key,s in zip(('left','right'),'LR')]
+        stats.append(['双靴独立分件',poses['rest']['parts']])
+        stats.append(['鞋底接缝配对',str(poses['rest']['welt_probes'])+' 对顶点'])
+        gap=max(rig['surfaces']['boots']['seam_error_m'].values())
+        stats.append(['回读后最大接缝偏差',f'{gap*1000:.5f} mm'])
+        stats.append(['左右鞋尖抬升',f'{tips[0]:.1f} / {tips[1]:.1f} mm'])
+        stats.append(['踮脚时右跟离地',f"{poses['rise']['R']['heel_mm']:.1f} mm"])
+        stats.append(['靴子七姿势最大往返偏差',f'{max(errors.values())*1000:.4f} mm'])
     if 'lower_form' in summary:
         poses=summary['lower_form']['poses']
         if 'shapes' in summary['lower_form']:

@@ -216,6 +216,9 @@ def variant(folder, report, painted, rig, evidence):
     look = painted['outfit']
     outfit(look)
     tracks = clip(folder/'character.glb', rig, look['visible'])
+    if 'boot_form' in card:
+        import boot_review
+        require(boot_review.exchange_ok(rig),'Variant lost independent boot movement')
     if 'sleeve_form' in card:
         from sleeve_review import CHANNEL
         require((CHANNEL in tracks)==(look['state']=='on'),'Sleeve motion and jacket visibility disagree')

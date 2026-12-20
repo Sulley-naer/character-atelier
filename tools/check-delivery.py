@@ -118,6 +118,26 @@ def portable(folder,other):
             file='records/rig-report.json'
             stale('different subframes',file,changed(clone/file,
                   ['surfaces','eyelids','frame_error_m','20.5'],.00006))
+        if 'boot_form' in reopened:
+            file='records/reopened.json'
+            for case,keys,new in [
+                ('toe coupled',['left','R','toe_mm'],26),
+                ('toe inactive',['right','R','toe_mm'],0),
+                ('sole floats',['rest','L','heel_mm'],1),
+                ('lost heel lift',['rise','R','heel_mm'],.1),
+                ('boot seam',['half','welt_mm'],5),
+                ('boot inside leg',['bend','skin_hits'],1),
+                ('boot detached',['rest','joins','clasp.R'],0),
+                ('boot cuff gap',['rest','max_gap_mm'],4),
+                ('boot return drift',['return','L','peak_mm'],1)]:
+                stale(case,file,changed(clone/file,['boot_form','poses']+keys,new))
+            file='records/rig-report.json'
+            for case,keys,new in [
+                ('missing boot pose',['pose_error_m','left'],None),
+                ('changed lifted boot',['pose_error_m','rise'],.0002),
+                ('split imported welt',['seam_error_m','left'],.000001),
+                ('frozen imported toe',['toe_travel_m','R'],0)]:
+                stale(case,file,changed(clone/file,['surfaces','boots']+keys,new))
         if 'lower_form' in reopened:
             file='records/reopened.json'
             cases_lower=[

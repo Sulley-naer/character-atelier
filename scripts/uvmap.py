@@ -115,7 +115,8 @@ def sweep(obj,xyz,ids,*,fit_face=False):
     rows=obj.get('atelier_rows') if shell else len(xyz)//max(1,cols)
     if not cols or rows<2 or count*rows*cols!=len(xyz):
         raise ValueError('Unrecognized grid: '+obj.name)
-    wrapped=len(mesh.polygons)==(2*rows*cols if shell else (rows-1)*cols+2)
+    split_sole=obj.get('atelier_boot')=='sole' and len(mesh.polygons)==(rows-1)*cols+4
+    wrapped=split_sole or len(mesh.polygons)==(2*rows*cols if shell else (rows-1)*cols+2)
     cells=cols-int(not wrapped)
     expected=(2*(rows*cols-1) if shell else (rows-1)*cells)
     if not wrapped and len(mesh.polygons)!=expected:
@@ -168,6 +169,31 @@ def sweep(obj,xyz,ids,*,fit_face=False):
         # Set selvedge width from its mean thickness. Space each strip on its own.
         thick=np.linalg.norm(grid[:,:,0,:]-grid[:,:,1,:],axis=-1)
         start=4*main
+        if obj.get('atelier_boot')=='stitch':
+            # The short boot's piping is much thicker relative to its length
+            # than the tall boot's. Place all four returns beside the strips
+            # at the same texel density instead of squeezing the long edges.
+            scale=min(.91/height,.43/(width+3*thick.max()))
+            du,dv=width*scale,height*scale
+            uv[:,0]=.016+.49*layer+du*u[j]
+            uv[:,1]=.04+dv*v[i]
+            obj['atelier_chart']=[.016,.04,du,dv]
+            for k in range(4):
+                stop=start+4*(cells if k<2 else rows-1)
+                idx=slice(start,stop)
+                l=layer[idx]
+                side=k%2
+                x=.032+.49*side+du
+                if k<2:
+                    uv[idx,0]=x+l*thick[-1 if k else 0].mean()*scale
+                    uv[idx,1]=.04+du*u[j[idx]]
+                else:
+                    uv[idx,0]=x+.016+(1+l)*thick.max()*scale
+                    uv[idx,1]=.04+dv*v[i[idx]]
+                start=stop
+            if uv.max()>=1:
+                raise ValueError('Boot piping return outside chart')
+            return uv,'cut-and-sewn',6
         for k in range(2 if wrapped else 4):
             stop=start+4*(cells if k<2 else rows-1)
             idx=slice(start,stop)
@@ -221,7 +247,10 @@ def sweep(obj,xyz,ids,*,fit_face=False):
     uv[:,1]=.09+dv*v[i]
     obj['atelier_chart']=[.5-.5*du,.09,du,dv]
     for k in range(2):
-        idx=slice(4*main+k*cols,4*main+(k+1)*cols)
+        # The two materials share a chord on each sole cap. Give the two
+        # duplicate chord endpoints the same UVs to keep a single island.
+        cap_size=cols+(2 if split_sole else 0)
+        idx=slice(4*main+k*cap_size,4*main+(k+1)*cap_size)
         angle=2*pi*j[idx]/cols
         uv[idx,0]=.052+k*.09+.033*np.cos(angle)
         uv[idx,1]=.045+.033*np.sin(angle)

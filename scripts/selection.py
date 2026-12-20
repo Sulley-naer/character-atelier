@@ -95,6 +95,10 @@ def check_delta(folder,parent,report,look,change):
         _,previous=snapshots(parent.folder,parent.latest['operation'])
         require(before==previous,'Inventory differs from the selected parent')
     tracks=motion_review.clip(folder/'character.glb',read(folder/'rig-report.json'),look['visible'])
+    if 'boot_form' in parent.card:
+        import boot_review
+        require(boot_review.exchange_ok(read(folder/'rig-report.json')),
+                'Edited variant lost the approved boot motion')
     if 'lower_form' in parent.card:
         import lower_review
         lower=read(parent.clay/'clay.json')['lower_form']

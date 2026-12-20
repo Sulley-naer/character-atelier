@@ -43,7 +43,7 @@ def audit(objects, template):
         if issues:
             findings[ob.name]=issues
             for k in issues:
-                if k!='boundary' or ob.get('atelier_role') or ob.name in ('SM_Trousers','SM_Face'):
+                if k!='boundary' or ob.get('atelier_role') or ob.get('atelier_boot') or ob.name in ('SM_Trousers','SM_Face'):
                     blockers.append([ob.name,k])
     if template:
         rig=next((o for o in bpy.context.scene.objects if o.type=='ARMATURE'),None)

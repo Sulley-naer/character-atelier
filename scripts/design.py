@@ -61,6 +61,12 @@ FACE_FORM = {
 }
 
 
+BOOT_FORM = {
+    'toe': (.83, 1.17), 'instep': (.87, 1.13),
+    'shaft': (.86, 1.09), 'welt': (.74, 1.28)
+}
+
+
 SKIRT_FORM = {
     'release': (.72, 1.28), 'bias': (-1., 1.),
     'swell': (.72, 1.28), 'drop': (.58, 1.35)
@@ -167,12 +173,15 @@ def validate(card, folder=Path('.')):
         earrings=('drop','stud','none'),blush=('lines','none'),
         pin=('left','right','none'),expression=CHOICES['expression'])
     scales=SCALES if not anime else dict(heads=(6.8,8.0),height_cm=(150,195),width_scale=(.93,1.10),eye_scale=(.9,1.06))
-    check_fields(card, [*choices,*(['identity','sculpt','physique','mark','construction','relief','silhouette','portrait','face_form','blink_mode','bob_layers','hand_form','sleeve_form','lower_form'] if anime else []),'name','request','inferred','palette',*scales,'references','style'], 'design')
+    check_fields(card, [*choices,*(['identity','sculpt','physique','mark','construction','relief','silhouette','portrait','face_form','blink_mode','bob_layers','hand_form','sleeve_form','lower_form','boot_form'] if anime else []),'name','request','inferred','palette',*scales,'references','style'], 'design')
     result = {k:note(card.get(k),k) for k in ('name','request','inferred')}
     require(len(result['name'].encode()) <= 36, 'Use a short character name')
     result["style"]=style
     if anime:
         result['identity']=identity(card.get('identity',{}))
+        if 'boot_form' in card:
+            result['boot_form']=detail('boot_form',card['boot_form'],BOOT_FORM)
+            card={'lower_form':{},**card}
         if 'lower_form' in card:
             skirt=card.get('outfit','orbit') in ('orbit','haori')
             result['lower_form']=detail('lower_form',card['lower_form'],SKIRT_FORM if skirt else TROUSER_FORM)

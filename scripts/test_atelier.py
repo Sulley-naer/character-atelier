@@ -1275,6 +1275,60 @@ class ReviewTest(unittest.TestCase):
             viewer.build(folder)
         self.assertFalse((folder/'viewer.html').exists())
 
+    def test_colour_preview_needs_its_own_evidence(self):
+        import viewer
+        with self.assertRaisesRegex(ValueError,'developed'):
+            viewer.developed(self.make_viewer_fixture())
+
+    def test_colour_preview_uses_the_reviewed_model_without_selecting_it(self):
+        import base64,re,struct,viewer
+        q=self.q
+        parent=self.folder
+        clay=q.read(parent/'clay.json')
+        clay['views']['face'].update(ortho_scale=.3,target=[0,0,1.45])
+        (parent/'clay.json').write_text(json.dumps(clay),'utf8')
+        (parent/'quality.json').unlink()
+        q.start(parent,parent/'character.blend',q.read(parent/'report.json'))
+        self.shape()
+        prior=dict(folder='../白模',head=q.state(parent)['head'])
+        d=self.root/'上色样例'
+        d.mkdir()
+        src=d/'character.blend'
+        src.write_bytes(b'painted fixture')
+        glb=d/'character.glb'
+        doc=json.dumps(dict(buffers=[dict(byteLength=4)],meshes=[{}],
+                            nodes=[dict(name='Geo_SM_Face',mesh=0)])).encode()
+        doc+=b' '*(-len(doc)%4)
+        glb.write_bytes(struct.pack('<4sIII4s',b'glTF',2,len(doc)+32,len(doc),b'JSON')+
+                        doc+struct.pack('<I4sI',4,b'BIN\0',0))
+        q.write(d/'rig-report.json',dict(status='pass',blend_sha256=q.digest(src),frames=49,
+                                         glb_sha256=q.digest(glb),fps=24))
+        q.write(d/'design.json',dict(style='anime',name='Test',heads=7,height_cm=166,
+                                     hair='long',outfit='orbit',construction={}))
+        q.write(d/'palette.json',{})
+        report=dict(views=['front','side','back','hero','blink','wave'],rig='pass',
+                    source_sha256=q.digest(parent/'character.blend'))
+        for name in report['views']:
+            (d/(name+'.png')).write_bytes(name.encode())
+        q.write(d/'report.json',report)
+        q.start(d,src,report,prior)
+        viewer.developed(d)
+        page=(d/'viewer.html').read_text('utf8')
+        meta=json.loads(re.search(r'id="config">(.*?)</script>',page).group(1))
+        self.assertEqual(meta['expected'],['SM_Face'])
+        self.assertTrue(meta['painted'])
+        self.assertEqual(meta['coat'],[])
+        self.assertFalse(meta['expressions'])
+        self.assertEqual(q.state(d)['pending'],'surface')
+        payload=re.search(r'id="asset">(.*?)</script>',page).group(1)
+        self.assertEqual(base64.b64decode(payload,validate=True),glb.read_bytes())
+        with self.assertRaises(FileExistsError):
+            viewer.developed(d)
+        glb.write_bytes(b'changed')
+        with self.assertRaisesRegex(ValueError,'Evidence changed'):
+            viewer.developed(d,d/'invalid.html')
+        self.assertFalse((d/'invalid.html').exists())
+
     def test_orthographic_target_depth(self):
         from gallery import framing
         f=dict(angle=0,frame=1,ortho_scale=2.,target=[0,-.4,1])

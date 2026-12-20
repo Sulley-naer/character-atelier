@@ -95,6 +95,10 @@ def check(glb,folder=None):
         raise ValueError('Invalid source frame range')
     import json
     eyes=json.loads(scene.get('design','{}')).get('blink_mode')=='occlusion'
+    boots='boot_form' in json.loads(scene.get('design','{}'))
+    if boots:
+        import boot_review
+        boots_source=boot_review.samples(scene,objects,first)
     if eyes:
         original=eye_samples(objects,first)
     # Retain a single full-body frame in RAM. The temporary buffer lives in the job
@@ -134,6 +138,10 @@ def check(glb,folder=None):
             raise ValueError('Unexpected coordinate cache length')
     passed = peak <= POSITION_EPS and weighted == len(fingers)
     detail={}
+    if boots:
+        boots_imported=boot_review.samples(bpy.context.scene,imported,start)
+        detail['boots']=boot_review.compare(boots_source,boots_imported,distance)
+        passed=passed and boot_review.exchange_ok(dict(surfaces=detail))
     if eyes:
         result=eye_samples(imported,start)
         deltas={when:max(distance(pts,result[when][name]) for name,pts in row.items())

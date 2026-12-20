@@ -182,6 +182,8 @@ def clay_job(src, design=None):
                 geometry=info['geometry']['status'])
     if 'face_form' in info:
         report['face_form']=info['face_form']['status']
+    if 'boot_form' in info:
+        report['boot_form']=info['boot_form']['status']
     if 'lower_form' in info:
         report['lower_form']=info['lower_form']['status']
     if 'sleeve_form' in info:
@@ -246,6 +248,9 @@ def develop(folder, approved_src, head):
         if design.get('blink_mode')=='occlusion':
             import occlusion_review
             views.extend(occlusion_review.COLOUR)
+        if 'boot_form' in design:
+            import boot_review
+            views.extend(boot_review.COLOUR)
         if 'lower_form' in design:
             import lower_review
             views.extend(lower_review.COLOUR)
@@ -283,6 +288,9 @@ def develop(folder, approved_src, head):
                 delivery='pending',scope='material and exchange candidates',surface=finish)
     write(root/'report.json',report)
     quality.start(root,src,report,dict(folder=quality.label(folder,root),head=head))
+    if 'boot_form' in design:
+        import viewer
+        viewer.developed(root)
     import gallery
     gallery.build([root],root/'review.html')
     print('Candidate only. Surface, rig and final review pending:',root/'quality.json')
@@ -655,6 +663,13 @@ def package_check(folder):
             if recovery:
                 need(recovery['images']==sorted(final['images'].values()),'Packed recovery images changed')
                 summary['recovery']=recovery
+            if 'boot_form' in final:
+                import boot_review
+                boots=final['boot_form']
+                need(boots==initial.get('boot_form') and (not recovery or check.get('boot_form')==boots),
+                     'Footwear response changed since white review')
+                need(boot_review.exchange_ok(rig),'Footwear or toe movement changed in GLB')
+                summary['boot_form']=boots
             if 'lower_form' in final:
                 import lower_review
                 lower=final['lower_form']
