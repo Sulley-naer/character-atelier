@@ -15,6 +15,10 @@ LABELS = {
     'face':('正脸','核对眼距、眉弓、鼻翼、唇线、脸宽和标志性特征。'),
     'cheek':('斜侧脸','看远侧眼睛的遮挡，核对鬓发与下颌。'),
     'profile':('侧脸','沿鼻梁、嘴唇到下巴检查轮廓，注意眼睑和刘海。'),
+    'toon_front':('试渲 · 全身','同机位比较剪影和线条。临时明暗与描边，不代表最终材质。'),
+    'toon_face':('试渲 · 正脸','看鼻影、额发下缘、眼睑和下颌的明暗分区。'),
+    'toon_cheek':('试渲 · 斜侧','看脸颊阴影、远侧眼睛和鬓发遮挡。'),
+    'toon_profile':('试渲 · 侧脸','比较鼻尖、唇线、下巴与头发轮廓。'),
     'temple':('鬓角与发夹','确认发夹固定端靠近主发束，月牙、链坠和耳饰的轮廓可读。无发夹时看鬓角与耳侧。'),
     'skin_form':('独立脸部曲面','隐藏发束、描线和眼片，检查额头、眉弓、颧颊与下巴的面转折。'),
     'skin_profile':('鼻唇侧影','仅看皮肤轮廓。复查鼻尖、鼻底、上唇到下唇和颏部的过渡。'),
@@ -160,6 +164,9 @@ def entry(folder, base):
     for key,name in [('shoulder_joints_cm','肩距'),('hip_height_cm','髋高'),('arm_length_cm','臂长')]:
         if key in traits:
             metrics.append(f'{name} {traits[key]:.1f} cm')
+    if status.get('art'):
+        from art_direction import NAMES
+        metrics.append(NAMES[status['art']['route']]+' · '+status['art']['target'])
     phase=status['rejected'] or status['pending']
     title=quality.STAGES[phase][0] if phase else ''
     review=('退回 · ' if status['rejected'] else '待审 · ')+title if title else (
@@ -273,7 +280,7 @@ $('#title').textContent=data.entries[0].clay?'白模审阅':'材质候选审阅'
 $('#flow').textContent=data.stages.join('　/　');
 for(const [url,title] of data.related)add($('#related'),'a',title).href=url;
 if(data.entries.length===4)$('#grid').classList.add('four');
-let view=keys.includes(location.hash.slice(1))?location.hash.slice(1):keys[0], zoom=0;
+let view=keys.includes(location.hash.slice(1))?location.hash.slice(1):(keys.includes('front')?'front':keys[0]), zoom=0;
 const dlg=$('dialog'), large=$('dialog img');
 dlg.onclick=()=>dlg.close();
 const cards=data.entries.map((rec,i)=>{
@@ -337,7 +344,14 @@ if(cards.length>1){
  b.onclick=()=>{togglePair(false);for(const x of $('#select').children)x.setAttribute('aria-pressed',x===b);
  $('#grid').classList.toggle('single',i>0);cards.forEach((c,j)=>c.el.hidden=i>0&&j!==i-1)}});
 }
+const switchLook=add($('#select').parentElement,'button');
+switchLook.hidden=true;
 function show(key){
+ const preview=key.startsWith('toon_');
+ const peer=preview?key.slice(5):'toon_'+key;
+ switchLook.hidden=!keys.includes(peer);
+ switchLook.textContent=preview?'对照同角度白模':'同角度看明暗与描边';
+ switchLook.onclick=()=>show(peer);
  view=key;for(const b of $('nav').children)b.setAttribute('aria-pressed',b.dataset.view===key);
  $('#tip').textContent=data.views[key][1];
  cards.forEach(({img,rec})=>{img.src=rec.views[key];img.alt=rec.name+' · '+data.views[key][0]});

@@ -6,6 +6,7 @@ import os
 import re
 import unicodedata
 import intent
+import art_direction
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -143,7 +144,7 @@ def observations(basis, checks, expected, *, strict):
                 'Expected '+key+'=pass:<actual observation>. Failed or untested checks block approval.')
 
 
-def validate_decision(stage, decision, basis, checks, *, strict=False, assessment=None):
+def validate_decision(stage, decision, basis, checks, *, strict=False, assessment=None, art=None, views=()):
     require(isinstance(basis,str) and basis.strip(),'Give the reason or authorization')
     require(decision in DECISIONS,'Unknown decision')
     if decision == 'rejected':
@@ -158,11 +159,17 @@ def validate_decision(stage, decision, basis, checks, *, strict=False, assessmen
         expected={**expected,**extra}
         observations(basis,checks,expected,strict=True)
         intent.validate_matches(goal,checks,assessment['views'],resolved,expected)
+        art_direction.validate(goal.get('art'),stage,checks,assessment['views'],resolved)
         return
     require(decision!='assessed','Assessment requires a new-character goal')
     if stage in ('form','final'):
         require(decision in ('confirmed','delegated'),'Requires user selection or explicit delegation')
-    observations(basis,checks,expected,strict=strict)
+    if art is not None:
+        if stage!='final':
+            require(decision=='checked','中间阶段由制作者按画风实测，不能用用户确认代替。')
+        expected={**expected,**art_direction.checks(art,stage)}
+        art_direction.validate(art,stage,checks,views,resolved)
+    observations(basis,checks,expected,strict=strict or art is not None)
 
 
 def validate_physical_evidence(folder,row,source_hash):
@@ -564,6 +571,12 @@ def state(folder, *, parent=False):
                 require(intent.valid_goal(goal),
                         'Incomplete modelling criteria')
                 assessment=dict(goal=goal,views=report['views'])
+                if goal.get('art',{}).get('route')=='cel':
+                    issues.extend(art_direction.preview_issues(info))
+                    probes=[snap['evidence'].get(k+'.png') for k in art_direction.PREVIEWS]
+                    neutral={snap['evidence'].get(k+'.png') for k in art_direction.PREVIEWS.values()}
+                    if len(set(probes))!=len(probes) or set(probes)&neutral:
+                        issues.append('三渲二检查图缺失或与白模、其他角度重复')
                 if goal['profile'] in ('game','motion'):
                     if (report.get('rig')!='pass' or rig.get('frames')!=49 or
                             any(report.get(k)!='pass' for k in ('wave','blink','restored'))):
@@ -574,6 +587,10 @@ def state(folder, *, parent=False):
         can_develop = not example and info['deferred'] and info['atelier'] and not info.get('collection')
         reviews = {}
         stages = ORDER[:3]
+    if prior:
+        assessment=p.get('assessment')
+    art=assessment['goal'].get('art') if assessment else None
+    notes=p['art_notes'] if prior else []
     head = digest(manifest)
     rejected, pending = None, None
     for stage in stages:
@@ -589,7 +606,9 @@ def state(folder, *, parent=False):
         expected_assessment=assessment if stage=='form' else None
         require(row.get('assessment')==expected_assessment,'Criteria or review views changed')
         require(not example or row['decision']=='rejected','示例预览不可作为用户白模放行。')
-        validate_decision(stage,row['decision'],row['basis'],row['checks'],strict=strict,assessment=expected_assessment)
+        require(row.get('art')==art,'本阶段记录与白模确定的画风不同')
+        validate_decision(stage,row['decision'],row['basis'],row['checks'],strict=strict,assessment=expected_assessment,
+                          art=art,views=report['views'])
         if strict:
             verify_authority(folder,row,stage,snap['evidence'][snap['source']])
         if row.get('attachments'):
@@ -599,15 +618,16 @@ def state(folder, *, parent=False):
             rejected = stage
         else:
             require(ready,'Missing review renders or failed geometry audit')
+            notes=art_direction.review_notes(notes,art,row['checks'])
         reviews[stage] = row['decision']
         head = digest(path)
     valid = not pending and not rejected and ready
     next_checks=STAGES[pending][1].copy() if pending else {}
     if pending=='form' and assessment:
         next_checks.update(intent.checks(assessment['goal']))
-    if prior:
-        assessment=p.get('assessment')
-    return dict(source=str(source.resolve()),source_sha256=snap['evidence'][snap['source']],head=head,
+    elif pending and art:
+        next_checks.update(art_direction.checks(art,pending))
+    return dict(art=art,art_notes=notes,review_views=report['views'],source=str(source.resolve()),source_sha256=snap['evidence'][snap['source']],head=head,
                 reviews=reviews,rejected=rejected,pending=pending,evidence_ready=ready,blockers=issues,
                 next_checks={} if example else next_checks,assessment=assessment,example_only=example,
                 required_decision='assessed' if assessment and pending=='form' else None,
@@ -623,12 +643,17 @@ def record(folder,stage,decision,basis,checks,attachments=(),*,authority=None):
     require(stage in STAGES and stage==current['pending'],'Stage blocked, already decided or out of order')
     require(not current['example_only'] or decision=='rejected','示例预览不可作为用户白模放行。')
     assessment=current['assessment'] if stage=='form' else None
-    validate_decision(stage,decision,basis,checks,strict=True,assessment=assessment)
+    validate_decision(stage,decision,basis,checks,strict=True,assessment=assessment,
+                      art=current["art"],views=current["review_views"])
+    if decision!='rejected':
+        art_direction.review_notes(current['art_notes'],current['art'],checks)
     require(current['evidence_ready'] or decision=='rejected', ' / '.join(current['blockers']))
     row = dict(stage=stage,review_protocol=2,previous=current['head'],decision=decision,basis=basis,checks=checks,
                attachments=fingerprint(folder,attachments),utc=datetime.now(timezone.utc).isoformat())
     if assessment is not None:
         row['assessment']=assessment
+    if current['art']:
+        row['art']=current['art']
     validate_physical_evidence(folder,row,current['source_sha256'])
     bind_authority(folder,row,authority)
     verify_authority(folder,row,stage,current['source_sha256'])

@@ -6,6 +6,7 @@ import sys
 import tempfile
 import unittest
 
+import art_direction as art
 import delivery
 import handoff
 import intent
@@ -23,13 +24,14 @@ def cli(script,*args):
 
 
 def goal():
-    return dict(purpose='近景肖像展示',standard='侧脸下颌和发髻要像参考图',
+    return dict(art=dict(route='soft',target='柔和的脸颊渐变和发梢轮廓'),purpose='近景肖像展示',standard='侧脸下颌和发髻要像参考图',
                 criteria=['双髻高出头顶','下颌转折柔和'],basis='本地假数据记录 1')
 
 
 def assessment(*refs):
     model=goal()
     del model['basis']
+    del model['art']  # Already-built 1.8.4 masters remain reviewable.
     model.update(request_id='fixture-1',profile='portrait',from_image=bool(refs),reference_views=list(refs))
     return model
 
@@ -56,9 +58,9 @@ class IntakeTests(unittest.TestCase):
         self.assertEqual(intent.route('帮忙看看'),'unsure')
 
     def test_only_ask_missing_questions(self):
-        self.assertEqual(intent.inspect({})['questions'],[intent.PURPOSE,intent.STANDARD])
-        self.assertEqual(intent.questions(dict(purpose='游戏主角')),[intent.STANDARD])
-        self.assertEqual(intent.questions(dict(standard='脸和原画一样')),[intent.PURPOSE])
+        self.assertEqual(intent.inspect({})['questions'],[intent.PURPOSE,intent.STANDARD,art.QUESTION])
+        self.assertEqual(intent.questions(dict(purpose='游戏主角')),[intent.STANDARD,art.QUESTION])
+        self.assertEqual(intent.questions(dict(standard='脸和原画一样')),[intent.PURPOSE,art.QUESTION])
         self.assertFalse(intent.inspect(goal())['questions'])
         for bad in [None,12,{},'待确认','3Ａ','AAA','你看着办','好看就行','高精度','未提供']:
             self.assertFalse(intent.specific(bad),bad)
@@ -84,7 +86,7 @@ class IntakeTests(unittest.TestCase):
         self.assertEqual(json.loads(initial.stdout)['intake']['next_action'],'ask_user')
         before=q.digest(task)
         self.assertEqual(json.loads(cli('brief.py','--status',task).stdout)['questions'],
-                         [intent.PURPOSE,intent.STANDARD])
+                         [intent.PURPOSE,intent.STANDARD,art.QUESTION])
         self.assertEqual(q.digest(task),before)
         old=cli('brief.py','--request','只改左袖反光')
         self.assertIsNone(json.loads(old.stdout)['intake'])
@@ -104,7 +106,9 @@ class IntakeTests(unittest.TestCase):
         task=self.root/'complete.json'
         args=['--mode','new','--request','按图做个人','--new',task]
         for key,value in goal().items():
-            if key=='criteria':
+            if key=='art':
+                args+=['--art',value['route'],'--look',value['target']]
+            elif key=='criteria':
                 for item in value:
                     args+=['--criterion',item]
             else:

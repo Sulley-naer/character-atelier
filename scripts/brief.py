@@ -4,6 +4,7 @@ from pathlib import Path
 from datetime import datetime, timezone
 from copy import deepcopy
 import intent
+import art_direction as art
 
 DB=json.loads((Path(__file__).resolve().parents[1]/'references'/'rules.json').read_text(encoding='utf8'))
 RULE={item['id']:item for group in DB['groups'] for item in group['items']}
@@ -12,6 +13,7 @@ SIGNALS=[
 ('截图|录屏|只有视频|渲染图','A06 F01 H08 I08'),
 ('(?<![贴纹])图(?!案)|立绘|原画|照片|参考','A02 C14 G01 J03'),
 ('角色|人物|女孩|男孩|少女|从零|新建|想做|设计','A01 B01 C01 C03'),
+('三渲二|赛璐璐|手办感|卡通渲染|插画感|画风|二次元','C03 E19'),
 ('白模|灰模|造型|精雕|高精度|高质量|精细|转面','C04 C08 C11 D04 G01 H06 I08'),
 ('已有|旧版|旧人|旧模型|模型|改|工程|blend|glb|fbx|vrm','A04 F01 H06'),
 ('套装|换装|换.{0,4}(衣服|外套)|新外套|能脱|脱下|穿上','D02 D03 D17 F12 F13 G04 K01 K02 A05'),
@@ -118,6 +120,8 @@ def cli():
     parser.add_argument('--request',help='User words in Chinese')
     parser.add_argument('--new',type=Path,help='Write a new draft JSON, never overwrite')
     parser.add_argument('--mode',choices=['new','existing','unsure'],help='Route a task after reading the conversation')
+    parser.add_argument('--art',choices=tuple(art.NAMES),help='Agreed art direction, independent of proportions')
+    parser.add_argument('--look',help='Visible traits of the chosen art direction')
     parser.add_argument('--purpose',help='Where and how will the character be seen or used?')
     parser.add_argument('--standard',help='Quality priority agreed with the user')
     parser.add_argument('--basis',help='User statement or project decision supporting both answers')
@@ -126,7 +130,7 @@ def cli():
     parser.add_argument('--status',type=Path,help='Read an existing task without starting Blender')
     args=parser.parse_args()
     if args.status:
-        if args.request or args.new or args.terms or args.mode or args.purpose or args.standard or args.basis or args.criterion or args.from_image:
+        if args.request or args.new or args.terms or args.mode or args.art or args.look or args.purpose or args.standard or args.basis or args.criterion or args.from_image:
             parser.error('--status only reads an existing task')
         try:
             task=json.loads(args.status.read_text(encoding='utf-8-sig'))
@@ -144,9 +148,11 @@ def cli():
         except (OSError,ValueError) as error:
             parser.error(str(error))
     mode=args.mode or intent.route(args.request or '')
-    if (args.purpose or args.standard or args.criterion or args.basis or args.from_image) and (not args.request or mode!='new'):
+    if (args.art or args.look or args.purpose or args.standard or args.criterion or args.basis or args.from_image) and (not args.request or mode!='new'):
         parser.error('Provide --request and --mode new for new-character goals')
     goal=dict(purpose=args.purpose,standard=args.standard,basis=args.basis,criteria=args.criterion)
+    if mode=='new':
+        goal['art']=dict(route=args.art,target=args.look)
     intake=intent.inspect(goal) if mode=='new' else None
     candidates=suggest(args.request) if args.request else []
     ids=candidates[:12]

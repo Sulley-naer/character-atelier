@@ -342,6 +342,15 @@ def review(cfg, folder):
         shot(name,center,angle,scale)
     for name, angle in [('face',0),('cheek',45),('profile',90)]:
         shot(name,fc,angle,face_scale)
+    if cfg.get('cel_preview'):
+        from toon_preview import diagnostic
+        from art_direction import PREVIEWS
+        with diagnostic(S):
+            for name,base in PREVIEWS.items():
+                original=report['views'][base]
+                shot(name,center if base=='front' else fc,original['angle'],scale if base=='front' else face_scale)
+                report['views'][name]['preview']='cel-v1'
+        report['notes'].append('Temporary two-tone and silhouette diagnostic only. No game shader or colour approval.')
     if inspection:
         unit=fs.z
         top=fc.z+.54*unit

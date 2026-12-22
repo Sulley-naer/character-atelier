@@ -1,4 +1,4 @@
-# 本地执行与复核 · v1.8.4
+# 本地执行与复核 · v1.9.0
 
 用 `python -B -X utf8 scripts/atelier.py --version` 检查正在调用的版本。
 
@@ -10,17 +10,34 @@
 
 ```powershell
 python -B -X utf8 scripts/brief.py --mode new --request "做一个双丸子头的领航员"
-python -B -X utf8 scripts/brief.py --mode new --request "做一个双丸子头的领航员" --purpose "第三人称游戏角色" --standard "背面也能认出双丸子头，挥手时能看清脸" --basis "本地回归示例，限测试" --criterion "背面两个发髻的外轮廓分开" --criterion "挥手时掌心不遮住眼睛" --new ../task.json
+python -B -X utf8 scripts/brief.py --mode new --request "做一个双丸子头的领航员" --purpose "第三人称游戏角色" --art cel --look "刘海大块分明，发髻外缘有细描线" --standard "背面也能认出双丸子头，挥手时能看清脸" --basis "本地回归示例，限测试" --criterion "背面两个发髻的外轮廓分开" --criterion "挥手时掌心不遮住眼睛" --new ../task.json
 python -B -X utf8 scripts/brief.py --status ../task.json
-python -B -X utf8 scripts/atelier.py create --task ../task.json references/sora.json --size 320 --samples 4 --out ../sora-test
+python -B -X utf8 scripts/atelier.py create --task ../task.json references/sora.json --size 320 --samples 4 --diagnostics --out ../sora-test
 python -B -X utf8 scripts/quality.py status ../sora-test
 ```
 
 - `--mode new` 用于新建。`--mode existing` 用于已有工程的修改或诊断。未指定模式时只给关键词提示，含义不清先确认路线。`--status` 只读既有记录。新建先看 `intake.next_action`，读取已有记录时看顶层 `next_action`。
-- `ask_user` 时把已知答案填好，合并问剩余的 `questions`，先等回答。`prepare_checks` 时由制作者整理用途和效果的已定出处 `basis`、至少两项各自可观察的 `criteria`，不再向用户索要技术参数。`make_clay` 时才开始建模。任务中的私密原话和依据留在本地记录中。用途、标准和观察项会写入工程和交付记录，请用可交付的简要描述。
+- `ask_user` 时把已知答案填好，合并问剩余的 `questions`，先等回答。`prepare_checks` 时由制作者整理用途、画风和效果的已定出处 `basis`、至少两项各自可观察的 `criteria`，不再向用户索要技术参数。`make_clay` 时才开始建模。任务中的私密原话和依据留在本地记录中。用途、画风、标准和观察项会写入工程和交付记录，请用可交付的简要描述。
 - 有原图加 `--from-image`，把文件和观察写入设计卡 `references`。文件相对设计卡定位，图会打包进工程。正面只有一张就写一张，不用推断的背面冒充原图。`rebuild.json` 不带原图，按图重建要重新关联原图。旧角色请用 `clay` 复查手改副本，避免用旧卡重建。
 - 每个角色使用独立任务，下文的 `../task.json` 替换成对应路径。`--example` 与 `--task` 互斥，只供内置卡预览或无渲染开发自测。示例即使有图也不能通过 form。旧工程不追填新建记录。
-- 白模迭代时在任务 `clay_iterations` 逐版记录同机位图、偏差、改动和复测结果。`direction_feedback` 只记用户对该版是否有进步的原话及版本。撤回、改变用途或质量目标后保留旧记录，按新目标另建任务并重测。预览不改变验收状态。
+- 白模迭代时在任务 `clay_iterations` 逐版记录同机位图、偏差、改动和复测结果。`direction_feedback` 只记用户对该版是否有进步的原话及版本。撤回、改变用途、画风或质量目标后保留旧记录，按新目标另建任务并重测。预览不改变验收状态。
+
+### 画风记录与同机位试渲
+
+`--art` 填 `cel` 三渲二、`soft` 柔光插画、`figure` 手办质感或 `custom` 其他明确效果。`--look` 由制作者从已定风格提取可见特征，至少六个有效字符。`model_goal.art` 记录 `route` 和 `target`。不把头身、制作精度、已有卡片或“日系”当作光照风格。旧任务用于发起一次新建时需补齐画风，既有母版保留原审阅方式。已有模型只改一个部位时按原风格和保护范围核对，不要求重做新建问答。
+
+| 新建阶段 | 画风复核举例，以实际的 `next_checks` 为准 |
+| --- | --- |
+| form | 三渲二比较中性图与分区阴影，柔光看转折，手办看厚度，自定义按指定图核对 |
+| sculpt | 修正造成脸部脏影的小起伏，或保持约定的手办倒角与发梢间隙 |
+| topology | 检查接缝、法线、变形后的亮带或外轮廓 |
+| surface | 检查各部位颜色与反光、线宽或渐变。缺正式材质时不冒充终版 |
+| rig | 看实际动作和回位，排查转头跳影、穿线、光泽突变 |
+| final | 在约定镜头及目标环境复查，按需附构建、帧序列和性能记录 |
+
+选择 `cel` 的 `create` 和重开母版的 `clay` 会用同一帧、角度、目标点和正交比例多渲染四张图。`front/face/cheek/profile` 与同名的 `toon_` 前缀视图配对。用 `python -B -X utf8 scripts/gallery.py ../sora-test --out ../sora-test/compare.html` 生成审阅页，点“同角度看明暗与描边”检查差异。保留白模版和试渲版，观察两版都存在的偏差。先排查采样、法线或光向造成的假象，再决定是否改形。缺图、无渲染或缺 Freestyle 支持时不能放行三渲二白模。
+
+试渲在独立 Blender 进程临时覆盖材质，按法线与固定方向的夹角分两档亮度，Freestyle 画边线，至少 16 采样。它没有角色分区、真实投影或引擎描边。`develop` 的内置配色也不提供终版三渲二。实际约定含终版或引擎时按[材质与引擎交接](../docs/material-engine-handoff.md)继续，缺效果或目标环境证据就保持待验。
 
 ## 1.8 的视线、掌弓与衣褶
 
@@ -58,6 +75,14 @@ python -X utf8 scripts/quality.py status ../review/kaito09
 4. 转台内嵌诊断 GLB 和本地运行文件。外部链接使用相对路径，移动时保留审阅目录。页面不会写入批准记录。若需另存页面，执行 `python -X utf8 scripts/viewer.py ../review/nagi09 --out ../review/nagi-turn.html`。现有文件、证据变化、无诊断或无渲染时拒绝生成。
 
 ### 六个阶段的证据
+
+有 `art` 的任务，六阶段与后续 `select` 选择都在原有检查之外加一条 `--check "art_路线=pass:视图名|本版画面观察"`，用 `next_checks` 中的真实键和本版 `review_views`。各阶段不能复用之前的画风观察。中间四阶段只能由制作者 `checked` 后推进。三渲二 form 的 `art_cel` 引用 `toon_front` 或 `toon_profile`，另加 `toon_shadow` 引用 `toon_face` 或 `toon_cheek`。例子仅说明输入格式，实际观察需另写。
+
+```text
+--check "art_cel=pass:toon_profile|侧脸下唇到下巴的外线连续，和发梢分开"
+--check "toon_shadow=pass:toon_cheek|脸颊暗面止于鼻翼外侧，未切过远侧眼睛"
+```
+
 
 | 阶段 | 必须写的检查项 | 暂停或回退条件 |
 | --- | --- | --- |
@@ -574,6 +599,8 @@ python -X utf8 scripts/atelier.py undo-finish ../ruri-mixed/candidate.blend --ch
 python -X utf8 scripts/quality.py status ../ruri-motion
 python -X utf8 scripts/quality.py select ../ruri-motion --decision delegated --basis "$授权依据" --authority "$授权文件" --check "match=pass:$画面观察" --check "protected=pass:$保留项与限制"
 ```
+
+这条命令演示没有画风记录的旧母版。若 status 列出 `art_*`，同一次 select 还须追加相应画风观察。
 
 例中的四个变量需填真实的授权依据、授权文件路径和检查结果。只有用户明确选中该版才可写 `confirmed`。受托代选写 `delegated`，没有选择就保留待审。退回时填写 `--decision rejected --basis "具体原因"`。新版会记录来源目录，旧版可以给 `--parent` 指明上一版审阅目录。复用或撤销时还要保留已选的局改目录，必要时用 `--change` 指明。仅复核原始可控属性，不能把整份过时工程写回现版。选择依据保存在 `selection.json`，再次查询用 `quality.py status`。先前生成的图册只反映生成时的选择。
 

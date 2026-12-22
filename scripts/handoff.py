@@ -30,6 +30,10 @@ def payload(meta,evidence,rig,summary):
             name+=' · '+step['target']
         rows.append([name,record])
     stats=[]
+    art=evidence['stages']['form'].get('art')
+    if art:
+        from art_direction import NAMES
+        stats.append(['目标画风',NAMES[art['route']]+' · '+art['target']])
     if meta['measurements']:
         m=meta['measurements']
         stats.extend([['身高',f"{m['height_cm']:g} cm"],['头身比',f"{m['heads']:.2f}"]])

@@ -1,5 +1,5 @@
 interface:
   display_name: "角色制作工坊"
-  short_description: "新建日系角色时先弄清用途和效果，按参考图反复修白模，也可检查和局改已有模型"
-  default_prompt: "请用 $character-atelier 帮我制作或修改一个角色。先弄清用途和最在意的效果，再自主检查和改进白模。"
+  short_description: "新建日系角色时先弄清用途、画风和效果，按参考图反复修白模，也可检查和局改已有模型"
+  default_prompt: "请用 $character-atelier 帮我制作或修改一个角色。新建时只补问用途、画风和最在意的效果。自主对照参考迭代白模，每阶段按既定画风复核。局改保留其他部位。"
   brand_color: "#136A70"

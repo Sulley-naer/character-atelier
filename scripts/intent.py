@@ -1,4 +1,5 @@
 """Collect the user's goals once, before starting a new character."""
+import art_direction as art
 import json
 import math
 from pathlib import Path
@@ -30,9 +31,11 @@ def specific(value):
 
 def route(words):
     """Hints only. Keep explicit edit and diagnostic requests out of new-character intake."""
-    if re.search(r'已有|旧模型|原模型|这个模型|导入|检查|诊断|修复|返修|二改|只改|只调|仅调|保留原|修改|局改|换装|换衣|改成|改一下|崩了|穿模|[.](?:blend|glb|fbx|vrm)\b',words,re.I):
+    if re.search(r'从零|新建|新做|全新制作',words) and not re.search(r'原模型|旧模型|现有模型|[.](?:blend|glb|fbx|vrm)\b',words,re.I):
+        return 'new'
+    if re.search(r'已有|旧模型|原模型|这个模型|导入|检查|诊断|修复|返修|二改|只改|只调|仅调|保留原|修改|局改|换装|换衣|改成|改一下|崩了|(?<!不)(?<!不能)(?<!不要)(?<!避免)穿模|[.](?:blend|glb|fbx|vrm)\b',words,re.I):
         return 'existing'
-    if re.search(r'建模|建个|做个人(?:$|[，。！ ])|做个小人|做个人偶|从零|新建|新做|建一个|做.{0,12}(?:角色|人物|姑娘|女孩|男孩|少女|模型|立体|三维|3d)|(?:按|照|根据).{0,8}(?:原画|图|照片)|(?:图|原画).{0,10}(?:做|立体|三维|3d)|生成.{0,8}(?:角色|人物|模型)',words,re.I):
+    if re.search(r'三渲二.{0,8}(?:角色|模型)|做.{0,6}(?:三渲二|赛璐璐)|建模|建个|做个人(?:$|[，。！ ])|做个小人|做个人偶|从零|新建|新做|建一个|做.{0,12}(?:角色|人物|姑娘|女孩|男孩|少女|模型|立体|三维|3d)|(?:按|照|根据).{0,8}(?:原画|图|照片)|(?:图|原画).{0,10}(?:做|立体|三维|3d)|生成.{0,8}(?:角色|人物|模型)',words,re.I):
         return 'new'
     return 'unsure'
 
@@ -49,7 +52,7 @@ def profile(goal):
     return 'display'
 
 
-def questions(goal):
+def questions(goal, *, require_art=True):
     if not isinstance(goal,dict):
         goal={}
     missing=[]
@@ -57,16 +60,26 @@ def questions(goal):
         missing.append(PURPOSE)
     if not specific(goal.get('standard')):
         missing.append(STANDARD)
+    direction=goal.get('art')
+    if require_art and (not isinstance(direction,dict) or direction.get('route') not in tuple(art.NAMES)):
+        missing.append(art.QUESTION)
     return missing
 
 
-def issues(goal, *, require_basis=True):
-    missing=questions(goal)
+def issues(goal, *, require_basis=True, require_art=True):
+    missing=questions(goal,require_art=require_art)
     if missing:
         return missing
     problems=[]
     if require_basis and not specific(goal.get('basis')):
-        problems.append('请记录已确定用途和标准的用户原话或决策出处。')
+        problems.append('请记录用途、画风和标准的用户原话或决策出处。')
+    if require_art:
+        direction=goal['art']
+        if (not art.valid(direction) or not specific(direction.get('target')) or
+                re.search('用户满意|任意风格|随意发挥|你看着办|未决定|照参考图即可',direction['target'])):
+            problems.append('制作者用 --look 写明约定画风的可见特征，至少六个有效字符。')
+        elif direction['route']!='cel' and re.search(r'^(?:日系|游戏|采用|目标为|做成|需要|希望是|使用|明确要)*(?:三渲二|赛璐璐)',direction['target'].strip()):
+            problems.append('三渲二目标与所选方向冲突，按已确定的画风修正路线。')
     criteria=goal.get('criteria')
     if (not isinstance(criteria,list) or len(criteria)<2 or
             any(not specific(c) or len(key(c))<4 for c in criteria) or
@@ -80,7 +93,7 @@ def inspect(goal):
     blockers=issues(goal)
     return dict(next_action='ask_user' if missing else 'prepare_checks' if blockers else 'make_clay',
                 ready=not blockers,questions=missing,blockers=blockers,
-                guidance='先用用户原话和已定记录补齐已知项。只问缺失的用途和标准。制作者自行拆出观察项。')
+                guidance='先读用户原话、已定记录与参考。只补问缺失的用途、效果或画风。制作者自行拆出检查项，不能借模板猜画风。')
 
 
 def load_task(path):
@@ -94,7 +107,7 @@ def load_task(path):
     if problems:
         raise ValueError(' '.join(problems))
     return dict(request_id=data['request_id'],purpose=goal['purpose'],standard=goal['standard'],
-                criteria=goal['criteria'],profile=profile(goal),
+                criteria=goal['criteria'],profile=profile(goal),art=goal['art'],
                 from_image=bool(data.get('from_image') or re.search(
                     r'按.{0,6}(?:图|原画)|照.{0,5}(?:图|原画)|根据.{0,6}(?:图|原画)|这张图|参考图|三视图|原图',
                     data['user_words'])))
@@ -104,11 +117,12 @@ def checks(goal):
     extra={f'focus_{i}':text for i,text in enumerate(goal['criteria'],1)}
     for i,view in enumerate(goal.get('reference_views',[])):
         extra['reference' if i==0 else 'reference_'+view]=f'{view} 同机位对照原图，写明相符特征、残余差异和不可见处的推断'
+    extra.update(art.checks(goal.get('art'),'form'))
     return extra
 
 
 def valid_goal(goal):
-    if issues(goal,require_basis=False) or not key(goal.get('request_id')) or goal.get('profile')!=profile(goal):
+    if not isinstance(goal,dict) or issues(goal,require_basis=False,require_art='art' in goal) or not key(goal.get('request_id')) or goal.get('profile')!=profile(goal):
         return False
     refs=goal.get('reference_views',[])
     return (isinstance(refs,list) and all(v in ('front','back','side','sheet') for v in refs)

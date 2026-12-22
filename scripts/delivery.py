@@ -17,10 +17,10 @@ import viewer
 from quality import digest, read, require, write
 
 SCHEMA='atelier-delivery-1'
-VERSION='1.8.4'
+VERSION='1.9.0'
 LEGACY_PAGES=('1.0.0','1.1.0','1.2.0','1.3.0','1.4.0','1.5.0','1.6.0','1.7.0','1.7.1','1.8.0','1.8.1')
 PRE_STUDIO=LEGACY_PAGES+('1.8.2',)
-SUPPORTED=PRE_STUDIO+('1.8.3',VERSION)
+SUPPORTED=PRE_STUDIO+('1.8.3','1.8.4',VERSION)
 REQUIRED={'index.html','viewer.html','character.blend','character.glb','recovery/clay.blend',
           'records/reviews.json','records/rig-report.json','records/reopened.json','design.json'}
 
@@ -29,6 +29,10 @@ def signature(row):
     result={k:row[k] for k in ('decision','basis','checks','utc')}
     if 'assessment' in row:
         result['assessment']=row['assessment']
+    if 'art' in row:
+        result['art']=row['art']
+    if 'art_views' in row:
+        result['art_views']=row['art_views']
     return result
 
 
@@ -99,7 +103,7 @@ def check_binding(meta,data,summary,card):
                 and bob_review.VIEWS.keys()<=set(groups['white'])
                 and bob_review.COLOUR.keys()<=set(groups['colour']),'Missing layered bob views')
     if any(k in card for k in ('gaze_form','palm_form','drape_form')):
-        require(meta['version'] in ('1.8.0','1.8.1','1.8.2','1.8.3',VERSION),'Unexpected pre-1.8 design')
+        require(meta['version'] in ('1.8.0','1.8.1','1.8.2','1.8.3','1.8.4',VERSION),'Unexpected pre-1.8 design')
     if 'gaze_form' in card:
         import gaze_review
         require(all(gaze_review.VIEWS.keys()<=set(groups[k]) for k in ('white','colour')),
@@ -153,17 +157,32 @@ def check_preview(folder,meta,data,rig,summary,painted):
 def validate_reviews(data,*,sleeves=False):
     chain,stages,changes=data['history'],data['stages'],data['variations']
     require(stages.keys()==q.STAGES.keys() and len(chain)==len(changes)+2,'Incomplete history')
+    assessment=stages['form'].get('assessment')
+    art=assessment['goal'].get('art') if assessment else None
+    views=data.get('product',{}).get('views',{})
+    if art is not None:
+        require(set(assessment['views'])==set(views.get('white',{})),'Wrong art review images')
+        if art.get('route')=='cel':
+            require(q.art_direction.PREVIEWS.keys()<=set(assessment['views']),'Missing cel previews')
+    notes=[]
     for key in q.ORDER:
         row=stages[key]
-        q.validate_decision(key,row['decision'],row['basis'],row['checks'],assessment=row.get('assessment'))
+        require(row.get('art')==art,'Inconsistent art direction')
+        group='white' if key in q.ORDER[:3] else 'colour'
+        q.validate_decision(key,row['decision'],row['basis'],row['checks'],assessment=row.get('assessment'),
+                            art=art,views=views.get(group,{}))
         require(row['decision']!='rejected','Rejected stage '+key)
+        notes=q.art_direction.review_notes(notes,art,row['checks'])
     require([r['operation'] for r in chain[:2]]==['clay','develop']
             and stages['form']['decision']==chain[0]['decision']
             and stages['final']['decision']==chain[1]['decision'],'Wrong source decisions')
     for row,change in zip(chain[2:],changes):
+        require(change.get('art')==art,'Wrong variation art direction')
         selection.decision(dict(change,schema=selection.SCHEMA))
         require(row['operation'] in selection.EDIT|{'perform','jacket'} and
                 change['decision']==row['decision'],'Inconsistent variant decision')
+    if changes and art:
+        require(set(changes[-1]['art_views'])==set(views.get('final',{})),'Wrong last variation art images')
     for i,record in enumerate(chain):
         allowed=(*selection.ACCEPTED,'assessed') if i==0 else selection.ACCEPTED
         require(record['decision'] in allowed and all(

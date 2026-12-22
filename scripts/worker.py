@@ -351,9 +351,11 @@ elif op=='clay':
     if S.get('atelier_anime') and 'SM_Face' in S.objects and 'SM_Sole.L' in S.objects and not cfg.get('diagnostics'):
         import figure
         write('proportions.json',figure.measurements())
+    goal=json.loads(S['atelier_review_goal']) if S.get('atelier_review_goal') else None
+    cfg['cel_preview']=bool(goal and goal.get('art',{}).get('route')=='cel')
     review=clay.review(cfg,root)
-    if S.get('atelier_review_goal'):
-        review['model_goal']=json.loads(S['atelier_review_goal'])
+    if goal:
+        review['model_goal']=goal
     if review.get('atelier'):
         review['model_style']=json.loads(S['design']).get('style','chibi')
     write('clay.json',review)

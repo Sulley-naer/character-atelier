@@ -5,6 +5,7 @@ from pathlib import Path
 
 import motion_review
 import quality as q
+import art_direction
 import stage_checks
 from quality import digest, read, require
 
@@ -30,11 +31,21 @@ class History:
         return self.entries[-1]
 
 
+def parent_art(history):
+    # Only inherit direction from the already verified source, never from a new prompt.
+    return (read(history.clay/'clay.json').get('model_goal') or {}).get('art')
+
+
 def decision(row):
     require(row['schema']==SCHEMA and row['decision'] in (*ACCEPTED,'rejected')
             and isinstance(row['basis'],str) and row['basis'].strip(), 'Missing selection basis or decision')
     if row['decision']!='rejected':
-        q.observations(row['basis'],row['checks'],CHECKS,strict=row.get('review_protocol')==2)
+        art=row.get('art')
+        expected={**CHECKS,**art_direction.checks(art,'final')}
+        q.observations(row['basis'],row['checks'],expected,strict=art is not None or row.get('review_protocol')==2)
+        if art is not None:
+            require(isinstance(row.get('art_views'),list) and row['art_views'],'Missing variation art views')
+            art_direction.validate(art,'final',row['checks'],row['art_views'],q.resolved)
 
 
 def entry(operation,head,verdict,blend,glb=None,**extra):
@@ -188,6 +199,8 @@ def validate_row(folder,row,report,look,seen):
     if report.get('source_folder'):
         require((folder/report['source_folder']).resolve()==parent_path, 'Unexpected source directory')
     parent=trace(parent_path,seen)
+    require(row.get('art')==parent_art(parent) and (not row.get('art') or row['art_views']==report['views']),
+            'Variation no longer matches the original art direction or images')
     require(parent.head==row['previous'] and parent.latest['blend_sha256']==report['source_sha256']
             and parent.card==read(folder/'design.json'), 'Stale parent or mixed character')
     sculpt=read(parent.clay/'clay.json')['relief']
@@ -261,7 +274,6 @@ def select(folder,verdict,basis,checks,*,parent=None,change=None,attachments=(),
     report,look=q.verified_variant(folder)
     row=dict(schema=SCHEMA,review_protocol=2,manifest=digest(folder/'variant.json'),decision=verdict,basis=basis,checks=checks,
              attachments=q.fingerprint(folder,attachments),utc=datetime.now(timezone.utc).isoformat())
-    decision(row)
     q.bind_authority(folder,row,authority)
     q.verify_authority(folder,row,'selection',report['blend_sha256'])
     if verdict!='rejected':
@@ -270,6 +282,9 @@ def select(folder,verdict,basis,checks,*,parent=None,change=None,attachments=(),
             parent=folder/report['source_folder']
         parent=parent.resolve()
         history=trace(parent)
+        art=parent_art(history)
+        if art:
+            row.update(art=art,art_views=report['views'])
         row.update(parent=q.label(parent,folder),previous=history.head,
                    proof=q.fingerprint(folder,[folder/k for k in proof_names(report['operation'])]))
         if report['operation'] in ('replay','undo-finish'):
@@ -295,9 +310,16 @@ def status(folder):
             head=digest(path)
         else:
             head=trace(folder).head
-    return dict(technical='pass',operation=report['operation'],art_review=verdict,head=head,
+    art=None
+    if path.is_file():
+        art=row.get('art')
+    elif report.get('source_folder'):
+        source=(folder/report['source_folder']).resolve()
+        if (source/'quality.json').exists() or (source/'selection.json').exists():
+            art=parent_art(trace(source))
+    return dict(technical='pass',operation=report['operation'],art_review=verdict,head=head,art=art,
                 delivery='review_complete' if verdict in ACCEPTED else 'pending',
-                next_checks=CHECKS if verdict=='pending' else {},rig=report['rig'],
+                next_checks={**CHECKS,**art_direction.checks(art,'final')} if verdict=='pending' else {},rig=report['rig'],
                 morph_channels=report['morph_channels'],jacket=look['state'],visible=report['visible'],
-                views=report['views'],source_sha256=report['source_sha256'],
+                views=report['views'],review_views=report['views'],source_sha256=report['source_sha256'],
                 blend_sha256=report['blend_sha256'],glb_sha256=report['glb_sha256'])

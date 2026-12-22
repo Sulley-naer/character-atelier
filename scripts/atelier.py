@@ -810,7 +810,7 @@ def main():
         if cmd=='wardrobe':p.add_argument('--palette',choices=['midnight','apricot'],default='midnight')
         if cmd=='create':
             route=p.add_mutually_exclusive_group()
-            route.add_argument('--task',type=Path,help='Purpose and quality criteria for a new character')
+            route.add_argument('--task',type=Path,help='Purpose, art direction and quality criteria for a new character')
             route.add_argument('--example',action='store_true',help='Bundled preview or unrendered regression only')
         if cmd in ('create','clay'):
             p.add_argument('--diagnostics',action='store_true',help='Also run a neutral GLB rig check')
@@ -839,7 +839,7 @@ def main():
         import intent
         from design import validate
         if not args.task and not args.example:
-            ap.error('新建角色请先用 brief.py --mode new 记录用途和质量标准，再传 --task。'+intent.PURPOSE+intent.STANDARD)
+            ap.error('新建角色请先用 brief.py --mode new 记录用途和质量标准、画风，再传 --task。'+intent.PURPOSE+intent.STANDARD+intent.art.QUESTION)
         try:
             if args.example:
                 if args.source.resolve().parent!=(HERE.parent/'references').resolve() and not args.no_render:
