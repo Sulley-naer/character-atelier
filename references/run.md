@@ -1,8 +1,26 @@
-# 本地执行与复核 · v1.8.1
+# 本地执行与复核 · v1.8.4
 
 用 `python -B -X utf8 scripts/atelier.py --version` 检查正在调用的版本。
 
-使用 Python 3.10 以上标准库、Blender 和自带的 glTF 导入导出功能。此前示例使用 Windows 与 Blender 5.3.1，本轮在 Linux 与 Blender 4.3.2 测试，Windows 待复测。若 Cycles 明确报告缺少 OpenImageDenoise，CPU 渲染会关闭降噪并记录提示。检查噪点，必要时增加采样。示例使用 Cycles CPU，不需要外部账号。在技能文件夹中调用以下命令。优先传 --blender 指向可执行文件，也可设置进程环境变量 BLENDER_EXE，或从 PATH 查找 Blender。每个 --out 必须指向全新、可写、非技能目录的路径，避免覆盖。
+使用 Python 3.10 以上标准库、Blender 和自带的 glTF 导入导出功能。此前示例使用 Windows 与 Blender 5.3.1，1.8.1 在 Linux 与 Blender 4.3.2 测试，1.8.4 在 Windows 与 Blender 5.3.1 复测白模路径。若 Cycles 明确报告缺少 OpenImageDenoise，CPU 渲染会关闭降噪并记录提示。检查噪点，必要时增加采样。示例使用 Cycles CPU，不需要外部账号。在技能文件夹中调用以下命令。优先传 --blender 指向可执行文件，也可设置进程环境变量 BLENDER_EXE，或从 PATH 查找 Blender。每个 --out 必须指向全新、可写、非技能目录的路径，避免覆盖。
+
+## 新建前记录用途和标准
+
+先读已有任务和参考图。只查意图不会启动 Blender。下列前两条是不同输入，第一条演示信息不足，第二条演示沟通完成后如何记录。参数由制作者根据对话提取，脚本不自行推断用户已经同意。例子只用于复现流程，不要把示例答案用作默认值。
+
+```powershell
+python -B -X utf8 scripts/brief.py --mode new --request "做一个双丸子头的领航员"
+python -B -X utf8 scripts/brief.py --mode new --request "做一个双丸子头的领航员" --purpose "第三人称游戏角色" --standard "背面也能认出双丸子头，挥手时能看清脸" --basis "本地回归示例，限测试" --criterion "背面两个发髻的外轮廓分开" --criterion "挥手时掌心不遮住眼睛" --new ../task.json
+python -B -X utf8 scripts/brief.py --status ../task.json
+python -B -X utf8 scripts/atelier.py create --task ../task.json references/sora.json --size 320 --samples 4 --out ../sora-test
+python -B -X utf8 scripts/quality.py status ../sora-test
+```
+
+- `--mode new` 用于新建。`--mode existing` 用于已有工程的修改或诊断。未指定模式时只给关键词提示，含义不清先确认路线。`--status` 只读既有记录。新建先看 `intake.next_action`，读取已有记录时看顶层 `next_action`。
+- `ask_user` 时把已知答案填好，合并问剩余的 `questions`，先等回答。`prepare_checks` 时由制作者整理用途和效果的已定出处 `basis`、至少两项各自可观察的 `criteria`，不再向用户索要技术参数。`make_clay` 时才开始建模。任务中的私密原话和依据留在本地记录中。用途、标准和观察项会写入工程和交付记录，请用可交付的简要描述。
+- 有原图加 `--from-image`，把文件和观察写入设计卡 `references`。文件相对设计卡定位，图会打包进工程。正面只有一张就写一张，不用推断的背面冒充原图。`rebuild.json` 不带原图，按图重建要重新关联原图。旧角色请用 `clay` 复查手改副本，避免用旧卡重建。
+- 每个角色使用独立任务，下文的 `../task.json` 替换成对应路径。`--example` 与 `--task` 互斥，只供内置卡预览或无渲染开发自测。示例即使有图也不能通过 form。旧工程不追填新建记录。
+- 白模迭代时在任务 `clay_iterations` 逐版记录同机位图、偏差、改动和复测结果。`direction_feedback` 只记用户对该版是否有进步的原话及版本。撤回、改变用途或质量目标后保留旧记录，按新目标另建任务并重测。预览不改变验收状态。
 
 ## 1.8 的视线、掌弓与衣褶
 
@@ -17,8 +35,8 @@
 本版延续分阶段验收。旧卡继续可用，`create` 现在默认保存白模工程和检查视图。原有的彩图与导出流程移到 `develop`。预设的骨架、基础动作、服装及色板数据用于早期验证，精修前只显示统一灰色。原画仍可按旧卡打包。生成网格与真实的雕刻、布线、材质制作各自验收。
 
 ```powershell
-python -X utf8 scripts/atelier.py create references/kaito-09.json --out ../review/kaito09 --size 900 --samples 12
-python -X utf8 scripts/atelier.py create references/nagi-09.json --out ../review/nagi09 --diagnostics
+python -X utf8 scripts/atelier.py create --task ../task.json references/kaito-09.json --out ../review/kaito09 --size 900 --samples 12
+python -X utf8 scripts/atelier.py create --task ../task.json references/nagi-09.json --out ../review/nagi09 --diagnostics
 python -X utf8 scripts/gallery.py ../review/kaito09 ../review/nagi09 --out ../review/compare.html
 python -X utf8 scripts/quality.py status ../review/kaito09
 ```
@@ -52,6 +70,26 @@ python -X utf8 scripts/quality.py status ../review/kaito09
 
 使用 `quality.py status 目录` 读取待审阶段和 next_checks。逐项观察实际结果。新记录用 `quality.py record 目录 阶段 --decision 决定 --basis "实际依据" --check "键=pass:具体观察"`，每个键单独传一次 `--check`。例如确实看过抬臂时的画面后，可以写 `--check "movement=pass:抬臂时腕口与手掌分离，放下后回到原位"`。静态项目写清所查静置姿势及约定范围。任一必需项失败、未测或缺图都应保持待审，或用 rejected 退回。禁止为跳过流程补写观察。
 
+**新建白模的特别规则**
+
+当 `required_decision` 为 `assessed`，form 由制作者看图并实测，传 `--decision assessed`，不传 `--authority`。上面的通用格式在此阶段扩展为每项 `--check "键=pass:视图名|实测结果"`。按 `next_checks` 逐项记录，视图名取自 `assessment.views`。每条说明具体部位和可见结果，至少六个有效字或字符，勿复制标准本身。只能在证据真实充分时写入。
+
+| 项目 | 观察方法 |
+| --- | --- |
+| silhouette | 用 front、side、back 或 quarter 指明关键轮廓，兼看其余角度 |
+| portrait | 用 face、cheek 或 profile 核对眉眼位置、下颌和发根 |
+| movement | 游戏或动作目标引用 motion 或 bend 并检查动作全程。静态项目可引用静置图，写明适用范围 |
+| focus_1、focus_2 等 | 逐一验证本任务的可见标准，例如确实观察后记录 `--check "focus_1=pass:back|两侧发髻分别高出头顶，中间保留明显弧线"` |
+| reference 及其他原图项 | 按提示给每张原图写同角度对照，正、侧、背图分别引用 front、side、back。整张设定图选最关键视图。写清可见差异与不可见处的推断 |
+
+如 `needs_layers` 为真，create 会自动进行 49 帧中性 GLB 诊断。手改后复查时用 `clay --diagnostics`。另用 layercheck 选择与实际风险相关的部件对，测第 1 帧、动作峰值、危险区间的子帧和第 49 帧。以下仅示范检查 Sora 的右手掌与面部。实际还要覆盖手指、发梢等相关部位。
+
+```powershell
+python -B -X utf8 scripts/atelier.py layercheck ../sora-test/character.blend --mesh SM_Hand.R --against SM_Face --pairs-only --frames 1 16.5 19 21.5 23 24.5 28 49 --out ../sora-layers
+```
+
+在 form 记录中用 `--evidence ../sora-layers/layers.json` 附同一母版的报告，多份可重复传入。报告必须有受检部件对、起止帧和中间子帧，逐帧无命中。未测和无法求值不能算通过。若有命中，先辨明设计接合与意外穿插，返修后用原风险组合复验。脚本无法判断选中的组合是否覆盖实际风险。往返、相交检测及字段检查只能验证各自范围，仍需直接看图并实测目标动作及运行环境。不能用喜欢、要试用或代选授权替代任何检查。
+
 **确认与代选**　写入 confirmed 或 delegated 时，另传 `--authority 路径`，指向本地独立 JSON 文件。先核实真实选择或明确授权，再由制作者据实整理。只记录必要出处和范围，避免存入整段对话。授权文件需随原审阅目录保留，变更后旧记录会失效。工具核对字段和文件指纹，无法鉴定发言人的身份或代替看图。
 
 | 字段 | 填写方式 |
@@ -68,7 +106,7 @@ checked 只记录技术实测。checked 与 rejected 均不传 --authority。附
 python -X utf8 scripts/quality.py record ../review/trial form --decision rejected --basis "侧脸下颌与原画不符，抬臂后袖口和手掌相交"
 ```
 
-- confirmed 只用于确有用户明确选择的版本。delegated 只用于已有明确审美代选授权且实际看图之后，写清授权范围。form 和 final 必须满足其中一项才能通过。不得替用户填写虚构决定。checked 用于中间四项的实际专业复核，不需要每一步找用户确认。
+- confirmed 只用于确有用户明确选择的版本。delegated 只用于已有明确审美代选授权且实际看图之后，写清授权范围。final 以及缺少新建目标的旧工程 form 必须满足其中一项。新建 form 只接受制作者按标准复核。不得替用户填写虚构决定。checked 用于中间四项的实际专业复核，不需要每一步找用户确认。
 - 通过前三项后，在新目录运行下方命令。工具直接读取经复核的白模文件，在副本中启用设计色板，生成彩图和 GLB 候选并实测。该步不会把待审的材质、物理或最终画面记为通过。后面三项在候选目录按序记录。技术测试不能替代审美确认。任一依赖过期都需要复核。只有六项齐全时 `delivery` 才会显示 `review_complete`。
 
 ```powershell
@@ -105,11 +143,11 @@ python -X utf8 scripts/atelier.py clay ../review/other.blend --out ../review/cla
 从 [Kaito](kaito-09.json)、[Nagi](nagi-09.json)、[Mizuki](mizuki-09.json) 或 [Akane](akane-09.json) 复制新卡。省略 style 的旧卡仍走 Q 版。两类卡共用 name、request、inferred、palette 和 references，格式见下方 Q 版字段表与参考图说明。模板间不能直接互换骨架和手工编辑。
 
 ```powershell
-python -X utf8 scripts/atelier.py create references/kaito-09.json --out ../review/kaito --size 900 --samples 8
-python -X utf8 scripts/atelier.py create references/nagi-09.json --out ../review/nagi --size 900 --samples 8
-python -X utf8 scripts/atelier.py create references/mizuki-09.json --out ../review/moon --size 900 --samples 12
-python -X utf8 scripts/atelier.py create references/akane-09.json --out ../review/map --size 900 --samples 12
-python -X utf8 scripts/atelier.py create ../review/moon/rebuild.json --out ../review/moon2 --no-render
+python -X utf8 scripts/atelier.py create --task ../task.json references/kaito-09.json --out ../review/kaito --size 900 --samples 8
+python -X utf8 scripts/atelier.py create --task ../task.json references/nagi-09.json --out ../review/nagi --size 900 --samples 8
+python -X utf8 scripts/atelier.py create --task ../task.json references/mizuki-09.json --out ../review/moon --size 900 --samples 12
+python -X utf8 scripts/atelier.py create --task ../task.json references/akane-09.json --out ../review/map --size 900 --samples 12
+python -X utf8 scripts/atelier.py create --task ../task.json ../review/moon/rebuild.json --out ../review/moon2 --no-render
 ```
 
 | 字段 | 默认值与范围 |
@@ -135,8 +173,8 @@ python -X utf8 scripts/atelier.py create ../review/moon/rebuild.json --out ../re
 | welt | 0.74～1.28 | 调整鞋底厚度和沿条外扩量 |
 
 ```text
-python -X utf8 scripts/atelier.py create references/kohaku-170.json --diagnostics --out ../review/kohaku17
-python -X utf8 scripts/atelier.py create references/itsuki-170.json --diagnostics --out ../review/itsuki17
+python -X utf8 scripts/atelier.py create --task ../task.json references/kohaku-170.json --diagnostics --out ../review/kohaku17
+python -X utf8 scripts/atelier.py create --task ../task.json references/itsuki-170.json --diagnostics --out ../review/itsuki17
 python -X utf8 scripts/gallery.py ../review/kohaku17 ../review/itsuki17 --out ../review/boots.html
 ```
 
@@ -166,8 +204,8 @@ python -X utf8 scripts/gallery.py ../review/kohaku17 ../review/itsuki17 --out ..
 | 裤装 | calf | 0.60～1.32 | 小腿段松量，腿本身的粗细仍用 physique.calf |
 
 ```text
-python -X utf8 scripts/atelier.py create references/kohaku-160.json --diagnostics --out ../review/kohaku16
-python -X utf8 scripts/atelier.py create references/itsuki-160.json --diagnostics --out ../review/itsuki16
+python -X utf8 scripts/atelier.py create --task ../task.json references/kohaku-160.json --diagnostics --out ../review/kohaku16
+python -X utf8 scripts/atelier.py create --task ../task.json references/itsuki-160.json --diagnostics --out ../review/itsuki16
 python -X utf8 scripts/quality.py status ../review/itsuki16
 ```
 
@@ -188,8 +226,8 @@ python -X utf8 scripts/quality.py status ../review/itsuki16
 | fullness | 0.62–1.37 | 前臂外侧的垂量与袖口前的收束 |
 
 ```powershell
-python -X utf8 scripts/atelier.py create references/kohaku-150.json --out ../review/kohaku15 --diagnostics
-python -X utf8 scripts/atelier.py create references/itsuki-150.json --out ../review/itsuki15 --diagnostics
+python -X utf8 scripts/atelier.py create --task ../task.json references/kohaku-150.json --out ../review/kohaku15 --diagnostics
+python -X utf8 scripts/atelier.py create --task ../task.json references/itsuki-150.json --out ../review/itsuki15 --diagnostics
 python -X utf8 scripts/gallery.py ../review/kohaku15 ../review/itsuki15 --out ../review/sleeves.html
 ```
 
@@ -214,8 +252,8 @@ python -X utf8 scripts/gallery.py ../review/kohaku15 ../review/itsuki15 --out ..
 以上默认值均为 1。整手大小由 physique.hands 控制。掌纹与甲床起伏另用 relief.hands 和 relief.nails 微调。手部皮肤从腕部连续接入前臂，指甲通过三级多分辨率雕刻生成，一级 GLB 只保留近似形状。拇指和四指使用不同的骨节位置和截面。左右手共 30 根指骨，手指首端和中间关节使用渐变权重。
 
 ```powershell
-python -X utf8 scripts/atelier.py create references/kohaku-140.json --out ../review/kohaku140 --diagnostics --size 640 --samples 9
-python -X utf8 scripts/atelier.py create references/itsuki-140.json --out ../review/itsuki140 --diagnostics --size 640 --samples 9
+python -X utf8 scripts/atelier.py create --task ../task.json references/kohaku-140.json --out ../review/kohaku140 --diagnostics --size 640 --samples 9
+python -X utf8 scripts/atelier.py create --task ../task.json references/itsuki-140.json --out ../review/itsuki140 --diagnostics --size 640 --samples 9
 python -X utf8 scripts/gallery.py ../review/kohaku140 ../review/itsuki140 --out ../review/hands.html
 ```
 
@@ -239,7 +277,7 @@ python -X utf8 scripts/gallery.py ../review/kohaku140 ../review/itsuki140 --out 
 除 sweep 外默认值为 1。保留 construction 中的发量、分缝和流向，配合 portrait.bob_turn 调整内扣。围巾装会一同抬高下段转折。头顶、刘海和翘发独立保留。两侧合计 14 束主发、8 束覆盖层、6 束细发、4 束过渡和 2 束贴脸主发。独立分件允许自然交叠。
 
 ```text
-python -X utf8 scripts/atelier.py create references/kohaku-130.json --out ../review/kohaku-130-white --diagnostics --size 640 --samples 8
+python -X utf8 scripts/atelier.py create --task ../task.json references/kohaku-130.json --out ../review/kohaku-130-white --diagnostics --size 640 --samples 8
 python -X utf8 scripts/quality.py status ../review/kohaku-130-white
 ```
 
@@ -253,7 +291,7 @@ python -X utf8 scripts/quality.py status ../review/kohaku-130-white
 正常头身新角色可从 [琥珀](kohaku-120.json) 和 [树](itsuki-120.json) 开始，或在 anime 卡中增加 `"blink_mode": "occlusion"`。这会补足 face_form 等缺省项。已有的头脸参数会保留。沿用手改母版时请先另存，单独重做眼部和动作，避免重建时丢失修改。没有此选项的旧卡沿用原有眨眼方案。
 
 ```text
-python -X utf8 scripts/atelier.py create references/kohaku-120.json --out ../review/kohaku-120-white --diagnostics --size 640 --samples 12
+python -X utf8 scripts/atelier.py create --task ../task.json references/kohaku-120.json --out ../review/kohaku-120-white --diagnostics --size 640 --samples 12
 python -X utf8 scripts/quality.py status ../review/kohaku-120-white
 ```
 
@@ -269,8 +307,8 @@ python -X utf8 scripts/quality.py status ../review/kohaku-120-white
 需要能从侧面看出鼻唇结构的新角色，复制 [琥珀](kohaku-110.json) 或 [树](itsuki-110.json) 到任务目录。普通 anime 卡也可增加 `"face_form": {}`。保留已有的 portrait、silhouette、relief、construction、sculpt、physique 和 identity，缺省项按设计卡补齐。Q 版沿用原眼片方案。
 
 ```text
-python -X utf8 scripts/atelier.py create references/kohaku-110.json --out work/kohaku-white --diagnostics --size 640 --samples 12
-python -X utf8 scripts/atelier.py create references/itsuki-110.json --out work/itsuki-white --diagnostics --size 640 --samples 12
+python -X utf8 scripts/atelier.py create --task ../task.json references/kohaku-110.json --out work/kohaku-white --diagnostics --size 640 --samples 12
+python -X utf8 scripts/atelier.py create --task ../task.json references/itsuki-110.json --out work/itsuki-white --diagnostics --size 640 --samples 12
 python -X utf8 scripts/gallery.py work/kohaku-white work/itsuki-white --out work/heads.html --label 琥珀 --label 树
 python -X utf8 scripts/quality.py status work/kohaku-white
 ```
@@ -308,7 +346,7 @@ clay.json 中的 face_form 以头高为单位。检查真实皮肤上的鼻底�
 复制 [琥珀的设计卡](kohaku-13.json) 后可直接运行。她是原创的成年海岸天文台值守员。身高和比例来自独立的 13 点坐标设计。这里没有从角色原画自动重建面部或衣物。
 
 ```sh
-python -X utf8 scripts/atelier.py create references/kohaku-13.json --diagnostics --size 900 --samples 12 --out ../kohaku
+python -X utf8 scripts/atelier.py create --task ../task.json references/kohaku-13.json --diagnostics --size 900 --samples 12 --out ../kohaku
 python -X utf8 scripts/quality.py status ../kohaku
 ```
 
@@ -347,7 +385,7 @@ python -X utf8 scripts/quality.py status ../kohaku
 
 ```sh
 python -X utf8 scripts/calibrate.py references/ruri-10.json ../front.png ../front-marks.json --out ../fit
-python -X utf8 scripts/atelier.py create ../fit/fitted.json --out ../clay --diagnostics
+python -X utf8 scripts/atelier.py create --task ../task.json ../fit/fitted.json --out ../clay --diagnostics
 ```
 
 程序核对参考图摘要、点位与左右顺序，依据正交站姿反推头身、肩宽、肩斜、髋高、骨盆宽、站距和臂长。保留卡中身高、整体宽度、其他体型和原有取色设置。标记图仅作测量，若需要在工程内保留参考图，另在设计卡 references 中声明。fit-report.json 列出目标、回投影与逐点误差。膝高和踝高用于检验，不能独立拟合。最大点误差超过全身高的 1.2% 时标记 check_pose。越界默认停止，明确添加 --allow-clamp 后才输出边界候选和 clamped 记录。请对照正面、斜面和侧面复核。透视、动作、遮挡及背面信息仍需人工判断。单张正面图没有绝对身高或景深信息。
@@ -557,15 +595,15 @@ python -X utf8 scripts/atelier.py verify "../handoff/Ruri 01" --source ../ruri-m
 ## 用设计卡制作 Q 版角色
 
 ```powershell
-python -X utf8 scripts/atelier.py create references/claude.json --out "../review/lady01" --size 800 --samples 12
-python -X utf8 scripts/atelier.py create "../review/lady01/rebuild.json" --out "../review/lady02" --no-render
+python -X utf8 scripts/atelier.py create --task ../task.json references/claude.json --out "../review/lady01" --size 800 --samples 12
+python -X utf8 scripts/atelier.py create --task ../task.json "../review/lady01/rebuild.json" --out "../review/lady02" --no-render
 ```
 
 另有 [飞行员 Ren](ren.json) 和 [水手装 Sora](sora.json) 两张可直接生成的示例卡。
 
 ```powershell
-python -X utf8 scripts/atelier.py create references/ren.json --out ../review/ren --size 780 --samples 12
-python -X utf8 scripts/atelier.py create references/sora.json --out ../review/sora --size 780 --samples 12
+python -X utf8 scripts/atelier.py create --task ../task.json references/ren.json --out ../review/ren --size 780 --samples 12
+python -X utf8 scripts/atelier.py create --task ../task.json references/sora.json --out ../review/sora --size 780 --samples 12
 ```
 
 将 [示例卡](claude.json) 复制到独立任务目录，按角色调整字段。只需标准 JSON。文字记录用于沟通和回查。造型由结构字段和脚本决定，改文字不会自动生成新的服装结构。

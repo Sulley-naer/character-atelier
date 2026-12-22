@@ -16,7 +16,7 @@ def check(root,case,card):
     quality.write(path,card)
     result=root/case
     subprocess.run([sys.executable,'-B','-X','utf8',str(SCRIPTS/'atelier.py'),
-                    'create',str(path),'--no-render','--out',str(result)],check=True)
+                    'create','--example',str(path),'--no-render','--out',str(result)],check=True)
     info=quality.read(result/'clay.json')
     problems=quality.construction_blockers(info['construction'],crown=True)
     if 'sculpt' in card:

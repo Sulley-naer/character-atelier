@@ -23,7 +23,7 @@ def main(folder):
         design=folder/(hair+'.json')
         quality.write(design,card)
         out=folder/hair
-        subprocess.run([sys.executable,'-B','-X','utf8',str(scripts/'atelier.py'),'create',str(design),
+        subprocess.run([sys.executable,'-B','-X','utf8',str(scripts/'atelier.py'),'create','--example',str(design),
                         '--out',str(out),'--no-render'],check=True)
         evidence=quality.read(out/'clay.json')
         if (evidence['geometry']['status']!='pass' or evidence['blink_geometry']['status']!='pass'

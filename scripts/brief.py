@@ -3,6 +3,7 @@ import argparse, json, re, unicodedata
 from pathlib import Path
 from datetime import datetime, timezone
 from copy import deepcopy
+import intent
 
 DB=json.loads((Path(__file__).resolve().parents[1]/'references'/'rules.json').read_text(encoding='utf8'))
 RULE={item['id']:item for group in DB['groups'] for item in group['items']}
@@ -116,7 +117,37 @@ def cli():
     parser.add_argument('terms',nargs='*',help='Rule IDs or case IDs')
     parser.add_argument('--request',help='User words in Chinese')
     parser.add_argument('--new',type=Path,help='Write a new draft JSON, never overwrite')
+    parser.add_argument('--mode',choices=['new','existing','unsure'],help='Route a task after reading the conversation')
+    parser.add_argument('--purpose',help='Where and how will the character be seen or used?')
+    parser.add_argument('--standard',help='Quality priority agreed with the user')
+    parser.add_argument('--basis',help='User statement or project decision supporting both answers')
+    parser.add_argument('--criterion',action='append',default=[],help='Observable clay test, repeat for each test')
+    parser.add_argument('--from-image',action='store_true',help='Require an actual reference on the design card')
+    parser.add_argument('--status',type=Path,help='Read an existing task without starting Blender')
     args=parser.parse_args()
+    if args.status:
+        if args.request or args.new or args.terms or args.mode or args.purpose or args.standard or args.basis or args.criterion or args.from_image:
+            parser.error('--status only reads an existing task')
+        try:
+            task=json.loads(args.status.read_text(encoding='utf-8-sig'))
+            if not isinstance(task,dict):
+                raise ValueError('Expected a task object')
+            status=dict(mode=task.get('mode'),request_id=task.get('request_id'),model_goal=task.get('model_goal'))
+            if status['mode']=='new':
+                status.update(intent.inspect(status['model_goal']))
+                if status['ready']:
+                    intent.load_task(args.status)
+            else:
+                status['next_action']='inspect_existing' if status['mode']=='existing' else 'clarify_route'
+            print(json.dumps(status,ensure_ascii=False,indent=2))
+            return
+        except (OSError,ValueError) as error:
+            parser.error(str(error))
+    mode=args.mode or intent.route(args.request or '')
+    if (args.purpose or args.standard or args.criterion or args.basis or args.from_image) and (not args.request or mode!='new'):
+        parser.error('Provide --request and --mode new for new-character goals')
+    goal=dict(purpose=args.purpose,standard=args.standard,basis=args.basis,criteria=args.criterion)
+    intake=intent.inspect(goal) if mode=='new' else None
     candidates=suggest(args.request) if args.request else []
     ids=candidates[:12]
     scenarios=[]
@@ -129,6 +160,8 @@ def cli():
     ids=list(dict.fromkeys(ids))
     remaining=[k for k in candidates if k not in ids]
     clarify = CLARIFY if args.request is not None and not ids else None
+    if intake:
+        clarify=' '.join(intake['questions']) or None
     if args.new:
         if not args.request:parser.error('--new requires --request')
         d=deepcopy(DB['task_template'])
@@ -136,8 +169,17 @@ def cli():
         d.update(user_words=args.request,request_id=datetime.now(timezone.utc).isoformat(),suggested_rules=ids,selected_rules=[],scope_authorized=[],unverified=['本轮尚未执行'])
         d['edit_scope']=None
         d['additional_rules']=remaining
-        if clarify:
+        d['mode']=mode
+        if intake:
+            d['model_goal']=goal
+            d['from_image']=args.from_image
+            d['direction_feedback']=[]
+            d['clay_iterations']=[]
+            d['open_questions'].extend(intake['questions'])
+        elif clarify:
             d['open_questions'].append(clarify)
         with args.new.open('x',encoding='utf8') as f:json.dump(d,f,ensure_ascii=False,indent=2)
-    print(json.dumps({'clarification':clarify,'additional_rules':remaining,'notes':'候选条目，不自动确认、代选、上传或执行。','rules':[RULE[k] for k in ids],'cases':scenarios} if ids or clarify else DB['routes'],ensure_ascii=False,indent=2))
+    result=dict(mode=mode,intake=intake,clarification=clarify,additional_rules=remaining,
+                notes='候选条目，不自动确认、代选、上传或执行。',rules=[RULE[k] for k in ids],cases=scenarios)
+    print(json.dumps(result if ids or args.request is not None else DB['routes'],ensure_ascii=False,indent=2))
 if __name__=='__main__':cli()

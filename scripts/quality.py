@@ -5,6 +5,7 @@ import json
 import os
 import re
 import unicodedata
+import intent
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -25,7 +26,7 @@ STAGES = {
 }
 ORDER = list(STAGES)
 REQUIRED = {'front','quarter','side','back','face','cheek','profile'}
-DECISIONS = ('confirmed','delegated','checked','rejected')
+DECISIONS = ('confirmed','delegated','checked','assessed','rejected')
 SCHEMA = 'atelier-review-1'
 
 
@@ -142,14 +143,34 @@ def observations(basis, checks, expected, *, strict):
                 'Expected '+key+'=pass:<actual observation>. Failed or untested checks block approval.')
 
 
-def validate_decision(stage, decision, basis, checks, *, strict=False):
+def validate_decision(stage, decision, basis, checks, *, strict=False, assessment=None):
     require(isinstance(basis,str) and basis.strip(),'Give the reason or authorization')
     require(decision in DECISIONS,'Unknown decision')
     if decision == 'rejected':
         return
+    expected=STAGES[stage][1]
+    if assessment is not None:
+        require(stage=='form' and decision=='assessed','白模由制作者逐项验收，不能用用户满意、确认或代选替代。')
+        goal=assessment['goal']
+        require(intent.valid_goal(goal),
+                'Incomplete modelling criteria')
+        extra=intent.checks(goal)
+        expected={**expected,**extra}
+        observations(basis,checks,expected,strict=True)
+        intent.validate_matches(goal,checks,assessment['views'],resolved,expected)
+        return
+    require(decision!='assessed','Assessment requires a new-character goal')
     if stage in ('form','final'):
         require(decision in ('confirmed','delegated'),'Requires user selection or explicit delegation')
-    observations(basis,checks,STAGES[stage][1],strict=strict)
+    observations(basis,checks,expected,strict=strict)
+
+
+def validate_physical_evidence(folder,row,source_hash):
+    if row.get('decision')!='assessed' or row['assessment']['goal']['profile'] not in ('game','motion'):
+        return
+    reports=[name for name in row.get('attachments',{}) if Path(name).name=='layers.json']
+    require(reports and all(intent.motion_proof(read(folder/name),source_hash) for name in reports),
+            '请用 --evidence 附本版白模的 layers.json，检查实际风险部件，含第 1、49 帧和中间子帧，命中须返修。')
 
 
 def bind_authority(folder, row, authority):
@@ -367,6 +388,8 @@ def state(folder, *, parent=False):
     require(snap['source'] in snap['evidence'] and source.suffix.lower()=='.blend','Missing reviewed source')
     report = read(folder/'report.json')
     issues = []
+    assessment=None
+    example=False
     # All features in this snapshot must refer to the same exchange clip.
     curves=None
     def tracks():
@@ -533,8 +556,22 @@ def state(folder, *, parent=False):
         if constructed and isinstance(info.get('construction'),dict):
             require(report.get('construction')==info['construction'].get('status'),
                     'Mismatched construction review')
+        goal=info.get('model_goal')
+        if goal is not None:
+            require(isinstance(goal,dict),'Invalid model goal')
+            example=goal.get('example') is True
+            if not example:
+                require(intent.valid_goal(goal),
+                        'Incomplete modelling criteria')
+                assessment=dict(goal=goal,views=report['views'])
+                if goal['profile'] in ('game','motion'):
+                    if (report.get('rig')!='pass' or rig.get('frames')!=49 or
+                            any(report.get(k)!='pass' for k in ('wave','blink','restored'))):
+                        issues.append('动作目标要求白模 GLB 往返、挥手、眨眼及回位。请以 --diagnostics 复测。')
+                if goal['profile']=='portrait' and not {'face','cheek','profile'}<=set(report['views']):
+                    issues.append('近景目标需正脸、斜侧与侧脸特写。')
         ready = not issues
-        can_develop = info['deferred'] and info['atelier'] and not info.get('collection')
+        can_develop = not example and info['deferred'] and info['atelier'] and not info.get('collection')
         reviews = {}
         stages = ORDER[:3]
     head = digest(manifest)
@@ -549,11 +586,15 @@ def state(folder, *, parent=False):
         row = read(path)
         require(row['stage']==stage and row['previous']==head,'Stale decision: '+stage)
         strict=snap.get('review_protocol')==2 or row.get('review_protocol')==2
-        validate_decision(stage,row['decision'],row['basis'],row['checks'],strict=strict)
+        expected_assessment=assessment if stage=='form' else None
+        require(row.get('assessment')==expected_assessment,'Criteria or review views changed')
+        require(not example or row['decision']=='rejected','示例预览不可作为用户白模放行。')
+        validate_decision(stage,row['decision'],row['basis'],row['checks'],strict=strict,assessment=expected_assessment)
         if strict:
             verify_authority(folder,row,stage,snap['evidence'][snap['source']])
         if row.get('attachments'):
             verify(folder,row['attachments'])
+        validate_physical_evidence(folder,row,snap['evidence'][snap['source']])
         if row['decision']=='rejected':
             rejected = stage
         else:
@@ -561,9 +602,16 @@ def state(folder, *, parent=False):
         reviews[stage] = row['decision']
         head = digest(path)
     valid = not pending and not rejected and ready
+    next_checks=STAGES[pending][1].copy() if pending else {}
+    if pending=='form' and assessment:
+        next_checks.update(intent.checks(assessment['goal']))
+    if prior:
+        assessment=p.get('assessment')
     return dict(source=str(source.resolve()),source_sha256=snap['evidence'][snap['source']],head=head,
                 reviews=reviews,rejected=rejected,pending=pending,evidence_ready=ready,blockers=issues,
-                next_checks=STAGES[pending][1] if pending else {},
+                next_checks={} if example else next_checks,assessment=assessment,example_only=example,
+                required_decision='assessed' if assessment and pending=='form' else None,
+                needs_layers=bool(assessment and pending=='form' and assessment['goal']['profile'] in ('game','motion')),
                 geometry=info['geometry']['status'] if not prior else p['geometry'],
                 ready_to_develop=bool(valid and can_develop),technical=report.get('rig','untested'),
                 art_review=reviews.get('form','pending'),
@@ -573,10 +621,15 @@ def state(folder, *, parent=False):
 def record(folder,stage,decision,basis,checks,attachments=(),*,authority=None):
     current = state(folder)
     require(stage in STAGES and stage==current['pending'],'Stage blocked, already decided or out of order')
-    validate_decision(stage,decision,basis,checks,strict=True)
+    require(not current['example_only'] or decision=='rejected','示例预览不可作为用户白模放行。')
+    assessment=current['assessment'] if stage=='form' else None
+    validate_decision(stage,decision,basis,checks,strict=True,assessment=assessment)
     require(current['evidence_ready'] or decision=='rejected', ' / '.join(current['blockers']))
     row = dict(stage=stage,review_protocol=2,previous=current['head'],decision=decision,basis=basis,checks=checks,
                attachments=fingerprint(folder,attachments),utc=datetime.now(timezone.utc).isoformat())
+    if assessment is not None:
+        row['assessment']=assessment
+    validate_physical_evidence(folder,row,current['source_sha256'])
     bind_authority(folder,row,authority)
     verify_authority(folder,row,stage,current['source_sha256'])
     write(folder/filename(stage),row)

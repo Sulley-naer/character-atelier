@@ -8,7 +8,7 @@ import quality
 TEMPLATE=Path(__file__).resolve().parents[1]/'assets'/'handoff.html'
 ACTIONS={'perform':'表情与跟随','jacket':'切换外套','finish':'局部反射',
          'replay':'复用调整','undo-finish':'撤回调整'}
-DECISIONS={'confirmed':'本人确认','delegated':'授权代选','checked':'制作复核'}
+DECISIONS={'confirmed':'本人确认','delegated':'授权代选','checked':'制作复核','assessed':'白模按用途复核'}
 
 
 def payload(meta,evidence,rig,summary):

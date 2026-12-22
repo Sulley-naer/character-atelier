@@ -7,11 +7,11 @@
 
 ## 白模示例
 
-在技能目录下运行。各输出路径使用尚未存在的新目录，运行环境与[运行说明](run.md)相同。
+先按[新建说明](run.md#新建前记录用途和标准)为各自的任务准备记录，再在技能目录下运行。预览内置卡可用 `--example` 替换 `--task ../task.json`。各输出路径使用尚未存在的新目录，运行环境与[运行说明](run.md)相同。
 
 ```powershell
-python -B -X utf8 scripts/atelier.py create references/kohaku-180.json --diagnostics --size 896 --samples 10 --out ../review/Kohaku
-python -B -X utf8 scripts/atelier.py create references/itsuki-180.json --diagnostics --size 896 --samples 10 --out ../review/Itsuki
+python -B -X utf8 scripts/atelier.py create --task ../task.json references/kohaku-180.json --diagnostics --size 896 --samples 10 --out ../review/Kohaku
+python -B -X utf8 scripts/atelier.py create --task ../task.json references/itsuki-180.json --diagnostics --size 896 --samples 10 --out ../review/Itsuki
 python -B -X utf8 scripts/gallery.py ../review/Kohaku ../review/Itsuki --out ../review/compare.html
 python -B -X utf8 scripts/quality.py status ../review/Kohaku
 ```

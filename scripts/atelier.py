@@ -202,6 +202,9 @@ def clay_job(src, design=None):
     if 'relief' in info:
         report['relief']=info['relief']['status']
     if getattr(args,'diagnostics',False):
+        if design is None:
+            need(info.get('atelier') and info.get('model_style') in ('anime','chibi'),'Expected an Atelier master')
+            design={'style':info['model_style']}
         launch('portraits',src,views=[],export=True,diagnostics=True)
         validate_export(src,design)
         report.update(rig='pass',wave='pass',blink='pass',restored='pass',
@@ -220,11 +223,11 @@ def clay_job(src, design=None):
     print('Clay only. Review pending:',root/'quality.json')
 
 
-def create(design):
+def create(design, goal):
     from design import rebuild_card
     for ref in design['references'].values():
         ref['sha256']=sha(Path(ref['file']))
-    launch('create',design=design)
+    launch('create',design=design,model_goal=goal)
     for ref in design['references'].values():
         need(ref['sha256']==sha(Path(ref['file'])),'Reference changed')
     write(root/'rebuild.json',rebuild_card(read(root/'design.json')))
@@ -806,6 +809,10 @@ def main():
         if cmd=='develop':p.add_argument('--surface',choices=['auto','palette','satin','plum'],default='auto')
         if cmd=='wardrobe':p.add_argument('--palette',choices=['midnight','apricot'],default='midnight')
         if cmd=='create':
+            route=p.add_mutually_exclusive_group()
+            route.add_argument('--task',type=Path,help='Purpose and quality criteria for a new character')
+            route.add_argument('--example',action='store_true',help='Bundled preview or unrendered regression only')
+        if cmd in ('create','clay'):
             p.add_argument('--diagnostics',action='store_true',help='Also run a neutral GLB rig check')
         if cmd=='clay':
             p.add_argument('--collection')
@@ -828,6 +835,28 @@ def main():
     p.add_argument('--expected',help='Original manifest SHA-256')
     p.add_argument('--reopen',action='store_true')
     args=ap.parse_args()
+    if args.cmd=='create':
+        import intent
+        from design import validate
+        if not args.task and not args.example:
+            ap.error('新建角色请先用 brief.py --mode new 记录用途和质量标准，再传 --task。'+intent.PURPOSE+intent.STANDARD)
+        try:
+            if args.example:
+                if args.source.resolve().parent!=(HERE.parent/'references').resolve() and not args.no_render:
+                    ap.error('示例仅限内置设计卡或不渲染的开发自测。用户角色请使用 --task。')
+                goal={'example':True}
+            else:
+                goal=intent.load_task(args.task)
+            card=validate(read(args.source),args.source.resolve().parent)
+            if not args.example:
+                if goal['from_image'] and not card['references']:
+                    ap.error('按图新建需要实际原图，请先在设计卡 references 填入文件和观察结果。')
+                goal['from_image']=bool(card['references'])
+                goal['reference_views']=list(card['references'])
+                if goal['profile'] in ('game','motion'):
+                    args.diagnostics=True
+        except (OSError,ValueError,TypeError,KeyError) as exc:
+            ap.error(str(exc))
     if args.cmd in ('deliver','verify'):
         import contextlib
         import delivery
@@ -875,9 +904,6 @@ def main():
         if args.cmd=='rig-check':
             glb=args.glb.resolve()
             need(glb.is_file() and glb.suffix.lower()=='.glb','Expected a local .glb')
-    elif args.cmd=='create':
-        from design import validate
-        card=validate(read(args.source),args.source.resolve().parent)
     if args.cmd=='layercheck':
         try:plan=layercheck.plan(args)
         except ValueError as exc:ap.error(str(exc))
@@ -892,7 +918,7 @@ def main():
         return
     root.mkdir(parents=True,exist_ok=False)
     if args.cmd=='rig-check':rig_check(src,glb);return
-    if args.cmd=='create':create(card);return
+    if args.cmd=='create':create(card,goal);return
     if args.cmd=='clay':clay_job(src);return
     if args.cmd=='develop':develop(folder,src,head);return
     if args.cmd=='perform':stage(src,folder,head);return

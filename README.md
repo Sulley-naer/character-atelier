@@ -1,14 +1,22 @@
 # Character Atelier · 角色制作工坊
 
-在本地 Blender 中制作和返修日系角色的 Codex Skill。**当前源码 v1.8.3** 默认使用离线角色工作台。打开 viewer.html 可在同一视角切换分色、白模和 GLB 原色，检查部件和特写，拖动时间轴或播放动作。白模阶段只显示可用模式。
+在本地 Blender 中制作和返修日系角色的 Codex Skill。**当前源码 v1.8.4** 先确定用途和质量目标，再做白模。默认使用离线角色工作台。打开 viewer.html 可在同一视角切换分色、白模和 GLB 原色，检查部件和特写，拖动时间轴或播放动作。白模阶段只显示可用模式。
 
-v1.8.2 统一交付图册和离线 3D 预览。解压[技能构建包](https://github.com/Sulley-naer/character-atelier/releases/latest)即可安装。角色交付目录中双击 index.html 或 viewer.html 即可查看，无需启动服务器。旧包保留原版页面校验，旧审阅记录仍须符合现行证据规则。
+v1.8.2 统一交付图册和离线 3D 预览。使用新流程请按[试用说明](#试用)安装当前源码。角色交付目录中双击 index.html 或 viewer.html 即可查看，无需启动服务器。旧包保留原版页面校验，旧审阅记录仍须符合现行证据规则。
 
 v1.8.1 改进了中文需求检索、局部修改的范围保护、审阅证据和 Blender 兼容性。[下载与版本检查](#试用) · [本轮验证结果](docs/Requirements%20Analysis%20Collection.md)
 
 v1.8.0 增加双眼视线、掌弓与指根塑形、裙摆受力控制，以及面向已有工程的逐帧网格穿插检查。保留可编辑母版，先看白模。
 
 [后续开发方向](docs/future-development.md)记录了底模复用、动作驱动修形等六项候选改进。v1.9 尚未立项。
+
+## 第一次使用
+
+可以直接说“用 $character-atelier 按这张图帮我做个角色”。如果用途和最在意的效果还不清楚，助手先用日常语言询问。比如“在第三人称游戏里跑，背面要一眼能认出来，抬手别遮住脸”。说过的信息无需重复，具体怎么检查由助手负责。
+
+在灰白、无贴图的模型上，助手会对照原图找差异、改形、用相同角度复查。你只要说有没有更接近心里的角色。想看进度随时可以要预览。即使觉得好看，缺图、动作测试失败或关键造型不符也不能放行。旧模型局改仍从原件和修改范围开始。
+
+命令行新建先按[任务记录](references/run.md#新建前记录用途和标准)保存各自的 `../task.json`。下文各卡是独立示例，改用自己任务的记录和设计卡。只想预览内置卡时，可将 `--task ../task.json` 换成 `--example`，示例不能继续启色或定稿。
 
 ## 从视线到裙摆
 
@@ -19,7 +27,7 @@ v1.8.0 增加双眼视线、掌弓与指根塑形、裙摆受力控制，以及�
 从[琥珀的裙装](references/kohaku-180.json)或[树的长裤](references/itsuki-180.json)开始。双眼可一起转向，也能单独微调。检查转台可手动控制视线、恢复动作和比较静置高雕。先核对眼睑对虹膜的遮挡，再看掌弓和半握手，最后比较静置与屈膝时的裙摆、内衬和镶条。
 
 ```powershell
-python -B -X utf8 scripts/atelier.py create references/kohaku-180.json --out ../review/Kohaku --diagnostics
+python -B -X utf8 scripts/atelier.py create --task ../task.json references/kohaku-180.json --out ../review/Kohaku --diagnostics
 python -B -X utf8 scripts/quality.py status ../review/Kohaku
 python -B -X utf8 scripts/atelier.py layercheck ../review/Kohaku/character.blend --out ../review/Skirt --mesh SM_Skirt --mesh SM_Underhem --frames 1 19.5 49
 ```
@@ -41,7 +49,7 @@ node tools/check-gaze-viewer.cjs ../review/Kohaku
 
 **发型工作流**　白模阶段先定主剪影，再分层制作。按[分层发束流程](references/hairmesh.md)用 `hairmesh` 生成独立导线工程和普通网格副本，用 `haircheck` 检查指定帧。导线编辑和烘焙需要另装 HairMesh 1.2.0。普通网格、穿插检查和原有角色命令可独立使用。仓库不含第三方插件或私人角色资产。开发回归可设置 BLENDER_EXE 后运行 `python -B -X utf8 tools/check-hairmesh.py`。
 
-**升级提醒**　create 默认先出白模。旧卡继续支持，原有彩图和材质版 GLB 移到 develop。确认基础白模并复核精修形体、拓扑分件之后才可启色。--diagnostics 允许提前用中性材质测试 GLB 往返。旧项目的 inspect、finish、wardrobe、compact 和 replay 仍可单独使用。
+**升级提醒**　create 默认先出白模。旧卡继续支持，原有彩图和材质版 GLB 移到 develop。制作者逐项复核基础白模、精修形体和拓扑分件之后才可启色。--diagnostics 允许提前用中性材质测试 GLB 往返。旧项目的 inspect、finish、wardrobe、compact 和 replay 仍可单独使用。
 
 | 肩胸与手臂 | 指节与甲缘 | 抬臂时的袖褶 | 长发末端 |
 | :---: | :---: | :---: | :---: |
@@ -129,10 +137,10 @@ node tools/check-gaze-viewer.cjs ../review/Kohaku
 正常比例用 `style: anime`，五种发型和五套服装可以交叉组合。Kaito 和 Nagi 身高、头身、制服款式与配色相同，肩宽、腿长、发缝、发量和衣物松量各有区别。分别生成两张卡，比较 face、profile 和 front 图，以及 proportions.json 中的 traits。复用 identity、sculpt、physique、mark、construction 和 relief 可保留体貌与造型设置。有正面站姿原画时，可用[离线标定页](assets/landmarks.html)标记 13 个位置，调用 calibrate.py 输出拟合卡和逐点误差。具体数值范围和示例见[设计说明](references/run.md)。
 
 ```sh
-python -X utf8 scripts/atelier.py create references/kaito-09.json --out ../kaito --size 900 --samples 8
-python -X utf8 scripts/atelier.py create references/nagi-09.json --out ../nagi --size 900 --samples 8
-python -X utf8 scripts/atelier.py create references/mizuki-09.json --out ../mizuki --size 900 --samples 12 --diagnostics
-python -X utf8 scripts/atelier.py create references/akane-09.json --out ../akane --size 900 --samples 12
+python -X utf8 scripts/atelier.py create --task ../task.json references/kaito-09.json --out ../kaito --size 900 --samples 8
+python -X utf8 scripts/atelier.py create --task ../task.json references/nagi-09.json --out ../nagi --size 900 --samples 8
+python -X utf8 scripts/atelier.py create --task ../task.json references/mizuki-09.json --out ../mizuki --size 900 --samples 12 --diagnostics
+python -X utf8 scripts/atelier.py create --task ../task.json references/akane-09.json --out ../akane --size 900 --samples 12
 ```
 
 [琥珀](references/kohaku-13.json) 的设计卡带有 `portrait`，输出 31 张白模图。新增的鬓角和五官近景用来核对发饰、眼线错层与鼻唇轮廓。正面检查眼片相对脸部的距离、月牙固定和刘海遮挡。动作中仍要复看侧脸和链坠。
@@ -195,8 +203,8 @@ python -X utf8 scripts/atelier.py undo-finish ../ruri-sleeve/candidate.blend --c
 新建的 Q 版眼片贴合脸部曲面，眼白、虹膜、高光与睫毛可分件编辑。白模中记录双眼 10 个开合时点，确认半闭时眼片仍在脸前。配色后另外查看面部、半闭和斜侧近景。旧工程保持原结构，升级程序不会改写已有角色。
 
 ```sh
-python -X utf8 scripts/atelier.py create references/ren.json --out ../pilot --size 780 --samples 12
-python -X utf8 scripts/atelier.py create references/sora.json --out ../sailor --size 780 --samples 12
+python -X utf8 scripts/atelier.py create --task ../task.json references/ren.json --out ../pilot --size 780 --samples 12
+python -X utf8 scripts/atelier.py create --task ../task.json references/sora.json --out ../sailor --size 780 --samples 12
 ```
 
 复制任一 Q 版设计卡，独立修改 `hair`、`outfit`、`pin`、`head_scale`、`leg_scale` 和 `width_scale`。将礼裙换成其他衣服时去掉 `back` 或设成 `plain`。脚本同步调整头部形态键、骨骼和相机构图。先看多角度白模再决定是否继续调整。
@@ -206,7 +214,7 @@ python -X utf8 scripts/atelier.py create references/sora.json --out ../sailor --
 复制 [示例设计卡](references/claude.json)，调整发型、眼睛、表情、发饰、后腰蝴蝶结和配色。也可以添加自己的本地参考图、采色点和观察记录。角色由参数和建模脚本生成，原画的结构仍需人工解读。[设计卡字段与验收方法](references/run.md)
 
 ```sh
-python -X utf8 scripts/atelier.py create references/claude.json --out ../dress-01 --size 800 --samples 12
+python -X utf8 scripts/atelier.py create --task ../task.json references/claude.json --out ../dress-01 --size 800 --samples 12
 python -X utf8 scripts/quality.py status ../dress-01
 ```
 
@@ -254,7 +262,7 @@ Mio 的左右袖口、腰带和内搭共用材质。这个示例展示了如何�
 
 ### 本地复现
 
-使用 Python 3.10+ 标准库、Blender 及其 glTF 导入导出功能。此前示例在 Windows 和 Blender 5.3.1 上验证。1.8.1 在 Linux 和 Blender 4.3.2 上实测了部分路径，尚待 Windows 回归。命令行工具无需外部服务账号。使用 AI 客户端时，请另行确认其数据处理方式。
+使用 Python 3.10+ 标准库、Blender 及其 glTF 导入导出功能。此前示例在 Windows 和 Blender 5.3.1 上验证。1.8.1 在 Linux 和 Blender 4.3.2 上实测了部分路径。1.8.4 在 Windows 和 Blender 5.3.1 上复测了新建白模与诊断流程。命令行工具无需外部服务账号。使用 AI 客户端时，请另行确认其数据处理方式。
 
 将 Blender 加入 PATH，或将环境变量 `BLENDER_EXE` 指向可执行文件。也可以在子命令前传入 `--blender "完整路径"`。以下命令在技能目录运行。
 

@@ -351,7 +351,12 @@ elif op=='clay':
     if S.get('atelier_anime') and 'SM_Face' in S.objects and 'SM_Sole.L' in S.objects and not cfg.get('diagnostics'):
         import figure
         write('proportions.json',figure.measurements())
-    write('clay.json',clay.review(cfg,root))
+    review=clay.review(cfg,root)
+    if S.get('atelier_review_goal'):
+        review['model_goal']=json.loads(S['atelier_review_goal'])
+    if review.get('atelier'):
+        review['model_style']=json.loads(S['design']).get('style','chibi')
+    write('clay.json',review)
 elif op=='develop':
     import clay
     write('design.json',json.loads(S['design']))
@@ -451,6 +456,8 @@ elif op=='create':
     write('design.json',design)
     S['design']=json.dumps(design,ensure_ascii=False)
     S['atelier_clay']=1
+    if cfg.get('model_goal'):
+        S['atelier_review_goal']=json.dumps(cfg['model_goal'],ensure_ascii=False)
     couture.create(design)
     if sheet:couture.align_sheet(sheet)
     save('character.blend')
