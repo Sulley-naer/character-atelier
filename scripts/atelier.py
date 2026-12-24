@@ -861,7 +861,9 @@ def main():
                 need(args.blender and Path(args.blender).is_file(),'请用 --blender 指定 Blender')
                 exe=str(Path(args.blender).resolve())
                 root=args.out.resolve()
-                result=sculta_adapter.fit(args,launch,clay_job)
+                import contextlib
+                with contextlib.redirect_stdout(sys.stderr):
+                    result=sculta_adapter.fit(args,launch,clay_job)
         except (OSError,ValueError,RuntimeError,TypeError,IndexError,KeyError,subprocess.SubprocessError,
                 sculta_adapter.zipfile.BadZipFile,sculta_adapter.struct.error) as exc:
             ap.error(str(exc))

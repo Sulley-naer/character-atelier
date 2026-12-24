@@ -13,7 +13,7 @@ python -B -X utf8 scripts/atelier.py sculta setup ../sculta-0.5.0.zip --out ../s
 python -B -X utf8 scripts/atelier.py sculta doctor
 ```
 
-默认从技能同级的 `sculta-0.5.0/bin/sculta.mjs` 查找，再查 PATH。自定义路径用 `--engine` 或进程变量 `SCULTA_CLI`，Node 可执行文件用 `--node` 或 `SCULTA_NODE`。显式路径优先，仅使用可信本地程序。`doctor` 核对版本，不能代替实际试做。若缺少环境或版本不符，保留常规 Blender 方案。不要自动改全局安装或跳过审阅。
+默认从技能同级的 `sculta-0.5.0/bin/sculta.mjs` 查找，再查 PATH。自定义路径用 `--engine` 或进程变量 `SCULTA_CLI`，Node 可执行文件用 `--node` 或 `SCULTA_NODE`。显式路径优先，仅使用可信本地程序。`doctor` 核对版本，不能代替实际试做。Blender 5.3 会把输出路径中的花括号当作模板，工作目录请选不含花括号的普通路径。若缺少环境或版本不符，保留常规 Blender 方案。不要自动改全局安装或跳过审阅。
 
 ## 先看单件
 
@@ -46,3 +46,9 @@ python -B -X utf8 scripts/atelier.py sculta fit ../clasp --plan ../restore.json 
 `character.blend` 是候选副本。核对 `sculta-fit.json` 与 `sculta-reopen.json`，保留 `sculta/` 内的配件来源、三张预览和 GLB。以 `three-view.html` 比较原图、首版、改前、本版，检查正面孔洞、侧面离身距离、背部保护范围、目标动作时的遮挡和穿插。尺寸对、网格闭合、文件可重开仍然不能证明造型合格。未改善就退回。合格后仍按原有白模审阅流程逐项记录，不自动通过。只用本版工程继续返修，勿重新套模板丢失配件。
 
 该通道只生成无材质的单件白模。材质、UV、碰撞、动态穿插、LOD、导出预算与引擎适配继续按用途单独验证。未验证的复杂角色或最终交付不能据此宣称达标。
+
+## 开发复测
+
+在仓库根目录设置好 `BLENDER_EXE` 和 Sculta 环境，显式指定的程序路径使用绝对路径。运行 `python -B -X utf8 tools/check-sculta.py`。脚本在临时目录创建带单骨架的简化模型和有扣件的参考模型，走正式命令生成三视图、拒绝错误骨骼、补回配件、再替换同名网格。检查保存重开、绑定、保护范围和未放行状态，结束时清理本轮测试目录。这个测试不需要用户模型。它不能替代角色实际动作和美术验收。
+
+为方便 Agent 读取，`sculta` 子命令成功时向标准输出写一份 JSON，`fit` 的 Blender 进度与诊断输出写到标准错误流。先核对退出码，再读 `review`、`ready_to_develop` 和 `comparison`。退出码为零只表示当前命令成功。

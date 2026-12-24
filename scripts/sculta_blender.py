@@ -75,11 +75,13 @@ def run(cfg,root,src,snapshot,save):
                 obj.parent=rig
                 obj.matrix_parent_inverse=rig.matrix_world.inverted()
                 obj.modifiers.new('Rigid binding','ARMATURE').object=rig
-                obj.vertex_groups.new(name=bone)
         else:
             obj.data=data
         if bone:
-            obj.vertex_groups[bone].add(list(range(len(positions))),1.0,'REPLACE')
+            # Blender stores deform groups on mesh data. Assigning a fresh mesh
+            # can drop the old group, even when the armature modifier survives.
+            group=obj.vertex_groups.get(bone) or obj.vertex_groups.new(name=bone)
+            group.add(list(range(len(positions))),1.0,'REPLACE')
         obj['atelier_sculta']=SCHEMA
         obj['atelier_sculta_bone']=bone or ''
         obj['atelier_sculta_recipe']=(part/'recipe.json').read_text('utf8')

@@ -310,6 +310,7 @@ python -X utf8 scripts/atelier.py verify "../handoff/Ruri 01" --source ../ruri-p
 | `verify` | 离线校验交付包，可选核对原审阅记录、外部留存指纹和重新运行 Blender |
 | `collection.py` | 校验多份交付包，生成同步切换白模、上色和定稿视图的角色图鉴 |
 | `develop` | 由已复核的白模副本产生上色候选、6 至 14 张彩图和 GLB，实测本机往返 |
+| `sculta` | [本地安装与检测、硬质配件试做、按三视图计划装入副本并重开检查](references/sculta.md) |
 | `wardrobe` | 从兼容的分件工程加装罩裙和配饰，检查旧对象、可见状态、旧骨架与导出文件 |
 | `replay` | 对照三份工程，单独复用一次粗糙度调整，目标已变时停止 |
 | `compact` | 保留带形态键的网格，按集合和材质合并兼容部件，输出来源映射和检查报告 |
@@ -325,7 +326,7 @@ python -X utf8 scripts/atelier.py verify "../handoff/Ruri 01" --source ../ruri-p
 
 对两份不同的已交付模型运行 `python -B -X utf8 tools/check-delivery.py ../package-a ../package-b --source ../a-motion`，在临时副本中检查文件错配、过时预览、异常恢复点及未确认的副本。需要同版 Skill、原始审阅记录和可用临时空间。
 
-仓库已带浏览器运行文件。使用技能与查看转台均无需 Node.js 或联网。开发时运行 `python -B -X utf8 -m unittest discover -s scripts`。装好 Blender 后运行 `python -B -X utf8 tools/check-construction.py ../test-nine --relief`，逐一生成九种发型与服装组合，核对两个层级的四种姿势，并确认跳过渲染时无法通过白模验收。去掉 `--relief` 检查 0.8 的三种姿势。
+仓库已带浏览器运行文件。常规 Blender 流程与查看转台均无需 Node.js 或联网。可选的 Sculta WASM 命令行需要本地 Node.js 18 以上版本。[配置好 Sculta](references/sculta.md) 后可用 `python -B -X utf8 tools/check-sculta.py` 复测配件补回、绑定和同名纠偏。开发时运行 `python -B -X utf8 -m unittest discover -s scripts`。装好 Blender 后运行 `python -B -X utf8 tools/check-construction.py ../test-nine --relief`，逐一生成九种发型与服装组合，核对两个层级的四种姿势，并确认跳过渲染时无法通过白模验收。去掉 `--relief` 检查 0.8 的三种姿势。
 
 开发回归时，可以在仓库根目录运行 `blender -b --factory-startup --disable-autoexec --python-exit-code 1 -P tools/check-performance.py -- ../mizuki ../akane --out ../contacts.json`。该脚本临时对高雕白模施加形态键，一级检查峰值与动作关键帧，加 `--full` 检查全部 49 帧。三级固定抽查四帧。只输出报告，不修改白模或生成启色工程。
 
