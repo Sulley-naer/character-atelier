@@ -340,7 +340,10 @@ def wardrobe_review():
     state(True,True)
     export('character.glb')
 
-if op in ('delivery-clay','delivery-paint','delivery-final'):
+if op in ('sculta-fit','sculta-reopen'):
+    import sculta_blender
+    write(op+'.json',sculta_blender.run(cfg,root,Path(src),snapshot,save))
+elif op in ('delivery-clay','delivery-paint','delivery-final'):
     import reopen
     write(op+'.json',reopen.inspect(S,op=='delivery-clay',snapshot,master_state))
 elif op=='layercheck':

@@ -1,8 +1,10 @@
-# 本地执行与复核 · v1.10.0
+# 本地执行与复核 · v1.11.0
 
 用 `python -B -X utf8 scripts/atelier.py --version` 检查正在调用的版本。
 
 使用 Python 3.10 以上标准库、Blender 和自带的 glTF 导入导出功能。此前示例使用 Windows 与 Blender 5.3.1，1.8.1 在 Linux 与 Blender 4.3.2 测试，1.8.4 在 Windows 与 Blender 5.3.1 复测白模路径。若 Cycles 明确报告缺少 OpenImageDenoise，CPU 渲染会关闭降噪并记录提示。检查噪点，必要时增加采样。示例使用 Cycles CPU，不需要外部账号。在技能文件夹中调用以下命令。优先传 --blender 指向可执行文件，也可设置进程环境变量 BLENDER_EXE，或从 PATH 查找 Blender。每个 --out 必须指向全新、可写、非技能目录的路径，避免覆盖。
+
+独立刚性配件可选用 [Sculta 离线试做、补回和纠偏](sculta.md)。普通任务无需 Node.js 或 Sculta。配件入口使用同一份三视图计划和白模验收记录。
 
 ## 新建前记录用途和标准
 

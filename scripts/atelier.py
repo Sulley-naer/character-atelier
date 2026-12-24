@@ -834,6 +834,8 @@ def main():
         if cmd in ('demo','create','wardrobe','clay','develop','perform','jacket','finish','replay','undo-finish'):
             p.add_argument('--size',type=int,default=512);p.add_argument('--samples',type=int,default=8)
             if cmd not in ('develop','finish','replay','undo-finish'):p.add_argument('--no-render',action='store_true')
+    import sculta_adapter
+    sculta_adapter.add_parser(sub)
     import hair_adapter
     hair_adapter.add_parser(sub)
     import layercheck
@@ -847,6 +849,24 @@ def main():
     p.add_argument('--expected',help='Original manifest SHA-256')
     p.add_argument('--reopen',action='store_true')
     args=ap.parse_args()
+    if args.cmd=='sculta':
+        try:
+            if args.operation=='doctor':
+                result=sculta_adapter.doctor(sculta_adapter.command(args))
+            elif args.operation=='setup':
+                result=sculta_adapter.setup(args.source,args.out)
+            elif args.operation=='build':
+                result=sculta_adapter.build(args)
+            else:
+                need(args.blender and Path(args.blender).is_file(),'请用 --blender 指定 Blender')
+                exe=str(Path(args.blender).resolve())
+                root=args.out.resolve()
+                result=sculta_adapter.fit(args,launch,clay_job)
+        except (OSError,ValueError,RuntimeError,TypeError,IndexError,KeyError,subprocess.SubprocessError,
+                sculta_adapter.zipfile.BadZipFile,sculta_adapter.struct.error) as exc:
+            ap.error(str(exc))
+        print(json.dumps(result,ensure_ascii=False,indent=2))
+        return
     if args.cmd=='create':
         import intent
         from design import validate

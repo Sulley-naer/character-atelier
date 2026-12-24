@@ -86,6 +86,9 @@ def start(folder, source, report, prior=None):
             files.append(folder/'surfaces.json')
     if prior is None:
         files.append(folder/'clay.json')
+        if (folder/'sculta-fit.json').is_file():
+            from sculta_adapter import FIT_FILES
+            files.extend(folder/n for n in FIT_FILES)
         if (folder/'three-view.json').is_file():
             files.extend(folder/n for n in threeview.paths(read(folder/'three-view.json')))
         if 'relief' in report and (folder/'sculpt.glb').exists():
@@ -594,6 +597,10 @@ def state(folder, *, parent=False):
                         issues.append('动作目标要求白模 GLB 往返、挥手、眨眼及回位。请以 --diagnostics 复测。')
                 if goal['profile']=='portrait' and not {'face','cheek','profile'}<=set(report['views']):
                     issues.append('近景目标需正脸、斜侧与侧脸特写。')
+        if 'sculta-fit.json' in snap['evidence'] or (folder/'sculta-fit.json').exists():
+            from sculta_adapter import validate_fit
+            require('three-view.json' in snap['evidence'],'配件缺少三视图复核记录')
+            validate_fit(folder,snap,read(folder/'three-view.json'))
         if 'three-view.json' in snap['evidence']:
             board=read(folder/'three-view.json')
             require(board['schema']==threeview.VERSION and set(threeview.paths(board))<=snap['evidence'].keys(),

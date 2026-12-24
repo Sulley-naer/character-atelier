@@ -1,0 +1,5 @@
+{
+  "object": "Atelier_Clasp",
+  "size_mm": [128, 18, 72],
+  "pipe": "box(128,18,72) | bevel(3, edges=vertical) | cut(box(88,32,40))"
+}
