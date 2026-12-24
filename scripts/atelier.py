@@ -167,8 +167,10 @@ def check_size(design):
 
 def clay_job(src, design=None):
     import quality
+    import threeview
     before=sha(src)
-    launch('clay',src,size=args.size,samples=args.samples,no_render=args.no_render,
+    locked=args.tri_plan['camera'] if args.tri_plan else None
+    launch('clay',src,locked_camera=locked,size=args.size,samples=args.samples,no_render=args.no_render,
            check_motion=getattr(args,'diagnostics',False),
            rest_frame=getattr(args,'rest_frame',None),motion_frame=getattr(args,'motion_frame',None),
            collection=getattr(args,'collection',None),face_object=getattr(args,'face_object',None))
@@ -212,6 +214,7 @@ def clay_job(src, design=None):
                                 if 'relief' in info and 'preview' in info['relief']
                                 else 'neutral GLB for technical tests only'))
     need(sha(src)==before,'Source changed while reviewing')
+    board=threeview.freeze(root,args,info,before)
     write(root/'report.json',report)
     quality.start(root,src,report)
     if views:
@@ -219,7 +222,11 @@ def clay_job(src, design=None):
             import viewer
             viewer.build(root)
         import gallery
-        gallery.build([root],root/'review.html')
+        gallery.build([root],root/'review.html',links=[(root/'three-view.html','原图与正侧背复核')] if board else [])
+    if board:
+        if args.cmd=='create' and not args.plan:
+            write(threeview.ledger(args.task),dict(first=board['first'],project=threeview.identity(info['model_goal'])))
+        print('Compare with original:',root/'three-view.html')
     print('Clay only. Review pending:',root/'quality.json')
 
 
@@ -227,6 +234,8 @@ def create(design, goal):
     from design import rebuild_card
     for ref in design['references'].values():
         ref['sha256']=sha(Path(ref['file']))
+    if not goal.get('example'):
+        need({k:v['sha256'] for k,v in design['references'].items()}==goal['three_view'],'Reference changed')
     launch('create',design=design,model_goal=goal)
     for ref in design['references'].values():
         need(ref['sha256']==sha(Path(ref['file'])),'Reference changed')
@@ -300,7 +309,8 @@ def develop(folder, approved_src, head):
         import viewer
         viewer.developed(root)
     import gallery
-    gallery.build([root],root/'review.html')
+    comparison=folder/'three-view.html'
+    gallery.build([root],root/'review.html',links=[(comparison,'原图与白模三视图')] if comparison.is_file() else [])
     print('Candidate only. Surface, rig and final review pending:',root/'quality.json')
 
 
@@ -813,8 +823,10 @@ def main():
             route.add_argument('--task',type=Path,help='Purpose, art direction and quality criteria for a new character')
             route.add_argument('--example',action='store_true',help='Bundled preview or unrendered regression only')
         if cmd in ('create','clay'):
+            p.add_argument('--plan',type=Path,help='Prior threeview.py plan for one refinement')
             p.add_argument('--diagnostics',action='store_true',help='Also run a neutral GLB rig check')
         if cmd=='clay':
+            p.add_argument('--ref',action='append',default=[],help='Original front=path / side=path / back=path / sheet=path for an existing model')
             p.add_argument('--collection')
             p.add_argument('--face-object')
             p.add_argument('--rest-frame',type=int)
@@ -855,6 +867,14 @@ def main():
                 goal['reference_views']=list(card['references'])
                 if goal['profile'] in ('game','motion'):
                     args.diagnostics=True
+        except (OSError,ValueError,TypeError,KeyError) as exc:
+            ap.error(str(exc))
+    if args.cmd in ('create','clay'):
+        import threeview
+        try:
+            args.tri_plan=threeview.preflight(args,goal,card) if args.cmd=='create' else threeview.preflight(args)
+            if args.cmd=='clay' and args.ref:
+                threeview.local_refs(args.ref)
         except (OSError,ValueError,TypeError,KeyError) as exc:
             ap.error(str(exc))
     if args.cmd in ('deliver','verify'):

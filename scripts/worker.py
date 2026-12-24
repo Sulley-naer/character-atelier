@@ -354,6 +354,9 @@ elif op=='clay':
     goal=json.loads(S['atelier_review_goal']) if S.get('atelier_review_goal') else None
     cfg['cel_preview']=bool(goal and goal.get('art',{}).get('route')=='cel')
     review=clay.review(cfg,root)
+    if goal and (goal.get('three_view') or goal.get('reference_views')) and review['views']:
+        import threeview
+        review['original_files']=threeview.packed(S,D.images,root)
     if goal:
         review['model_goal']=goal
     if review.get('atelier'):

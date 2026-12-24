@@ -5,11 +5,15 @@ from datetime import datetime, timezone
 from copy import deepcopy
 import intent
 import art_direction as art
+import threeview
+
+REFINEMENT='找优化项和加精度之前，先对照最初原图与本版正侧背，使用 threeview.py plan。无偏差就停止。'
 
 DB=json.loads((Path(__file__).resolve().parents[1]/'references'/'rules.json').read_text(encoding='utf8'))
 RULE={item['id']:item for group in DB['groups'] for item in group['items']}
 CASE={sc['case_id']:sc for sc in DB['scenarios']}
 SIGNALS=[
+('找优化|调优|提精度|加精度|提高精度|提升精度|精修|优化模型|优化一下|三视图|正侧背','G01 H06 A08 C14'),
 ('截图|录屏|只有视频|渲染图','A06 F01 H08 I08'),
 ('(?<![贴纹])图(?!案)|立绘|原画|照片|参考','A02 C14 G01 J03'),
 ('角色|人物|女孩|男孩|少女|从零|新建|想做|设计','A01 B01 C01 C03'),
@@ -141,6 +145,8 @@ def cli():
                 status.update(intent.inspect(status['model_goal']))
                 if status['ready']:
                     intent.load_task(args.status)
+                    if threeview.ledger(args.status).is_file():
+                        status.update(next_action='review_three_views',guidance=REFINEMENT)
             else:
                 status['next_action']='inspect_existing' if status['mode']=='existing' else 'clarify_route'
             print(json.dumps(status,ensure_ascii=False,indent=2))
@@ -176,6 +182,8 @@ def cli():
         d['edit_scope']=None
         d['additional_rules']=remaining
         d['mode']=mode
+        if mode in ('new','existing'):
+            d['refinement_rule']=REFINEMENT
         if intake:
             d['model_goal']=goal
             d['from_image']=args.from_image
@@ -185,7 +193,7 @@ def cli():
         elif clarify:
             d['open_questions'].append(clarify)
         with args.new.open('x',encoding='utf8') as f:json.dump(d,f,ensure_ascii=False,indent=2)
-    result=dict(mode=mode,intake=intake,clarification=clarify,additional_rules=remaining,
+    result=dict(mode=mode,intake=intake,refinement_rule=REFINEMENT,clarification=clarify,additional_rules=remaining,
                 notes='候选条目，不自动确认、代选、上传或执行。',rules=[RULE[k] for k in ids],cases=scenarios)
     print(json.dumps(result if ids or args.request is not None else DB['routes'],ensure_ascii=False,indent=2))
 if __name__=='__main__':cli()

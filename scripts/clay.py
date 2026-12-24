@@ -218,7 +218,16 @@ def review(cfg, folder):
         return max(height*1.10, s.z*1.10, 1.30*math.hypot(s.x,s.y))
     scale = full_scale(span)
     mesh = [o for o in objs if o.type == 'MESH']
+    locked=cfg.get('locked_camera')
+    if locked:
+        target=V(locked['target'])
+        scale=locked['ortho_scale']
+        aspect=cfg['size']/round(cfg['size']*1.2)
+        if any(abs(center[i]-target[i])+span[i]*.5>scale*.5*(1 if i==2 else aspect) for i in range(3)):
+            raise ValueError('模型超出原三视图画框，请检查比例或位移')
+        center=target
     report = dict(blender=bpy.app.version_string, atelier=atelier,
+                  objects=sorted(o.name for o in objs),render_size=cfg['size'],render_samples=cfg['samples'],
                   deferred=bool(S.get('atelier_clay')), face_object=face, first=first,
                   collection=cfg.get('collection'),
                   meshes=len(mesh), vertices=sum(len(o.data.vertices) for o in mesh),

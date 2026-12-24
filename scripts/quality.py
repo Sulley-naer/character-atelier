@@ -7,6 +7,7 @@ import re
 import unicodedata
 import intent
 import art_direction
+import threeview
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -85,6 +86,8 @@ def start(folder, source, report, prior=None):
             files.append(folder/'surfaces.json')
     if prior is None:
         files.append(folder/'clay.json')
+        if (folder/'three-view.json').is_file():
+            files.extend(folder/n for n in threeview.paths(read(folder/'three-view.json')))
         if 'relief' in report and (folder/'sculpt.glb').exists():
             files.append(folder/'sculpt.glb')
         if (folder/'proportions.json').exists():
@@ -144,15 +147,21 @@ def observations(basis, checks, expected, *, strict):
                 'Expected '+key+'=pass:<actual observation>. Failed or untested checks block approval.')
 
 
-def validate_decision(stage, decision, basis, checks, *, strict=False, assessment=None, art=None, views=()):
+def validate_decision(stage, decision, basis, checks, *, strict=False, assessment=None, art=None, views=(), tri=None):
     require(isinstance(basis,str) and basis.strip(),'Give the reason or authorization')
     require(decision in DECISIONS,'Unknown decision')
     if decision == 'rejected':
         return
     expected=STAGES[stage][1]
+    if tri is not None:
+        expected={**expected,**threeview.checks(tri,stage)}
+        require(isinstance(checks,dict),'Missing three-view checks')
+        threeview.validate(tri,stage,checks,views)
     if assessment is not None:
         require(stage=='form' and decision=='assessed','白模由制作者逐项验收，不能用用户满意、确认或代选替代。')
         goal=assessment['goal']
+        if 'three_view' in goal:
+            require(tri is not None and tri['originals']==goal['three_view'],'缺少原始三视图记录')
         require(intent.valid_goal(goal),
                 'Incomplete modelling criteria')
         extra=intent.checks(goal)
@@ -396,6 +405,8 @@ def state(folder, *, parent=False):
     report = read(folder/'report.json')
     issues = []
     assessment=None
+    tri=None
+    board=None
     example=False
     # All features in this snapshot must refer to the same exchange clip.
     curves=None
@@ -583,14 +594,42 @@ def state(folder, *, parent=False):
                         issues.append('动作目标要求白模 GLB 往返、挥手、眨眼及回位。请以 --diagnostics 复测。')
                 if goal['profile']=='portrait' and not {'face','cheek','profile'}<=set(report['views']):
                     issues.append('近景目标需正脸、斜侧与侧脸特写。')
+        if 'three-view.json' in snap['evidence']:
+            board=read(folder/'three-view.json')
+            require(board['schema']==threeview.VERSION and set(threeview.paths(board))<=snap['evidence'].keys(),
+                    'Incomplete original references or comparison evidence')
+            require({v:snap['evidence'][n] for v,n in board['files'].items()}==board['originals'],
+                    'Original reference hash mismatch')
+            if 'plan' in board or (goal and 'three_view' in goal):
+                tri=threeview.policy(board)
+                threeview.checks(tri,'form')
+                actual=threeview.camera(info)
+                if goal and 'three_view' in goal:
+                    require(goal['three_view']==tri['originals'],'Review reference changed')
+                if 'plan' in board:
+                    plan=board['plan']
+                    require(plan['camera']==actual and plan['project']==threeview.identity(goal),'Review plan mismatch')
+                    require(all(snap['evidence'][f'before-{v}.png']==plan['images'][v] and
+                                snap['evidence'][f'first-{v}.png']==tri['first'][v] for v in threeview.VIEWS),
+                            'Wrong previous or first three-view evidence')
+                else:
+                    require(all(snap['evidence'][v+'.png']==tri['first'][v] for v in threeview.VIEWS),
+                            'First three-view evidence changed')
+                issues.extend(board['blockers'])
+                if board.get('inspection_only'):
+                    issues.append('只读复查不能替代优化验收。原版用原目录，返修请从原目录制定 --plan')
+        elif goal and 'three_view' in goal:
+            issues.append('缺少三视图基准，需渲染正侧背')
         ready = not issues
         can_develop = not example and info['deferred'] and info['atelier'] and not info.get('collection')
         reviews = {}
         stages = ORDER[:3]
     if prior:
         assessment=p.get('assessment')
+        tri=p.get('three_view')
     art=assessment['goal'].get('art') if assessment else None
     notes=p['art_notes'] if prior else []
+    side_notes=p['view_notes'] if prior else []
     head = digest(manifest)
     rejected, pending = None, None
     for stage in stages:
@@ -606,9 +645,10 @@ def state(folder, *, parent=False):
         expected_assessment=assessment if stage=='form' else None
         require(row.get('assessment')==expected_assessment,'Criteria or review views changed')
         require(not example or row['decision']=='rejected','示例预览不可作为用户白模放行。')
+        require(row.get('three_view')==tri,'本阶段与原三视图或优化任务不一致')
         require(row.get('art')==art,'本阶段记录与白模确定的画风不同')
         validate_decision(stage,row['decision'],row['basis'],row['checks'],strict=strict,assessment=expected_assessment,
-                          art=art,views=report['views'])
+                          art=art,views=report['views'],tri=tri)
         if strict:
             verify_authority(folder,row,stage,snap['evidence'][snap['source']])
         if row.get('attachments'):
@@ -619,6 +659,7 @@ def state(folder, *, parent=False):
         else:
             require(ready,'Missing review renders or failed geometry audit')
             notes=art_direction.review_notes(notes,art,row['checks'])
+            side_notes=threeview.validate(tri,stage,row['checks'],report['views'],side_notes)
         reviews[stage] = row['decision']
         head = digest(path)
     valid = not pending and not rejected and ready
@@ -627,7 +668,10 @@ def state(folder, *, parent=False):
         next_checks.update(intent.checks(assessment['goal']))
     elif pending and art:
         next_checks.update(art_direction.checks(art,pending))
-    return dict(art=art,art_notes=notes,review_views=report['views'],source=str(source.resolve()),source_sha256=snap['evidence'][snap['source']],head=head,
+    if pending and tri:
+        next_checks.update(threeview.checks(tri,pending))
+    return dict(three_view=tri,view_notes=side_notes,
+                comparison='three-view.html' if board else None,art=art,art_notes=notes,review_views=report['views'],source=str(source.resolve()),source_sha256=snap['evidence'][snap['source']],head=head,
                 reviews=reviews,rejected=rejected,pending=pending,evidence_ready=ready,blockers=issues,
                 next_checks={} if example else next_checks,assessment=assessment,example_only=example,
                 required_decision='assessed' if assessment and pending=='form' else None,
@@ -644,9 +688,10 @@ def record(folder,stage,decision,basis,checks,attachments=(),*,authority=None):
     require(not current['example_only'] or decision=='rejected','示例预览不可作为用户白模放行。')
     assessment=current['assessment'] if stage=='form' else None
     validate_decision(stage,decision,basis,checks,strict=True,assessment=assessment,
-                      art=current["art"],views=current["review_views"])
+                      art=current["art"],views=current["review_views"],tri=current["three_view"])
     if decision!='rejected':
         art_direction.review_notes(current['art_notes'],current['art'],checks)
+        threeview.validate(current['three_view'],stage,checks,current['review_views'],current['view_notes'])
     require(current['evidence_ready'] or decision=='rejected', ' / '.join(current['blockers']))
     row = dict(stage=stage,review_protocol=2,previous=current['head'],decision=decision,basis=basis,checks=checks,
                attachments=fingerprint(folder,attachments),utc=datetime.now(timezone.utc).isoformat())
@@ -654,6 +699,8 @@ def record(folder,stage,decision,basis,checks,attachments=(),*,authority=None):
         row['assessment']=assessment
     if current['art']:
         row['art']=current['art']
+    if current['three_view']:
+        row['three_view']=current['three_view']
     validate_physical_evidence(folder,row,current['source_sha256'])
     bind_authority(folder,row,authority)
     verify_authority(folder,row,stage,current['source_sha256'])

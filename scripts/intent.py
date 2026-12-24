@@ -33,7 +33,7 @@ def route(words):
     """Hints only. Keep explicit edit and diagnostic requests out of new-character intake."""
     if re.search(r'从零|新建|新做|全新制作',words) and not re.search(r'原模型|旧模型|现有模型|[.](?:blend|glb|fbx|vrm)\b',words,re.I):
         return 'new'
-    if re.search(r'已有|旧模型|原模型|这个模型|导入|检查|诊断|修复|返修|二改|只改|只调|仅调|保留原|修改|局改|换装|换衣|改成|改一下|崩了|(?<!不)(?<!不能)(?<!不要)(?<!避免)穿模|[.](?:blend|glb|fbx|vrm)\b',words,re.I):
+    if re.search(r'找优化任务|继续优化|再优化|优化这个|提升模型精度|给模型提精度|已有|旧模型|原模型|这个模型|导入|检查|诊断|修复|返修|二改|只改|只调|仅调|保留原|修改|局改|换装|换衣|改成|改一下|崩了|(?<!不)(?<!不能)(?<!不要)(?<!避免)穿模|[.](?:blend|glb|fbx|vrm)\b',words,re.I):
         return 'existing'
     if re.search(r'三渲二.{0,8}(?:角色|模型)|做.{0,6}(?:三渲二|赛璐璐)|建模|建个|做个人(?:$|[，。！ ])|做个小人|做个人偶|从零|新建|新做|建一个|做.{0,12}(?:角色|人物|姑娘|女孩|男孩|少女|模型|立体|三维|3d)|(?:按|照|根据).{0,8}(?:原画|图|照片)|(?:图|原画).{0,10}(?:做|立体|三维|3d)|生成.{0,8}(?:角色|人物|模型)',words,re.I):
         return 'new'
@@ -116,6 +116,8 @@ def load_task(path):
 def checks(goal):
     extra={f'focus_{i}':text for i,text in enumerate(goal['criteria'],1)}
     for i,view in enumerate(goal.get('reference_views',[])):
+        if 'three_view' in goal and view!='sheet':
+            continue
         extra['reference' if i==0 else 'reference_'+view]=f'{view} 同机位对照原图，写明相符特征、残余差异和不可见处的推断'
     extra.update(art.checks(goal.get('art'),'form'))
     return extra
@@ -125,6 +127,10 @@ def valid_goal(goal):
     if not isinstance(goal,dict) or issues(goal,require_basis=False,require_art='art' in goal) or not key(goal.get('request_id')) or goal.get('profile')!=profile(goal):
         return False
     refs=goal.get('reference_views',[])
+    if 'three_view' in goal:
+        import threeview
+        if not threeview.valid_refs(goal['three_view']) or not isinstance(refs,list) or not all(isinstance(r,str) for r in refs) or set(goal['three_view'])!=set(refs):
+            return False
     return (isinstance(refs,list) and all(v in ('front','back','side','sheet') for v in refs)
             and len(set(refs))==len(refs) and goal.get('from_image') is bool(refs))
 
