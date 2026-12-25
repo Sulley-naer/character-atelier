@@ -1,6 +1,7 @@
 """Project-local character tools. Python 3.10+, Blender 5.3.1. No extra packages."""
 import argparse, json, os, sys, subprocess, shutil, hashlib, math
 from pathlib import Path
+from blender_slot import run_blender
 HERE=Path(__file__).resolve().parent
 def read(p):return json.loads(p.read_text(encoding='utf-8-sig'))
 def write(p,d):
@@ -17,9 +18,9 @@ def launch(op,src=None,**kwargs):
     path=root/('job-'+op+'.json')
     path.write_text(json.dumps(cfg,ensure_ascii=False),encoding='utf8')
     print('Blender',op,kwargs.get('ver',kwargs.get('file','')),flush=True)
-    cmd=[exe,'--background','--factory-startup','--disable-autoexec','-t','8','--python-exit-code','1','-P',str(HERE/'worker.py'),'--',str(path)]
+    cmd=['-t','8','-P',str(HERE/'worker.py'),'--',str(path)]
     with (root/'workers.log').open('ab') as log:
-        try:subprocess.run(cmd,check=True,stdout=log,stderr=subprocess.STDOUT,timeout=1200)
+        try:run_blender(exe,cmd,check=True,stdout=log,stderr=subprocess.STDOUT,timeout=1200)
         except subprocess.CalledProcessError:
             print((root/'workers.log').read_text('utf8',errors='replace')[-1800:],file=sys.stderr)
             raise

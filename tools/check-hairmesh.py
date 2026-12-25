@@ -8,6 +8,7 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT/'scripts'))
+from blender_slot import run_blender
 from hair_adapter import ADDON, digest, read
 
 
@@ -65,8 +66,7 @@ def verify(folder):
 
     a = run('a',src)
     baseline = {p:digest(p) for p in a.iterdir()}
-    subprocess.run([exe, '-b', '--factory-startup', '--disable-autoexec', '--addons', ADDON,
-                    '--python-exit-code','1','-P',str(Path(__file__).resolve()),'--',str(folder)],check=True)
+    run_blender(exe, ['--addons', ADDON, '-P', Path(__file__).resolve(), '--', folder], check=True)
     b = run('b', a/'guides.hairmesh')
     c = run('c', folder/'adjusted.hairmesh')
     x,y,z = [read(d/'reopened.json')['meshes'] for d in [a,b,c]]

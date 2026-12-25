@@ -49,14 +49,15 @@ def fixture():
 
 
 def run():
+    sys.path.insert(0,str(root/'scripts'))
+    from blender_slot import run_blender
     exe=os.environ.get('BLENDER_EXE') or shutil.which('blender')
     if not exe:
         raise RuntimeError('Set BLENDER_EXE first')
     with tempfile.TemporaryDirectory(prefix='atelier-layer-') as temp:
         wd=Path(temp)
         src=wd/'移动裁片.blend'
-        subprocess.run([exe,'-b','--factory-startup','--disable-autoexec','-t','2','--python-exit-code','1',
-                        '-P',str(Path(__file__).resolve()),'--',str(src)],check=True,timeout=90)
+        run_blender(exe,['-t','2','-P',Path(__file__).resolve(),'--',src],check=True,timeout=90)
         sha=lambda:hashlib.sha256(src.read_bytes()).hexdigest()
         digest=sha()
 

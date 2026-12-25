@@ -4,6 +4,7 @@ import json
 import math
 import os
 from pathlib import Path
+from blender_slot import run_blender
 import subprocess
 
 HERE = Path(__file__).resolve().parent
@@ -111,13 +112,13 @@ def weights(rows, t):
 
 
 def worker(exe, mode, job):
-    cmd = [exe, '-b', '--factory-startup', '--disable-autoexec', '-t', '8']
+    cmd = ['-t', '8']
     if mode in ('guides', 'build'):
         cmd.extend(['--addons', ADDON])
-    cmd.extend(['--python-exit-code', '1', '-P', str(HERE/'hair_worker.py'), '--', mode, str(job)])
+    cmd.extend(['-P', str(HERE/'hair_worker.py'), '--', mode, str(job)])
     log = job.parent/'workers.log'
     with log.open('ab') as stream:
-        result = subprocess.run(cmd, stdout=stream, stderr=subprocess.STDOUT, timeout=1200)
+        result = run_blender(exe, cmd, stdout=stream, stderr=subprocess.STDOUT, timeout=1200)
     if result.returncode:
         raise RuntimeError(log.read_text('utf8', errors='replace')[-1600:])
 

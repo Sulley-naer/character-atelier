@@ -1,10 +1,10 @@
-"""Single-job Blender worker. Blender --background --factory-startup --disable-autoexec only."""
+"""Single-job Blender worker. Blender --background --offline-mode --factory-startup --disable-autoexec only."""
 from pathlib import Path
 import hashlib, json, math, os, sys
 import bpy as b
 from mathutils import Vector
-if not b.app.background or '--factory-startup' not in sys.argv or '--disable-autoexec' not in sys.argv:
-    raise RuntimeError('Use atelier.py in an isolated worker')
+if not b.app.background or not {'--offline-mode','--factory-startup','--disable-autoexec'} <= set(sys.argv):
+    raise RuntimeError('Use atelier.py in an offline background worker')
 sys.path.insert(0,str(Path(__file__).resolve().parent))
 cfg=json.loads(Path(sys.argv[sys.argv.index('--')+1]).read_text('utf8'))
 root=Path(cfg['folder'])

@@ -1,6 +1,8 @@
 # Character Atelier · 角色制作工坊
 
-在本地 Blender 中制作和返修日系角色的 Codex Skill。**当前源码 v1.11.0** 新建先确定用途、画风和质量目标，再做白模。默认使用离线角色工作台。打开 viewer.html 可在同一视角切换分色、白模和 GLB 原色，检查部件和特写，拖动时间轴或播放动作。白模阶段只显示可用模式。
+在本地 Blender 中制作和返修日系角色的 Codex Skill。**当前源码 v1.11.1** 新建先确定用途、画风和质量目标，再做白模。默认使用离线角色工作台。打开 viewer.html 可在同一视角切换分色、白模和 GLB 原色，检查部件和特写，拖动时间轴或播放动作。白模阶段只显示可用模式。
+
+**多任务共用本机 Blender**　先并行看图和准备修改，再由一人汇总同版改动、统一出图。使用新版入口、共用同一用户主目录的工作区会自动排队，轮到时才启动离线后台 Blender。旧版本、手动打开的窗口和绕开入口的命令不受控制。见[离线后台与多任务](references/run.md#离线后台与多任务)。
 
 **两类常见返修**　[抬手时肩膀瘪了、手指像没碰到物体](references/rig-deformation.md) · [刘海像一块板、转头时遮眼或闪黑边](references/hairmesh.md)。这两份指南沿用现有白模和动作审阅流程，分别附有 YILING0013 的 [character-rig-craft](https://github.com/YILING0013/character-rig-craft) 与 Lynays 的 [Tressform](https://github.com/Lynays/tressform) 原文链接。无需另装这两个项目。
 
@@ -49,9 +51,9 @@ python -B -X utf8 scripts/atelier.py layercheck ../review/Kohaku/character.blend
 **开发者测试**　运行 `python -B -X utf8 -m unittest discover -s scripts -p "test_*.py"`。在仓库根目录可用 `python -B -X utf8 tools/check-layercheck.py` 验证含子帧的动态网格。运行 `python -B -X utf8 tools/check-replay.py` 检查局改、撤回、整体平移和左右互换。眼型与服装测试使用独立的临时角色。视线往返测试会重读白模和诊断 GLB，再比较 25 个眼位。Node 测试读取真实 GLB 和动画混合器，使用模拟的界面和绘图环境。
 
 ```powershell
-& $env:BLENDER_EXE -b --factory-startup --disable-autoexec --python-exit-code 1 -P tools/check-gaze.py -- ../review/eyes.jsonl
-& $env:BLENDER_EXE -b --factory-startup --disable-autoexec --python-exit-code 1 -P tools/check-palm-drape.py -- ../review/folds.json
-& $env:BLENDER_EXE -b --factory-startup --disable-autoexec --python-exit-code 1 -P tools/check-gaze-exchange.py -- ../review/aims.json ../review/Kohaku
+python -B -X utf8 scripts/blender_slot.py tools/check-gaze.py -- ../review/eyes.jsonl
+python -B -X utf8 scripts/blender_slot.py tools/check-palm-drape.py -- ../review/folds.json
+python -B -X utf8 scripts/blender_slot.py tools/check-gaze-exchange.py -- ../review/aims.json ../review/Kohaku
 node tools/check-gaze-viewer.cjs ../review/Kohaku
 ```
 
@@ -75,7 +77,7 @@ node tools/check-gaze-viewer.cjs ../review/Kohaku
 
 选择[琥珀](references/kohaku-170.json)或[树](references/itsuki-170.json)，用 `boot_form` 调整鞋头、脚背、筒高和底厚。在离线转台点「双靴」可以单独抬起左脚或右脚的前掌，也可以拖动滑块，试屈膝和踮脚。两份白模的踮脚后跟离地分别约 44.11 和 45.50 毫米。这些检查使用母版和重导入的 GLB，诊断动作不会写入挥手动画。详见[鞋靴与足趾](references/run.md#17-的鞋靴与足趾)。
 
-开发者可在独立 Blender 后台进程运行 [34 组配置检查](tools/check-boots.py)、[逐度动作检查](tools/check-boot-motion.py)、[故障注入测试](tools/check-boot-faults.py)和[鞋跟透光测试](tools/check-boot-light.py)。四项都要求使用 `--factory-startup --disable-autoexec`。在 `--` 后提供外部新 JSON 路径，后三项再追加含 `.blend` 和 `.glb` 的白模目录。透光测试从八个方向检查母版和重导入的靴底，同时模拟把鞋面抬高 0.35 毫米作为对照。逐度检查覆盖左、右抬趾各 27 个角度、踮脚 22 个角度、屈膝 78 个角度和每次回位。
+开发者可通过 `scripts/blender_slot.py` 依次运行 [34 组配置检查](tools/check-boots.py)、[逐度动作检查](tools/check-boot-motion.py)、[故障注入测试](tools/check-boot-faults.py)和[鞋跟透光测试](tools/check-boot-light.py)。入口会自动传入 `--factory-startup --disable-autoexec`。在 `--` 后提供外部新 JSON 路径，后三项再追加含 `.blend` 和 `.glb` 的白模目录。透光测试从八个方向检查母版和重导入的靴底，同时模拟把鞋面抬高 0.35 毫米作为对照。逐度检查覆盖左、右抬趾各 27 个角度、踮脚 22 个角度、屈膝 78 个角度和每次回位。
 
 ## 先看下装白模
 
@@ -330,9 +332,9 @@ python -X utf8 scripts/atelier.py verify "../handoff/Ruri 01" --source ../ruri-p
 
 仓库已带浏览器运行文件。常规 Blender 流程与查看转台均无需 Node.js 或联网。可选的 Sculta WASM 命令行需要本地 Node.js 18 以上版本。[配置好 Sculta](references/sculta.md) 后可用 `python -B -X utf8 tools/check-sculta.py` 复测配件补回、绑定和同名纠偏。开发时运行 `python -B -X utf8 -m unittest discover -s scripts`。装好 Blender 后运行 `python -B -X utf8 tools/check-construction.py ../test-nine --relief`，逐一生成九种发型与服装组合，核对两个层级的四种姿势，并确认跳过渲染时无法通过白模验收。去掉 `--relief` 检查 0.8 的三种姿势。
 
-开发回归时，可以在仓库根目录运行 `blender -b --factory-startup --disable-autoexec --python-exit-code 1 -P tools/check-performance.py -- ../mizuki ../akane --out ../contacts.json`。该脚本临时对高雕白模施加形态键，一级检查峰值与动作关键帧，加 `--full` 检查全部 49 帧。三级固定抽查四帧。只输出报告，不修改白模或生成启色工程。
+开发回归时，可以在仓库根目录运行 `python -B -X utf8 scripts/blender_slot.py tools/check-performance.py -- ../mizuki ../akane --out ../contacts.json`。该脚本临时对高雕白模施加形态键，一级检查峰值与动作关键帧，加 `--full` 检查全部 49 帧。三级固定抽查四帧。只输出报告，不修改白模或生成启色工程。
 
-在仓库根目录运行 `blender -b --factory-startup --disable-autoexec --python-exit-code 1 -P tools/check-sculpt.py -- ../mizuki` 可重开上述带诊断的工程，核对高雕和光滑参照的顶点、三角面和法线，再在内存中模拟清空位移、改错层级、袖窿错位及穿插。不会保存测试修改。
+在仓库根目录运行 `python -B -X utf8 scripts/blender_slot.py tools/check-sculpt.py -- ../mizuki` 可重开上述带诊断的工程，核对高雕和光滑参照的顶点、三角面和法线，再在内存中模拟清空位移、改错层级、袖窿错位及穿插。不会保存测试修改。
 
 仅在更新浏览器依赖时重建运行文件。在独立目录安装 three 0.180.0 和 esbuild 0.25.9 后执行 `node tools/build-viewer.cjs ../viewer-deps/node_modules`，最后一个参数指向该目录中的 node_modules。生成的 `assets/three-atelier.min.js` 含 Three.js、OrbitControls、GLTFLoader 和 MIT 许可，随转台内嵌。
 

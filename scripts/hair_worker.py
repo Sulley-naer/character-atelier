@@ -400,6 +400,8 @@ def contact_test(cfg):
 
 
 def main():
+    require(bpy.app.background and {'--offline-mode', '--factory-startup', '--disable-autoexec'} <= set(sys.argv),
+            'Use atelier.py in an offline background worker')
     mode, arg = sys.argv[sys.argv.index('--')+1:]
     cfg = read(arg)
     folder = Path(arg).parent

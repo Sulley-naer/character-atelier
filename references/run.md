@@ -1,10 +1,28 @@
-# 本地执行与复核 · v1.11.0
+# 本地执行与复核 · v1.11.1
 
 用 `python -B -X utf8 scripts/atelier.py --version` 检查正在调用的版本。
 
 使用 Python 3.10 以上标准库、Blender 和自带的 glTF 导入导出功能。此前示例使用 Windows 与 Blender 5.3.1，1.8.1 在 Linux 与 Blender 4.3.2 测试，1.8.4 在 Windows 与 Blender 5.3.1 复测白模路径。若 Cycles 明确报告缺少 OpenImageDenoise，CPU 渲染会关闭降噪并记录提示。检查噪点，必要时增加采样。示例使用 Cycles CPU，不需要外部账号。在技能文件夹中调用以下命令。优先传 --blender 指向可执行文件，也可设置进程环境变量 BLENDER_EXE，或从 PATH 查找 Blender。每个 --out 必须指向全新、可写、非技能目录的路径，避免覆盖。
 
 独立刚性配件可选用 [Sculta 离线试做、补回和纠偏](sculta.md)。普通任务无需 Node.js 或 Sculta。配件入口使用同一份三视图计划和白模验收记录。
+
+## 离线后台与多任务
+
+默认走本机 Blender 的 `--background --offline-mode`，保留 `--factory-startup --disable-autoexec`。无需打开图形界面、连接 MCP、启动常驻服务或上传工程。离线选项控制 Blender 的联网偏好，不能隔离任意 Python 脚本或插件。只运行可信代码。
+
+1. **先并行准备。** 读原图、白模、清单和离线转台，分头找差异、整理修改建议、写脚本。能靠现有证据回答的任务不启动 Blender。例如面部和发型两个任务先共看一组正侧背，再把兼容的修改汇总到一个副本。互斥的方案分别留稿，不得共写同一文件。
+2. **需要场景时逐个运行。** `atelier.py` 的建模、检查、配件装配、头发、烘焙、渲染和重开共用一个名额。由一个负责人按既有计划合并同版出图，一次 `clay` 完成一组视角。不要按视角拆进程。等待时只保留 Python 调用，标准错误显示 `waiting for local Blender slot`。排队时间不计入工坊工作进程的 20 分钟限时。任务间释放进程，保留独立重开的校验价值。
+3. **先看轻量结果，再按标准交付。** 只查结构时优先读清单，需要新数据时用 `inspect` 或支持 `--no-render` 的命令。跳过出图仍可能需要 Blender。几何、姿势、材质、镜头或目标规格变了，旧图只能作对照。预览不能代替规定的三视图、三渲二试渲、动作和交付检查。单个大场景仍可能超出内存，先排查场景占用，不自动降低验收标准。
+
+临时编写、需要 `bpy` 的脚本和仓库内直接供 Blender 运行的检查脚本也要排队。以下入口接受 `--blender`（放在脚本路径前），或沿用 `BLENDER_EXE` 和 PATH。`--` 后原样交给脚本。
+
+```powershell
+python -B -X utf8 scripts/blender_slot.py ../my_check.py -- ../model-copy.blend
+```
+
+普通 Python 工具如 `atelier.py` 和 `tools/check-layercheck.py` 用系统 Python 直接运行，内部需要 Blender 时会排队。不要在 Blender 工作进程内再调用排队入口。工坊会拒绝嵌套启动，避免等待自己。
+
+锁文件是用户主目录下的 `.cache/character-atelier/blender.lock`，多个工作区必须共用该目录。进程退出后系统释放占用，文件留在原处是正常现象。等待较久时检查前一任务的 `workers.log` 和进程状态。不要删锁、强关用户进程或改主目录插队。无法创建或取得锁时先处理权限和路径问题。旧版、不同用户、手动开的 Blender 和外部工具不受这把锁管理。
 
 ## 新建前记录用途和标准
 
@@ -358,7 +376,7 @@ python -X utf8 scripts/quality.py status ../review/kohaku-130-white
 1. 两张样例卡各有 46 张白模。先看 bob_core 的头顶和 14 束主发，再看 bob_fall、bob_left、bob_right。对照 nape 和 tips，检查上层是否突然截断、尖端是否排成锯齿、鬓角是否遮住耳坠。上色后再看除独立内层以外的三张近景。
 2. 复核 `clay.json` 的 `bob_layers.locks`。发根中心应在头顶网格内，前半段要穿出表面。逐束核对独立网格、原始环数、头骨权重、截面收束和相邻切向变化。距离按头长归一化。主束落点左右各自应有高低差。拓扑重建、改名或拆分会使原始模板检查失效，保留旧版并在新母版中重新建立检查。
 3. 用 --diagnostics 核对挥手全程发束与服装。上色后用 perform 测试发梢跟随。交付时重开白模、可选的上色恢复点和最终版本，比对未变形的短发。动作版额外核对 60 条 GLB 发束曲线和 49 帧头部局部空间中的位移。`bob_mm` 对每束依次记录发根前三圈和末圈相对首帧的最大偏移，单位为毫米。发根和末帧回位的容差是 0.005 毫米。发束之间、链坠和耳饰的遮挡仍需看图。发梢使用烘焙动作，没有实时碰撞解算。
-4. 源码仓库中的 tools/check-bob.py 可单独在 Blender 后台测试 34 组发束。tools/check-bob-faults.py 用可丢弃的副本验证发根悬空、漏绑和网格折返等故障。使用 --factory-startup、--disable-autoexec 和 --python-exit-code 1，在 -- 后传新的输出 JSON 路径，故障测试再附白模所在目录。
+4. 源码仓库中的 tools/check-bob.py 可测试 34 组发束。tools/check-bob-faults.py 用可丢弃的副本验证发根悬空、漏绑和网格折返等故障。两项都用 `scripts/blender_slot.py` 排队运行，在 -- 后传新的输出 JSON 路径，故障测试再附白模所在目录。
 
 ### 1.2 的眼睑遮挡
 
@@ -516,7 +534,7 @@ python -X utf8 scripts/atelier.py create --task ../task.json ../fit/fitted.json 
 要把三级贴身层的检查扩展到挥手途中，先用 `create --diagnostics` 生成带渲染的白模，再从技能根目录运行下列命令。将 blender 换成本机 Blender 可执行文件的路径。
 
 ```sh
-blender -b --factory-startup --disable-autoexec --python-exit-code 1 -P scripts/sculpt_motion.py -- ../mizuki --out ../mizuki-motion.json
+python -B -X utf8 scripts/blender_slot.py scripts/sculpt_motion.py -- ../mizuki --out ../mizuki-motion.json
 ```
 
 可以在 `--out` 之前并列多个名称不同的白模目录。输出必须是审阅目录之外的新 JSON，父目录须已存在。每个角色重开母版，在三级下逐帧检查 1 至 49 帧的非相邻面自交、贴身层与标记衣片及头发的相交，并核对第 23 帧有实际运动、第 49 帧全部顶点回到起点的误差不超过 0.01 毫米。每帧的 `max_motion_mm` 表示相对首帧的最大位移，抬手时数值会增大。遇到穿插时按 `hits` 里的对象名和帧号检查。报告中的 `blend_sha256` 用于对应母版。
@@ -792,7 +810,7 @@ python -X utf8 scripts/atelier.py --blender "C:/Program Files/Blender Foundation
 python -X utf8 scripts/atelier.py --blender "C:/Program Files/Blender Foundation/Blender 5.3/blender.exe" finish "../examples/V1.blend" --target SM_Cuff.L --slot 0 --roughness 0.72 --out "../review/candidate01"
 ```
 
-路径是示例。只在用户授权的可信副本上执行，关闭自动运行不等于系统级沙箱。每次开独立后台进程，禁止手工把 worker.py 放到用户打开的 Blender 窗口。源文件不会另存到原路径。每个子进程限时 20 分钟，失败读 workers.log，保留失败目录排查。
+路径是示例。只在用户授权的可信副本上执行，关闭自动运行不等于系统级沙箱。轮到本次任务后才开独立离线后台进程，禁止手工把 worker.py 放到用户打开的 Blender 窗口。源文件不会另存到原路径。每个子进程限时 20 分钟，失败读 workers.log，保留失败目录排查。
 
 inspect 读取当前场景，输出 inventory.json。核对对象、材质槽、共享用户、骨架、表情、动作、外部图和库。名字相同或镜像位置不确定时，先在另一视角核实。模型若是交换格式，需在隔离工程试导入并核对匹配关系后才考虑编辑。
 

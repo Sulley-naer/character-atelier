@@ -9,6 +9,9 @@ import sys
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT/'scripts'))
+from blender_slot import run_blender
+
 BLENDER = os.getenv('BLENDER_EXE') or shutil.which('blender')
 FIXTURE = """
 import bpy as b
@@ -54,8 +57,7 @@ def main():
     check(BLENDER,'Set BLENDER_EXE or put Blender on PATH')
     with tempfile.TemporaryDirectory() as tmp:
         folder=Path(tmp)
-        subprocess.run([BLENDER,'-b','--factory-startup','--disable-autoexec','--python-exit-code','1',
-                        '--python-expr',FIXTURE],cwd=folder,check=True)
+        run_blender(BLENDER,['--python-expr',FIXTURE],cwd=folder,check=True)
         def read(name):
             return json.loads((folder/name).read_text('utf8'))
         def hashes():

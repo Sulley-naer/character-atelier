@@ -48,6 +48,7 @@ def run(d):
     require(exe,'Set BLENDER_EXE')
     scripts=ROOT/'scripts'
     sys.path.insert(0,str(scripts))
+    from blender_slot import run_blender
     import quality as q
 
     def call(*args,script='atelier.py',reject=None):
@@ -62,9 +63,8 @@ def run(d):
                 return json.loads(result.stdout)
 
     call('sculta','doctor')
-    subprocess.run([exe,'--background','--factory-startup','--disable-autoexec','-t','2',
-                    '--python-exit-code','1','-P',Path(__file__).resolve(),'--',d/'fixture'],
-                   cwd=d,check=True,timeout=120)
+    run_blender(exe,['-t','2','-P',Path(__file__).resolve(),'--',d/'fixture'],
+                cwd=d,check=True,timeout=120)
     source=d/'fixture/missing.blend'
     original=q.digest(source)
     render=['--size','256','--samples','2','--face-object','Head']
