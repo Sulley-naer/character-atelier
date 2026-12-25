@@ -2,6 +2,8 @@
 
 在本地 Blender 中制作和返修日系角色的 Codex Skill。**当前源码 v1.11.1** 新建先确定用途、画风和质量目标，再做白模。默认使用离线角色工作台。打开 viewer.html 可在同一视角切换分色、白模和 GLB 原色，检查部件和特写，拖动时间轴或播放动作。白模阶段只显示可用模式。
 
+**按任务查阅**　从[角色任务入口](SKILL.md)判断本轮目标。比如只改刘海，先读[发型指南](references/hairmesh.md)，确实需要改造型时再用[三视图计划](references/three-view.md)。[本地执行与章节索引](references/run.md)保留旧入口。升级时一起更新 `SKILL.md`、`agents`、`references`、`scripts`、`assets` 和 `docs/material-engine-handoff.md`，避免只替换入口导致链接失效。
+
 **多任务共用本机 Blender**　先并行看图和准备修改，再由一人汇总同版改动、统一出图。使用新版入口、共用同一用户主目录的工作区会自动排队，轮到时才启动离线后台 Blender。旧版本、手动打开的窗口和绕开入口的命令不受控制。见[离线后台与多任务](references/run.md#离线后台与多任务)。
 
 **两类常见返修**　[抬手时肩膀瘪了、手指像没碰到物体](references/rig-deformation.md) · [刘海像一块板、转头时遮眼或闪黑边](references/hairmesh.md)。这两份指南沿用现有白模和动作审阅流程，分别附有 YILING0013 的 [character-rig-craft](https://github.com/YILING0013/character-rig-craft) 与 Lynays 的 [Tressform](https://github.com/Lynays/tressform) 原文链接。无需另装这两个项目。
@@ -26,9 +28,9 @@ v1.8.0 增加双眼视线、掌弓与指根塑形、裙摆受力控制，以及�
 
 **继续优化时**，先打开 `three-view.html`，按正、侧、背对照最初参考。每次只处理一项具体偏差。改后并排显示原图、首版、改前和当前三视图。无证据就停止。原图缺少的角度要标记为推断。仅有文字时，首版可用于检查是否走样，不能据此证明还原了不存在的原画。
 
-同一任务再次运行 `create` 需要先制定计划。保留任务旁的 `.three-view.json` 及历版审阅目录。手动返修可用 `clay --plan` 复测。见[三视图优化与复测方法](references/run.md#三视图优化)。现有安装不会因仓库更新自动替换。
+同一任务再次运行 `create` 需要先制定计划。保留任务旁的 `.three-view.json` 及历版审阅目录。手动返修可用 `clay --plan` 复测。见[三视图优化与复测方法](references/three-view.md#三视图优化)。现有安装不会因仓库更新自动替换。
 
-命令行新建先按[任务记录](references/run.md#新建前记录用途和标准)保存各自的 `../task.json`。下文各卡是独立示例，改用自己任务的记录和设计卡。只想预览内置卡时，可将 `--task ../task.json` 换成 `--example`，示例不能继续启色或定稿。
+命令行新建先按[任务记录](references/intake.md#新建前记录用途和标准)保存各自的 `../task.json`。下文各卡是独立示例，改用自己任务的记录和设计卡。只想预览内置卡时，可将 `--task ../task.json` 换成 `--example`，示例不能继续启色或定稿。
 
 ## 从视线到裙摆
 
@@ -75,7 +77,7 @@ node tools/check-gaze-viewer.cjs ../review/Kohaku
 | :---: | :---: | :---: | :---: |
 | ![长靴与开口内衬](docs/170-tall.png) | ![屈膝时的踝部](docs/170-bend.png) | ![前掌独立弯曲](docs/170-toe.png) | ![后跟离地](docs/170-rise.png) |
 
-选择[琥珀](references/kohaku-170.json)或[树](references/itsuki-170.json)，用 `boot_form` 调整鞋头、脚背、筒高和底厚。在离线转台点「双靴」可以单独抬起左脚或右脚的前掌，也可以拖动滑块，试屈膝和踮脚。两份白模的踮脚后跟离地分别约 44.11 和 45.50 毫米。这些检查使用母版和重导入的 GLB，诊断动作不会写入挥手动画。详见[鞋靴与足趾](references/run.md#17-的鞋靴与足趾)。
+选择[琥珀](references/kohaku-170.json)或[树](references/itsuki-170.json)，用 `boot_form` 调整鞋头、脚背、筒高和底厚。在离线转台点「双靴」可以单独抬起左脚或右脚的前掌，也可以拖动滑块，试屈膝和踮脚。两份白模的踮脚后跟离地分别约 44.11 和 45.50 毫米。这些检查使用母版和重导入的 GLB，诊断动作不会写入挥手动画。详见[鞋靴与足趾](references/outfit.md#17-的鞋靴与足趾)。
 
 开发者可通过 `scripts/blender_slot.py` 依次运行 [34 组配置检查](tools/check-boots.py)、[逐度动作检查](tools/check-boot-motion.py)、[故障注入测试](tools/check-boot-faults.py)和[鞋跟透光测试](tools/check-boot-light.py)。入口会自动传入 `--factory-startup --disable-autoexec`。在 `--` 后提供外部新 JSON 路径，后三项再追加含 `.blend` 和 `.glb` 的白模目录。透光测试从八个方向检查母版和重导入的靴底，同时模拟把鞋面抬高 0.35 毫米作为对照。逐度检查覆盖左、右抬趾各 27 个角度、踮脚 22 个角度、屈膝 78 个角度和每次回位。
 
@@ -87,7 +89,7 @@ node tools/check-gaze-viewer.cjs ../review/Kohaku
 
 [琥珀](references/kohaku-160.json)的裙褶从不同高度展开，里层沿下摆露出。两道滚边在六个测试姿势中与主裙的最小距离约为 0.34 毫米。[树](references/itsuki-160.json)的左右裤腿能跟随各自的小腿骨补形，弯曲 78° 时两侧最小截面积均保留约 96.9%。这些数字来自上述两套样例。可用 `lower_form` 单独调整裙摆或裤型，旧卡继续沿用原来的造型。
 
-[裙摆与屈膝](references/run.md#16-的裙摆与屈膝)说明了每个参数和复查步骤。屈膝用于验收，导出的挥手动画保留原来的站姿。Blender 母版包含双膝驱动，GLB 保存相应的形态数据。
+[裙摆与屈膝](references/outfit.md#16-的裙摆与屈膝)说明了每个参数和复查步骤。屈膝用于验收，导出的挥手动画保留原来的站姿。Blender 母版包含双膝驱动，GLB 保存相应的形态数据。
 
 开发者可以用 [屈膝往返测试](tools/check-knee-exchange.py) 将 GLB 重新导入 Blender，显式设置左右膝权重，比较八组角度和回位时的裤腿表面。1.6 树的白模与上色版最大双向近邻距离均小于 0.0005 毫米。保持双膝弯曲 78°，故意关掉两侧补形后偏差约为 14 毫米。这项测试不依赖游戏引擎。
 
@@ -97,7 +99,7 @@ node tools/check-gaze-viewer.cjs ../review/Kohaku
 | :---: | :---: | :---: | :---: |
 | ![前肩与袖窿](docs/150-cap.png) | ![袖口收量](docs/150-gather.png) | ![弯肘内侧压褶](docs/150-elbow.png) | ![袖口分色](docs/150-band.png) |
 
-[琥珀](references/kohaku-150.json) 的短外套偏合身，[树](references/itsuki-150.json) 的前臂留量更宽。两张卡都可以单独调整袖山、肘部、袖口和前臂。挥手时右袖会随肘部弯曲补形。两套样例在这段动作里最窄处的截面积分别保留约 89.2% 和 88.9%。外套脱下时这路动画随袖管一起隐藏。详见[袖型与弯肘](references/run.md#15-的袖型与弯肘)。
+[琥珀](references/kohaku-150.json) 的短外套偏合身，[树](references/itsuki-150.json) 的前臂留量更宽。两张卡都可以单独调整袖山、肘部、袖口和前臂。挥手时右袖会随肘部弯曲补形。两套样例在这段动作里最窄处的截面积分别保留约 89.2% 和 88.9%。外套脱下时这路动画随袖管一起隐藏。详见[袖型与弯肘](references/outfit.md#15-的袖型与弯肘)。
 
 ## 从掌心到指尖
 
@@ -105,7 +107,7 @@ node tools/check-gaze-viewer.cjs ../review/Kohaku
 | :---: | :---: | :---: | :---: |
 | ![掌垫和虎口](docs/140-palm.png) | ![连续的指尖与甲床](docs/140-nails.png) | ![从掌心看弯指](docs/140-grip.png) | ![左手转角](docs/140-left.png) |
 
-[琥珀](references/kohaku-140.json) 手指较长，拇指朝掌心多转一点。[树](references/itsuki-140.json) 手掌较大，指间张开，甲床较短。使用 `hand_form` 可独立调整这些特征。检查会在副本里让十指从张开经过中间姿势到半握，测量指腹厚度和指尖移动，再核对动作层与雕刻层。详见[双手与握姿](references/run.md#14-的双手与握姿)。
+[琥珀](references/kohaku-140.json) 手指较长，拇指朝掌心多转一点。[树](references/itsuki-140.json) 手掌较大，指间张开，甲床较短。使用 `hand_form` 可独立调整这些特征。检查会在副本里让十指从张开经过中间姿势到半握，测量指腹厚度和指尖移动，再核对动作层与雕刻层。详见[双手与握姿](references/hands.md#14-的双手与握姿)。
 
 ## 从后颈看短发的层次
 
@@ -113,7 +115,7 @@ node tools/check-gaze-viewer.cjs ../review/Kohaku
 | :---: | :---: | :---: | :---: |
 | ![琥珀的短发内层](docs/130-core.png) | ![琥珀白模的发尾](docs/130-nape.png) | ![琥珀右侧发夹](docs/130-temple.png) | ![茜的后发](docs/130-akane.png) |
 
-[琥珀](references/kohaku-130.json) 和 [茜](references/akane-130.json) 各用 34 个可单独编辑的网格塑造后发与鬓角。用 `bob_layers` 调节发尾高低、偏梳、外层间距和鬓角厚度。保留头顶、刘海和原来的眨眼机制。交付前检查发根与头顶是否实际相接，再看两侧耳饰和发尾是否碰到衣领。详见[分层短发](references/run.md#13-的分层短发)。不加此选项的旧卡保留原来的结构。
+[琥珀](references/kohaku-130.json) 和 [茜](references/akane-130.json) 各用 34 个可单独编辑的网格塑造后发与鬓角。用 `bob_layers` 调节发尾高低、偏梳、外层间距和鬓角厚度。保留头顶、刘海和原来的眨眼机制。交付前检查发根与头顶是否实际相接，再看两侧耳饰和发尾是否碰到衣领。详见[分层短发](references/bob.md#13-的分层短发)。不加此选项的旧卡保留原来的结构。
 
 ## 眼皮盖住虹膜的过程
 
@@ -121,7 +123,7 @@ node tools/check-gaze-viewer.cjs ../review/Kohaku
 | :---: | :---: | :---: | :---: |
 | ![琥珀睁眼](docs/120-lid_open.png) | ![琥珀半闭眼](docs/120-lid_half.png) | ![琥珀即将闭合](docs/120-lid_late.png) | ![琥珀斜侧闭合](docs/120-lid_seal.png) |
 
-[琥珀](references/kohaku-120.json) 和 [树](references/itsuki-120.json) 使用 `"blink_mode": "occlusion"`。瞳孔保持原有形状，随着眼皮滑下，高光逐渐被遮住。白模共 42 张审阅图。工具在 27 个时点检查眼部，并在 Blender 和重新导入的 GLB 之间核对 18 个帧间位置。详见[眼睑遮挡](references/run.md#12-的眼睑遮挡)。旧版设计卡继续沿用原方案，仍可核验 1.0 和 1.1 的交付包。
+[琥珀](references/kohaku-120.json) 和 [树](references/itsuki-120.json) 使用 `"blink_mode": "occlusion"`。瞳孔保持原有形状，随着眼皮滑下，高光逐渐被遮住。白模共 42 张审阅图。工具在 27 个时点检查眼部，并在 Blender 和重新导入的 GLB 之间核对 18 个帧间位置。详见[眼睑遮挡](references/face.md#12-的眼睑遮挡)。旧版设计卡继续沿用原方案，仍可核验 1.0 和 1.1 的交付包。
 
 ## 鼻唇和眼睑的白模检查
 
@@ -129,7 +131,7 @@ node tools/check-gaze-viewer.cjs ../review/Kohaku
 | :---: | :---: | :---: | :---: |
 | ![琥珀的面部曲面](docs/110-skin_lips.png) | ![去掉描线的侧影](docs/110-skin_profile.png) | ![琥珀的半闭眼](docs/110-lid_half.png) | ![琥珀的闭眼](docs/110-lid_shut.png) |
 
-在正常头身的设计卡中设置 `face_form`，即可分别调节眉弓、眼睑、鼻翼、唇峰、上下唇与颏部。去掉描线的面部和三张眼睑特写纳入 37 张白模审阅。可从 [琥珀](references/kohaku-110.json) 或 [树](references/itsuki-110.json) 开始，详见 [操作与限制](references/run.md#11-的头脸白模与动态眼睑)。不加这个字段时保留原有形体。新版本继续验证 1.0 交付包。
+在正常头身的设计卡中设置 `face_form`，即可分别调节眉弓、眼睑、鼻翼、唇峰、上下唇与颏部。去掉描线的面部和三张眼睑特写纳入 37 张白模审阅。可从 [琥珀](references/kohaku-110.json) 或 [树](references/itsuki-110.json) 开始，详见 [操作与限制](references/face.md#11-的头脸白模与动态眼睑)。不加这个字段时保留原有形体。新版本继续验证 1.0 交付包。
 
 ## 从造型开始
 
@@ -146,7 +148,7 @@ node tools/check-gaze-viewer.cjs ../review/Kohaku
 | [Ren](references/ren.json) | 碎短发、护目镜、飞行夹克、长裤 |
 | [Sora](references/sora.json) | 双丸子头、水手领、百褶裙 |
 
-正常比例用 `style: anime`，五种发型和五套服装可以交叉组合。Kaito 和 Nagi 身高、头身、制服款式与配色相同，肩宽、腿长、发缝、发量和衣物松量各有区别。分别生成两张卡，比较 face、profile 和 front 图，以及 proportions.json 中的 traits。复用 identity、sculpt、physique、mark、construction 和 relief 可保留体貌与造型设置。有正面站姿原画时，可用[离线标定页](assets/landmarks.html)标记 13 个位置，调用 calibrate.py 输出拟合卡和逐点误差。具体数值范围和示例见[设计说明](references/run.md)。
+正常比例用 `style: anime`，五种发型和五套服装可以交叉组合。Kaito 和 Nagi 身高、头身、制服款式与配色相同，肩宽、腿长、发缝、发量和衣物松量各有区别。分别生成两张卡，比较 face、profile 和 front 图，以及 proportions.json 中的 traits。复用 identity、sculpt、physique、mark、construction 和 relief 可保留体貌与造型设置。有正面站姿原画时，可用[离线标定页](assets/landmarks.html)标记 13 个位置，调用 calibrate.py 输出拟合卡和逐点误差。具体数值范围和示例见[设计说明](references/anime.md)。
 
 ```sh
 python -X utf8 scripts/atelier.py create --task ../task.json references/kaito-09.json --out ../kaito --size 900 --samples 8
@@ -166,7 +168,7 @@ python -X utf8 scripts/quality.py status ../kaito
 
 上面的 Mizuki 示例会同时生成 `viewer.html`。直接打开即可离线旋转、缩放和逐帧播放。用「基础层」「外套裁片」「下装」「发束」分开检查形体，点「手部」「肘部」「袖口」跟随动作，点「发梢」看发束末端。选择「人体高雕」，通过滑块在同等细分的光滑底面与原始雕刻之间切换。需要支持 WebGL 2 的浏览器，设备不支持时打开 `review.html` 逐张看图。
 
-按[验收说明](references/run.md)记录实际选择和证据。基础白模、形体精修、拓扑分件齐全后用 develop 产生上色候选，再核对 UV 与材质、骨骼与物理、最终呈现。缺图、双眼眨眼不同步、退回、漏项或输入文件改变时会阻止进入上色。手改形体后可用 `clay` 复查，启色时沿用验收过的实际比例。新结构提供连续的贴身基础层和独立外衣，头和靴子独立。旧 anime 卡可在副本中加 `"relief": {}` 启用 0.9，原有参数优先。重建无法保留手工编辑。头脸专项高雕、独立脚趾、专用贴图、口型与物理需按目标另做。
+按[验收说明](references/acceptance.md)记录实际选择和证据。基础白模、形体精修、拓扑分件齐全后用 develop 产生上色候选，再核对 UV 与材质、骨骼与物理、最终呈现。缺图、双眼眨眼不同步、退回、漏项或输入文件改变时会阻止进入上色。手改形体后可用 `clay` 复查，启色时沿用验收过的实际比例。新结构提供连续的贴身基础层和独立外衣，头和靴子独立。旧 anime 卡可在副本中加 `"relief": {}` 启用 0.9，原有参数优先。重建无法保留手工编辑。头脸专项高雕、独立脚趾、专用贴图、口型与物理需按目标另做。
 
 ### 通过白模验收后再上色
 
@@ -174,7 +176,7 @@ python -X utf8 scripts/quality.py status ../kaito
 python -X utf8 scripts/atelier.py develop ../ruri --out ../ruri-paint --surface plum --size 1024 --samples 16
 ```
 
-带 `silhouette` 的新卡默认按服装选择梅花印纹或素色织物。带 `construction` 的旧卡可以显式选择 `plum` 或 `satin`。已有手工展开时选 `palette`。查看衣饰、发梢、中性光和棋盘图，检查每件展开和内嵌 PNG。分件之间允许复用贴图空间，GLB 保留基础材质，完整分色节点保存在 Blender。详见[运行说明](references/run.md)。
+带 `silhouette` 的新卡默认按服装选择梅花印纹或素色织物。带 `construction` 的旧卡可以显式选择 `plum` 或 `satin`。已有手工展开时选 `palette`。查看衣饰、发梢、中性光和棋盘图，检查每件展开和内嵌 PNG。分件之间允许复用贴图空间，GLB 保留基础材质，完整分色节点保存在 Blender。详见[上色流程](references/finish.md)。
 
 ### 选对文件
 
@@ -194,7 +196,7 @@ python -X utf8 scripts/atelier.py develop ../ruri --out ../ruri-paint --surface 
 - **衣装**　用 `ease`、`folds` 和 `flare` 调整松量、褶皱和裙幅。`sleeve_fit` 和 `crease` 再调袖山余量与肘袖斜褶。前后片、内襟、袖口和下装可独立编辑。每侧袖窿检查 38 对外沿点，超过 0.1 毫米会阻止确认。
 - **头发**　用 `volume`、`flow` 和 `part` 调整发量、走势和分缝。`layering` 与 `taper` 控制主次层和收尖。斜侧看发根和刘海，背面看发尾与衣领。
 
-`clay.json` 记录静置、挥手、屈膝转头和半握手的两级抽查。检查流程在独立进程重新打开母版，对照同一控制网格的无位移曲面，核对各面组是否存在实际雕刻。`create --diagnostics` 另查 49 帧和中性 GLB 往返。发束间叠放、脸、靴子和细小装饰仍要逐项看图。结构检查和往返通过不会自动替用户确认造型。需要在三级下复查挥手过程，可按[三级逐帧复查](references/run.md#可选的三级逐帧复查)运行 `scripts/sculpt_motion.py`。它会另存 49 帧的穿插和回位报告。
+`clay.json` 记录静置、挥手、屈膝转头和半握手的两级抽查。检查流程在独立进程重新打开母版，对照同一控制网格的无位移曲面，核对各面组是否存在实际雕刻。`create --diagnostics` 另查 49 帧和中性 GLB 往返。发束间叠放、脸、靴子和细小装饰仍要逐项看图。结构检查和往返通过不会自动替用户确认造型。需要在三级下复查挥手过程，可按[三级逐帧复查](references/sculpt.md#可选的三级逐帧复查)运行 `scripts/sculpt_motion.py`。它会另存 49 帧的穿插和回位报告。
 
 ## 检查表情与换装
 
@@ -208,7 +210,7 @@ python -X utf8 scripts/atelier.py finish ../ruri-motion/character.blend --target
 python -X utf8 scripts/atelier.py undo-finish ../ruri-sleeve/candidate.blend --change ../ruri-sleeve --proof --out ../ruri-undo
 ```
 
-`perform` 读取已通过复核的目录。其他命令读取文件。外套切换靠集合显隐，关闭版 GLB 不含外套，恢复时需保留 .blend。局改和撤回按单个槽生成新副本。适用范围、旧版兼容与穿插检查的边界见[运行说明](references/run.md)。
+`perform` 读取已通过复核的目录。其他命令读取文件。外套切换靠集合显隐，关闭版 GLB 不含外套，恢复时需保留 .blend。局改和撤回按单个槽生成新副本。对照[动作与外套](references/finish.md)、[单槽局改](references/edits.md)和[网格穿插](references/gaze.md#已有工程的网格穿插)各自的适用范围。
 
 ## 沿用 Q 版设计卡
 
@@ -223,7 +225,7 @@ python -X utf8 scripts/atelier.py create --task ../task.json references/sora.jso
 
 ## 制作一位 Q 版礼裙角色
 
-复制 [示例设计卡](references/claude.json)，调整发型、眼睛、表情、发饰、后腰蝴蝶结和配色。也可以添加自己的本地参考图、采色点和观察记录。角色由参数和建模脚本生成，原画的结构仍需人工解读。[设计卡字段与验收方法](references/run.md)
+复制 [示例设计卡](references/claude.json)，调整发型、眼睛、表情、发饰、后腰蝴蝶结和配色。也可以添加自己的本地参考图、采色点和观察记录。角色由参数和建模脚本生成，原画的结构仍需人工解读。[设计卡字段](references/chibi.md#通用字段与参考图)与[验收方法](references/acceptance.md)
 
 ```sh
 python -X utf8 scripts/atelier.py create --task ../task.json references/claude.json --out ../dress-01 --size 800 --samples 12
@@ -264,9 +266,9 @@ Mio 的左右袖口、腰带和内搭共用材质。这个示例展示了如何�
 
 使用仓库当前代码，或[下载 main 分支源码](https://github.com/Sulley-naer/character-atelier/archive/refs/heads/main.zip)。解压后将包含 `SKILL.md` 的 `character-atelier-main` 文件夹改名为 `character-atelier`。先在这个目录执行 `python -B -X utf8 scripts/atelier.py --version`，核对版本与本文一致。GitHub Releases 中的旧包不一定对应当前源码。
 
-将整个目录放入 Codex 技能目录，保留 `scripts`、`references`、`agents` 和 `assets`。升级前将原安装移到技能目录之外单独保留。已有模型工程无需迁移。也可在源码目录直接使用命令行。
+将整个目录放入 Codex 技能目录，保留 `scripts`、`references`、`agents`、`assets` 和 `docs`。升级前将原安装移到技能目录之外单独保留。已有模型工程无需迁移。也可在源码目录直接使用命令行。
 
-**升级注意**　1.8.1 新写入的审阅记录须逐项填入 `pass:实际观察`。用户确认或代选另附与候选文件匹配的授权记录。发现待测项要停下。[审阅格式与旧记录](references/run.md#六个阶段的证据) · [限制局改范围](references/run.md#盘点与局改)
+**升级注意**　1.8.1 新写入的审阅记录须逐项填入 `pass:实际观察`。用户确认或代选另附与候选文件匹配的授权记录。发现待测项要停下。[审阅格式与旧记录](references/acceptance.md#六个阶段的证据) · [限制局改范围](references/edits.md#盘点与局改)
 
 可以这样请 Codex 帮忙
 
@@ -291,7 +293,7 @@ python -X utf8 scripts/atelier.py finish ../mio-demo/V1.blend --target SM_Cuff.L
 
 ## 交付可继续编辑的角色
 
-完成六项复核后，对选定的上色目录运行以下命令。带表情、换装或材质调整的副本要单独审阅。具体见[交付与复验](references/run.md#10-的副本选择与可迁移交付)。
+完成六项复核后，对选定的上色目录运行以下命令。带表情、换装或材质调整的副本要单独审阅。具体见[交付与复验](references/delivery.md#10-的副本选择与可迁移交付)。
 
 ```sh
 python -X utf8 scripts/atelier.py deliver ../ruri-paint --out "../handoff/Ruri 01"
