@@ -96,13 +96,17 @@ def payload(meta,evidence,rig,summary):
 def render(meta,evidence,rig,summary):
     data=json.dumps(payload(meta,evidence,rig,summary),ensure_ascii=False,allow_nan=False,
                     separators=(',',':')).replace('<',r'\u003c')
-    from delivery import LEGACY_PAGES
+    from delivery import LEGACY_PAGES, PRE_ROOM
     page=TEMPLATE.read_text('utf8')
     if meta['version'] not in LEGACY_PAGES:
         css=(TEMPLATE.parent/'pearl.css').read_text('utf8')
         board=(TEMPLATE.parent/'pearl.js').read_text('utf8')
         page=page.replace('</style>',css+'</style>').replace('</script></body>',board+'</script></body>')
-    return page.replace('__CATALOG__',data)
+    page=page.replace('__CATALOG__',data)
+    if meta['version'] not in PRE_ROOM:
+        import review_room
+        page=review_room.handoff(page,meta,gallery.LABELS)
+    return page
 
 
 def build(folder,meta,evidence,rig,summary):

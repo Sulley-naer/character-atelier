@@ -1,0 +1,64 @@
+<div id="room" aria-label="角色审阅室">
+ <div class="r-head">
+  <div class="brand"><svg viewBox="0 0 40 40" aria-hidden="true"></svg><strong></strong></div>
+  <div id="modes" role="group" aria-label="显示模式"></div>
+  <div class="actions">
+   <button id="r-help" title="使用帮助" data-icon="help"></button>
+   <button id="r-shot" title="保存画面" data-icon="shot"><span>截图</span></button>
+   <button id="r-pin" data-icon="pin" aria-pressed="false">标记问题</button>
+  </div>
+ </div>
+ <div class="r-body">
+  <div id="workbench">
+   <div id="surface"></div>
+   <div class="r-label"><small></small><b>全身视图</b></div>
+   <div class="floating">
+    <button id="r-layers" title="部件与动作" data-icon="layers" hidden></button>
+    <button id="r-report" title="多视角与记录" data-icon="book"></button>
+    <button id="r-aside" title="收起或展开对照" data-icon="panel"></button>
+   </div>
+   <div class="rail" aria-label="视角"></div>
+   <div class="dock">
+    <button id="r-reset" title="复位 R" data-icon="reset"></button><i></i>
+    <button id="r-out" title="缩小" data-icon="minus"></button><output id="r-scale">100%</output>
+    <button id="r-in" title="放大" data-icon="plus"></button><i></i>
+    <button id="r-pan" title="平移" data-icon="hand" aria-pressed="false">平移</button>
+    <button id="r-full" title="全屏" data-icon="full"></button>
+   </div>
+   <div id="r-notice" role="status" hidden></div>
+   <button id="r-dot" hidden title="查看标记"></button>
+  </div>
+  <div class="r-aside">
+   <div class="r-tabs">
+    <button data-tab="ref" aria-pressed="true">原画对照</button>
+    <button data-tab="issues" aria-pressed="false">问题清单 <output>0</output></button>
+    <button data-tab="more" aria-pressed="false" hidden>工具</button>
+    <button id="r-close" title="收起侧栏" data-icon="x"></button>
+   </div>
+   <div id="ref-tab">
+    <div class="art">
+     <button id="r-expand" title="放大原画" data-icon="expand" hidden></button>
+     <img alt="原画对照" hidden>
+     <div class="missing"><b>此视角暂无原画</b><button id="r-import" data-icon="image">选择本机图片</button><small>仅在本页对照，不改动工程</small></div>
+     <input id="r-file" hidden type="file" accept="image/png,image/jpeg,image/webp">
+    </div>
+    <div class="sides"></div>
+    <div class="locate"><b>快速定位</b><div></div></div>
+    <div class="r-info"><span></span><div></div></div>
+   </div>
+   <div id="issues-tab" hidden>
+    <div class="r-list"></div>
+    <div class="r-buttons"><button id="r-copy">复制清单</button><button id="r-export">导出</button></div>
+    <p id="store-state">标记保存在当前浏览器。点条目回到记录视角。发送前请导出清单。</p>
+   </div>
+   <div id="more-tab" hidden></div>
+  </div>
+ </div>
+ <dialog id="r-light"><button title="关闭" data-icon="x"></button><img alt="放大原画"><span hidden>右键或长按图片即可另存</span></dialog>
+ <dialog id="r-notes"><b>记录问题</b><textarea rows="4" maxlength="1000" placeholder="例如，左侧刘海挡住了眼角" aria-label="问题描述"></textarea><div class="r-buttons"><button id="r-delete">删除标记</button><button id="r-cancel">取消</button><button id="r-save">保存标记</button></div></dialog>
+ <dialog id="r-tips"><button title="关闭" data-icon="x"></button><b>一起看模型</b>
+  <p id="r-helptext"></p><p>查看原画时可独立切换角度，点击图片放大。选取的临时图片只在当前页面显示。</p>
+  <p>点击「标记问题」再点画面。标记对应保存时的视角和画面位置，不会改写模型或验收结论。按 Esc 取消，按 R 复位。</p>
+  <p>“多视角与记录”可查看检查图和报告。显示内容以当前文件实际支持的功能为准。</p>
+ </dialog>
+</div>

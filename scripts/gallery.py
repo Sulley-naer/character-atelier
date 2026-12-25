@@ -225,9 +225,13 @@ def build(folders,out,labels=None,*,links=()):
     related=[(quote(quality.label(p.resolve(),out.parent.resolve()),safe='/:'),text) for p,text in links]
     payload=json.dumps(dict(entries=entries,views=shared,related=related,stages=[x[0] for x in quality.STAGES.values()]),
                        ensure_ascii=False).replace('<',r'\u003c')
+    css=(Path(__file__).resolve().parents[1]/'assets'/'pearl.css').read_text('utf8')
+    page=PAGE.replace('</style>',css+'</style>').replace('__DATA__',payload)
+    if len(entries)==1:
+        import review_room
+        page=review_room.gallery(page,folders[0].resolve(),entries[0],LABELS,out.parent.resolve())
     with out.open('x',encoding='utf8') as f:
-        css=(Path(__file__).resolve().parents[1]/'assets'/'pearl.css').read_text('utf8')
-        f.write(PAGE.replace('</style>',css+'</style>').replace('__DATA__',payload))
+        f.write(page)
 
 
 PAGE="""<!doctype html>

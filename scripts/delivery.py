@@ -17,10 +17,11 @@ import viewer
 from quality import digest, read, require, write
 
 SCHEMA='atelier-delivery-1'
-VERSION='1.11.1'
+VERSION='1.12.0'
 LEGACY_PAGES=('1.0.0','1.1.0','1.2.0','1.3.0','1.4.0','1.5.0','1.6.0','1.7.0','1.7.1','1.8.0','1.8.1')
 PRE_STUDIO=LEGACY_PAGES+('1.8.2',)
-SUPPORTED=PRE_STUDIO+('1.8.3','1.8.4','1.9.0','1.10.0','1.11.0',VERSION)
+PRE_ROOM=PRE_STUDIO+('1.8.3','1.8.4','1.9.0','1.10.0','1.11.0','1.11.1')
+SUPPORTED=PRE_ROOM+(VERSION,)
 REQUIRED={'index.html','viewer.html','character.blend','character.glb','recovery/clay.blend',
           'records/reviews.json','records/rig-report.json','records/reopened.json','design.json'}
 
@@ -105,7 +106,7 @@ def check_binding(meta,data,summary,card):
                 and bob_review.VIEWS.keys()<=set(groups['white'])
                 and bob_review.COLOUR.keys()<=set(groups['colour']),'Missing layered bob views')
     if any(k in card for k in ('gaze_form','palm_form','drape_form')):
-        require(meta['version'] in ('1.8.0','1.8.1','1.8.2','1.8.3','1.8.4','1.9.0','1.10.0','1.11.0',VERSION),'Unexpected pre-1.8 design')
+        require(meta['version'] in ('1.8.0','1.8.1','1.8.2','1.8.3','1.8.4','1.9.0','1.10.0','1.11.0','1.11.1',VERSION),'Unexpected pre-1.8 design')
     if 'gaze_form' in card:
         import gaze_review
         require(all(gaze_review.VIEWS.keys()<=set(groups[k]) for k in ('white','colour')),
@@ -150,7 +151,8 @@ def check_preview(folder,meta,data,rig,summary,painted):
     import handoff
     expected=viewer.delivery_config(folder,data['product']['design'],data['product']['framing'],rig,painted)
     page=viewer.render(folder,folder/'viewer.html',(),expected,'',home='index.html',
-                       legacy=meta['version'] in LEGACY_PAGES,studio=meta['version'] not in PRE_STUDIO)
+                       legacy=meta['version'] in LEGACY_PAGES,studio=meta['version'] not in PRE_STUDIO,
+                       room=meta['version'] not in PRE_ROOM)
     require((folder/'viewer.html').read_text('utf8')==page,'Viewer differs from delivered model or runtime')
     require((folder/'index.html').read_text('utf8')==handoff.render(meta,data,rig,summary),
             'Book differs from reviewed evidence')

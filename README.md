@@ -1,6 +1,6 @@
 # Character Atelier · 角色制作工坊
 
-在本地 Blender 中制作和返修日系角色的 Codex Skill。**当前源码 v1.11.1** 新建先确定用途、画风和质量目标，再做白模。默认使用离线角色工作台。打开 viewer.html 可在同一视角切换分色、白模和 GLB 原色，检查部件和特写，拖动时间轴或播放动作。白模阶段只显示可用模式。
+在本地 Blender 中制作和返修日系角色的 Codex Skill。**当前源码 v1.12.0** 新建先确定用途、画风和质量目标，再做白模。所有新生成的单角色预览使用同一套[离线角色审阅室](references/delivery.md#统一审阅室)。左边查看角色，右边对照原画、定位部位、标记问题。点击问题可回到记录视角，清单可复制或导出。
 
 **按任务查阅**　从[角色任务入口](SKILL.md)判断本轮目标。比如只改刘海，先读[发型指南](references/hairmesh.md)，确实需要改造型时再用[三视图计划](references/three-view.md)。[本地执行与章节索引](references/run.md)保留旧入口。升级时一起更新 `SKILL.md`、`agents`、`references`、`scripts`、`assets` 和 `docs/material-engine-handoff.md`，避免只替换入口导致链接失效。
 
@@ -10,7 +10,7 @@
 
 **可选的 [Sculta 本地配件工具](references/sculta.md)** 可以按毫米试做腰扣、金属环等独立硬件。预览后按原画和三视图计划装进角色副本，保存重开并回到白模复核。未配置时仍可照常使用 Blender。人物、服装变形、表情与动作继续留在 Blender。
 
-v1.8.2 统一交付图册和离线 3D 预览。使用新流程请按[试用说明](#试用)安装当前源码。角色交付目录中双击 index.html 或 viewer.html 即可查看，无需启动服务器。旧包保留原版页面校验，旧审阅记录仍须符合现行证据规则。
+使用新流程请按[试用说明](#试用)安装当前源码。角色交付目录中双击 index.html 或 viewer.html 即可查看，无需启动服务器。旧包保留原版页面校验，旧审阅记录仍须符合现行证据规则。
 
 v1.8.1 改进了中文需求检索、局部修改的范围保护、审阅证据和 Blender 兼容性。[下载与版本检查](#试用) · [本轮验证结果](docs/Requirements%20Analysis%20Collection.md)
 

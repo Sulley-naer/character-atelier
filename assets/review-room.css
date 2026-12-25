@@ -1,0 +1,132 @@
+body:has(#room){margin:0;padding:0;display:block}
+body.live-room{background:#191a1e;overflow:hidden}
+body.live-room>main{display:none}
+#room{
+ --ink:#f4f3f2;--muted:#b2b4bd;--bg:#1b1c20;--line:#323339;--soft:#26272d;--accent:#ffb689;
+ position:relative;isolation:isolate;display:grid;grid-template-rows:72px minmax(0,1fr);height:100vh;height:100dvh;
+ width:100%;min-width:0;background:var(--bg);color:var(--ink);font:14px/1.5 Inter,"Segoe UI","Microsoft YaHei",sans-serif;
+ letter-spacing:0;text-align:left;color-scheme:dark;overflow:hidden
+}
+#room *,#room *:before,#room *:after{box-sizing:border-box}
+#room [hidden]{display:none!important}
+#room button,#room a.r-button{font:inherit;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:7px;color:inherit;text-decoration:none;border:1px solid transparent;padding:0 10px;height:38px;border-radius:9px;background:transparent;letter-spacing:0;white-space:nowrap;transition:background .15s,color .15s}
+#room button:disabled{opacity:.4;cursor:default}
+#room button:hover:not(:disabled),#room a.r-button:hover{background:#ffffff12}
+#room button:focus-visible,#room a:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+#room button[aria-pressed=true]{background:#383940;color:#fff}
+#room svg{width:18px;height:18px;flex:none;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+#room .r-head,#room .brand,#room .actions,#room #modes,#room .floating,#room .dock,#room .sides,#room .r-tabs,#room .r-buttons{display:flex;align-items:center}
+#room .r-head{padding:0 22px;gap:14px;justify-content:space-between;border-bottom:1px solid var(--line);background:#191a1e}
+#room .brand{min-width:0;gap:12px;flex:1}
+#room .brand svg{width:34px;height:34px;stroke:none;fill:var(--accent)}
+#room .brand strong{font:700 22px/1.3 Georgia,"Songti SC",serif;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#room .actions{gap:8px;justify-content:flex-end;flex:1}
+#room #r-shot,#room .r-buttons button,#room #r-import{border-color:#414247}
+#room #r-pin,#room #r-save{background:var(--accent);color:#341f16;font-weight:650;padding:0 14px}
+#room #r-pin[aria-pressed=true],#room #r-pin:hover,#room #r-save:hover{background:#ffceab}
+#room #modes,#room .sides{background:#111216;border-radius:11px;padding:4px;gap:2px;color:#c3c5cc;font-size:13px}
+#room #modes button,#room .sides button{height:34px;border-radius:8px;padding:0 15px}
+#room .sides button{flex:1;padding:0}
+#room .r-body{display:grid;grid-template-columns:minmax(0,1fr) clamp(304px,28vw,410px);min-height:0}
+#room.compact .r-body{grid-template-columns:100% 0}
+#room.compact .r-aside{display:none}
+#room #workbench{position:relative;overflow:hidden;background:radial-gradient(ellipse at 48% 41%,#484853 0%,#34353f 46%,#212229 96%);isolation:isolate}
+#room #workbench:before{content:"";position:absolute;inset:0;background:radial-gradient(#fff1 .7px,transparent 1px) 0 0/22px 22px;opacity:.4}
+#room #surface,#room #stage,#room #stage canvas,#room #still-img{display:block;position:absolute;inset:0;width:100%!important;height:100%!important;max-height:none;max-width:none;touch-action:none;overflow:hidden}
+#room #stage:before{content:"";position:absolute;bottom:7.7%;left:21%;width:58%;height:6%;border:1px solid #ffffff20;border-radius:50%;background:radial-gradient(ellipse,#11121b60,transparent 67%)}
+#room #stage[data-near=true]:before,#room #stamp,#room #auto,#room #reset,#room #tone{display:none}
+#room #still-img{object-fit:contain;cursor:grab;user-select:none;aspect-ratio:auto;border-radius:0;background:none}
+#room .r-label{position:absolute;top:24px;left:22px;pointer-events:none;text-shadow:0 1px 5px #14141b}
+#room .r-label small{display:block;color:#c6c7cf;font:600 11px/1.5 Consolas,monospace;letter-spacing:.14em}
+#room .r-label b{display:block;font-size:19px;font-weight:550;margin-top:3px}
+#room .floating,#room .rail,#room .dock{position:absolute;background:#191a20dc;border:1px solid #ffffff16;box-shadow:0 5px 18px #08090c14;border-radius:14px;padding:6px;backdrop-filter:blur(14px)}
+#room .floating{top:22px;right:14px}
+#room .rail{display:flex;flex-direction:column;left:12px;top:50%;transform:translateY(-50%);padding:5px}
+#room .rail button{height:clamp(47px,7.3vh,71px);width:43px;flex-direction:column;gap:5px;padding:0;font-size:12px}
+#room .rail button[aria-pressed=true],#room .dock button[aria-pressed=true]{color:var(--accent);background:#ffbb8c12}
+#room .rail button:last-child:not(:first-child){border-top:1px solid #ffffff12}
+#room .dock{bottom:16px;left:50%;transform:translateX(-50%);padding:6px 11px;gap:3px;font-size:13px}
+#room .dock i{width:1px;height:18px;background:#ffffff20;margin:0 4px}
+#room .dock output{color:inherit;width:50px;text-align:center;letter-spacing:0;font:600 12px Consolas,monospace}
+#room .r-aside{min-width:0;min-height:0;display:flex;flex-direction:column;padding:0 20px 16px;border-left:1px solid var(--line);background:var(--bg)}
+#room .r-tabs{height:60px;flex:none;gap:17px;border-bottom:1px solid var(--line)}
+#room .r-tabs button{height:100%;border-radius:0;padding:3px 2px 0;font-size:13px;color:var(--muted)}
+#room .r-tabs button[aria-pressed=true]{color:#fff;border-bottom:2px solid var(--accent);background:none}
+#room .r-tabs output{font:11px monospace;padding:3px 6px;border-radius:6px;background:#33343a}
+#room #ref-tab{display:grid;min-height:0;flex:1;grid-template-rows:minmax(130px,1fr) auto auto auto;padding-top:18px;gap:13px;overflow:auto}
+#room .art{border-radius:15px;position:relative;overflow:hidden;background:#faf8f3;display:grid;place-items:center;color:#3d3531}
+#room .art img,#room #r-light img{width:100%;height:100%;position:absolute;inset:0;object-fit:contain;cursor:zoom-in;background:none;aspect-ratio:auto;border-radius:0}
+#room .art img{padding:9px}
+#room #r-expand,#room dialog>button{position:absolute;right:10px;top:10px;z-index:2;background:#28282edb;color:white}
+#room .missing{display:grid;justify-items:center;align-content:center;gap:9px;color:var(--muted);position:absolute;inset:0;background:#23252b;border:1px dashed #45464e;border-radius:14px}
+#room .missing small{font-size:12px;line-height:1.4;letter-spacing:0;color:var(--muted)}
+#room .locate b{display:block;font-size:13px;margin:6px 0 10px}
+#room .locate>div{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+#room .locate button,#room .locate a.r-button{font-size:13px;background:var(--soft);border-color:#3b3d45;padding:0 3px}
+#room .r-info{border-top:1px solid var(--line);padding-top:12px;color:#bfc0c7;font-size:12px;line-height:1.75}
+#room .r-info span:before{content:"";display:inline-block;margin:0 6px 2px 0;width:6px;height:6px;border-radius:100%;background:var(--accent)}
+#room #issues-tab,#room #more-tab{overflow:auto;min-height:0;padding:16px 0;scrollbar-width:thin}
+#room #issues-tab p,#room #more-tab p,#room dialog p{color:var(--muted);font:13px/1.7 "Segoe UI","Microsoft YaHei",sans-serif;margin:12px 0}
+#room .r-list{display:grid;gap:9px;margin-bottom:16px}
+#room .r-list button{white-space:pre-wrap;text-align:left;overflow-wrap:anywhere;justify-content:flex-start;background:var(--soft);height:auto;padding:12px}
+#room .r-buttons{gap:8px;flex-wrap:wrap}
+#room #more-tab small,#room #more-tab h1{display:none}
+#room #more-tab h2{font-size:14px;margin:18px 0 8px}
+#room #more-tab a{color:var(--accent);margin-right:12px}
+#room #more-tab button{font-size:13px;height:34px;padding:0 9px;background:var(--soft)}
+#room #more-tab button[aria-pressed=true]{color:var(--accent);border-color:var(--accent)}
+#room #more-tab .row,#room #transport,#room #strip{display:flex;gap:5px;flex-wrap:wrap;align-items:center;margin:6px 0}
+#room input{accent-color:var(--accent);min-width:0;max-width:100%}
+#room #r-notice{position:absolute;bottom:82px;left:50%;transform:translateX(-50%);background:#191a1eea;padding:8px 14px;max-width:85%;width:max-content;border-radius:8px;pointer-events:none}
+#room.marking #surface{cursor:crosshair}
+#room.marking #surface *{pointer-events:none}
+#room #r-dot{position:absolute;width:28px;height:28px;transform:translate(-50%,-50%);background:var(--accent);color:#251611;border:2px solid white;border-radius:50%;box-shadow:0 2px 8px #1118}
+#room dialog{width:min(400px,92%);max-width:none;max-height:90%;border:1px solid #474851;border-radius:16px;padding:24px;background:var(--bg);color:var(--ink);text-align:left}
+#room dialog::backdrop{background:#101017bb}
+#room dialog b{font-size:18px}
+#room dialog textarea{display:block;background:#111216;color:white;resize:vertical;width:100%;font:inherit;border:1px solid var(--line);border-radius:8px;margin:18px 0;padding:12px}
+#room #r-light{height:93%;width:94%;background:#faf8f3;max-height:93%}
+#room #r-light img{cursor:zoom-out}
+#room #r-close{display:none}
+#room #r-light span{position:absolute;bottom:10px;left:50%;transform:translateX(-50%);background:#232328e6;padding:5px 12px;border-radius:8px;white-space:nowrap}
+#room .locate button{overflow:hidden;text-overflow:ellipsis}
+#room .r-tabs button{flex-shrink:0}
+#room #more-tab nav{display:flex;flex-wrap:wrap;gap:8px}
+#room #more-tab #status{overflow-wrap:anywhere}
+#room .r-label b,#room .r-label small{color:var(--ink)}
+#room .r-label small{color:#c6c7cf}
+@media(max-width:960px){
+ #room .r-head{padding:0 16px;gap:10px}
+ #room .r-head #r-shot span{display:none}
+ #room .actions{flex:0 1 auto;gap:5px}
+ #room .brand strong{font-size:19px}
+ #room #modes button{padding:0 10px}
+ #room .r-body{grid-template-columns:minmax(0,1fr) 304px}
+ #room .r-label{left:16px}
+}
+@media(max-width:740px){
+ #room{grid-template-rows:94px minmax(0,1fr)}
+ #room .r-head{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:3px;padding:6px 10px}
+ #room .brand svg{width:26px;height:26px}
+ #room #modes{grid-row:2;grid-column:1/-1;justify-content:center;justify-self:center}
+ #room #modes button{height:28px}
+ #room .r-body{position:relative;display:block}
+ #room #workbench{height:100%}
+ #room .r-aside{position:absolute;right:0;inset-block:0;width:min(320px,84%);box-shadow:-10px 0 34px #0005}
+ #room:not(.compact) .floating,#room:not(.compact) .r-label{visibility:hidden}
+ #room .r-tabs{gap:11px}
+ #room .r-tabs #r-close{margin-left:auto;display:flex;padding:2px 6px}
+ #room:not(.compact) .floating{backdrop-filter:none}
+ #room .r-label b{font-size:15px}
+ #room .r-label small{font-size:9px}
+ #room .rail{left:5px}
+ #room .dock{padding:4px;bottom:9px;gap:0}
+ #room .floating{top:12px;right:9px}
+ #room .r-label{top:16px}
+}
+@media(max-height:650px){#room .r-tabs{height:44px}#room #ref-tab{gap:7px;padding-top:8px}#room .rail button{height:43px}#room .r-info{padding-top:4px}}
+
+#room .locate>div{max-height:145px;overflow:auto}
+#room .locate button{display:block;white-space:nowrap;text-overflow:ellipsis}
+#room #r-helptext{margin-top:18px}
+#room #r-notes textarea{min-height:90px}

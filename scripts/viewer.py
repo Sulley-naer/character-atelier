@@ -109,7 +109,7 @@ def delivery(folder,card,clay,rig,painted):
     emit(folder,folder/'viewer.html',(),meta,'',home='index.html')
 
 
-def render(folder,out,links,meta,sculpt,home='review.html',legacy=False,studio=True):
+def render(folder,out,links,meta,sculpt,home='review.html',legacy=False,studio=True,room=True):
     def url(p):
         from urllib.parse import quote
         return quote(quality.label(p.resolve(),out.parent.resolve()),safe='/:')
@@ -119,7 +119,8 @@ def render(folder,out,links,meta,sculpt,home='review.html',legacy=False,studio=T
     config=json.dumps(meta,ensure_ascii=False).replace('<',r'\u003c')
     runtime=inline((ASSETS/'three-atelier.min.js').read_text('utf8'))
     # Verification reproduces earlier deposited pages byte-for-byte.
-    script='turntable.js' if meta.get('boots') or meta.get('gaze') else 'turntable-16.js'
+    active=room and studio and not legacy
+    script='turntable.js' if active or meta.get('boots') or meta.get('gaze') else 'turntable-16.js'
     controls=inline((ASSETS/script).read_text('utf8'))
     template=(ASSETS/'turntable.html').read_text('utf8')
     if not legacy:
@@ -147,10 +148,16 @@ def render(folder,out,links,meta,sculpt,home='review.html',legacy=False,studio=T
         controls=once(controls,"'Halo','Fleck0'", "'UpperRim','LowerRim','Halo','Fleck0'")
         controls=once(controls,"extent=1.81*unit;width=1.45*unit","extent=1.29*unit;width=1.14*unit")
     # Keep 1.8.2 and earlier pages reproducible for manifest verification.
-    if studio and not legacy:
+    room_html=''
+    if active:
+        import review_room
+        source=None if home=='index.html' else review_room.reference_folder(folder)
+        template,controls,room_html=review_room.attach_model(
+            template,controls,meta,quality.digest(folder/'character.glb'),source,out.parent.resolve())
+    elif studio and not legacy:
         layout=(ASSETS/'studio.html').read_text('utf8')
         template=template.replace('</body>',layout+'</body>')
-    values=dict(NAV=nav,MODEL=data,SCULPT=sculpt,CONFIG=config,RUNTIME=runtime,CONTROLS=controls)
+    values=dict(ROOM=room_html,NAV=nav,MODEL=data,SCULPT=sculpt,CONFIG=config,RUNTIME=runtime,CONTROLS=controls)
     return re.sub(r'__([A-Z]+)__',lambda m:values[m[1]],template)
 
 
