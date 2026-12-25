@@ -76,22 +76,27 @@ def run(d):
     name=recipe['object']
     recipe['pipe']='box(128,18,72) | cut(box(88,32,40))'
     q.write(d/'square.json',recipe)
-    call('plan','base','--kind','restore','--part',name,'--basis','front',
-         '--front','参考腰扣有开孔，正面白模缺少腰扣','--side','侧面躯干弧度需保持不变',
-         '--back','背后只有躯干不含扣件','--issue','前腰缺少矩形开孔扣件','--action','只补回前腰一件扣件',
-         '--protect','保留原有身体头部和骨架','--visible','参考图前腰正中带孔矩形边框',
-         '--allow-object',name,'--out','restore.json',script='threeview.py')
+    from test_threeview import sample_notes
+    def fixture_plan(folder,kind,before,issue,action,protect,visible=None):
+        notes=sample_notes(d/folder,dict(part=name,basis='front',kind=kind,before=before,
+                                         issue=issue,action=action,protect=protect,visible=visible))
+        q.write(d/(kind+'-notes.json'),notes)
+        call('review',folder,'--notes',kind+'-notes.json','--out',kind,script='threeview.py')
+        allowed=['--allow-object',name] if visible else []
+        call('plan',folder,'--review',kind+'/issues.json','--pick','1',*allowed,
+             '--out',kind+'.json',script='threeview.py')
+    fixture_plan('base','restore',dict(front='参考腰扣有开孔，正面白模缺少腰扣',
+                 side='侧面躯干弧度需保持不变',back='背后只有躯干不含扣件'),
+                 '前腰缺少矩形开孔扣件','只补回前腰一件扣件','保留原有身体头部和骨架','参考图前腰正中带孔矩形边框')
     call('sculta','build',sample,'--plan','restore.json','--out','bevel')
     restore=['sculta','fit','bevel','--plan','restore.json','--position','0','-.165','.47','--rig','Rig']
     call(*restore,'--bone','Missing','--out','bad',reject='--bone')
     require(not (d/'bad/character.blend').exists(),'Invalid target produced a candidate')
     result=call(*restore,'--bone','Waist','--out','first')
     require(result['review']=='form' and not result['ready_to_develop'],'Unexpected approval')
-    call('plan','first','--kind','correct','--part',name,'--basis','front',
-         '--front','腰扣外角比参考件圆润','--side','侧面腰扣突出厚度符合原图',
-         '--back','后背躯干的轮廓没有凸出','--issue','四个外角与直角参考件有偏差',
-         '--action','去掉外框的三毫米倒角','--protect','保持绑定位置与开孔尺寸',
-         '--out','correct.json',script='threeview.py')
+    fixture_plan('first','correct',dict(front='腰扣外角比参考件圆润',side='侧面腰扣突出厚度符合原图',
+                 back='后背躯干的轮廓没有凸出'),'四个外角与直角参考件有偏差',
+                 '去掉外框的三毫米倒角','保持绑定位置与开孔尺寸')
     call('sculta','build','square.json','--plan','correct.json','--out','square')
     call('sculta','fit','square','--plan','correct.json','--out','second')
     reports=[]

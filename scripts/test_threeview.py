@@ -1,5 +1,7 @@
 """Small synthetic review fixtures. No running Blender session or real project required."""
 import json
+import tempfile
+import refinement
 from pathlib import Path
 from types import SimpleNamespace
 import unittest
@@ -21,6 +23,35 @@ NOTES=dict(before=BEFORE,part='身宽',basis='front',kind='correct',issue='手�
 CHECKS=dict(tri_front='pass:front|袖口间距与正面原画一致',
             tri_side='pass:side|从侧面观察耳后发束仍高于领口',
             tri_back='pass:back|背面双发髻中间的弧线保持清楚')
+
+
+def sample_notes(folder,notes):
+    """Synthetic CLI fixture only. Extra rows exercise the deferred-work path."""
+    data=refinement.draft(folder,tv.source(folder))
+    data['purpose']=data['purpose'] or '仅用于本地流程冒烟测试'
+    for g in data['goals'].values():
+        g.update(target=g['target'] or '同机位复现指定参考图',result='gap',evidence=notes['issue'])
+    item=dict(view='front',goal='standard',guide='anime',stage='form',scope='now',
+              check='原机位复核前后外轮廓与保护范围',
+              **{k:notes.get(k) for k in (*refinement.FIELDS,'visible')})
+    delta=('本版复测上轮修改后仍见偏差，' if data['last'] else '首版对照目标，')+notes['issue']
+    data.update(before=notes['before'],delta=delta,items=[item])
+    for view,part,issue,action in [
+            ('side','下颌','下颌曲线转折位置偏高','沿侧面轮廓下移转折点'),
+            ('back','发束','后侧发束外缘超出背宽','缩小后脑两边发束间距'),
+            ('front','双髻','发髻间距窄于脸颊宽度','沿横向分开左右发髻'),
+            ('side','领口','领口外沿遮住下巴尖端','压低领口前缘的高度')]:
+        data['items'].append(dict(item,view=view,part=part,issue=issue,action=action,visible=None,
+                                  kind='correct',scope='later',basis=view))
+    return data
+
+
+def reviewed_plan(folder,out,**notes):
+    work=Path(tempfile.mkdtemp(dir=out.parent))
+    q.write(work/'notes.json',sample_notes(folder,notes))
+    refinement.submit(folder,work/'notes.json',work/'review')
+    return tv.make_plan(folder,out,review=work/'review/issues.json',pick=1,
+                        **{k:notes.get(k,[]) for k in ('fields','allow_objects','remove_objects')})
 
 
 def replace(path,obj):
@@ -65,7 +96,7 @@ class ThreeViewTests(unittest.TestCase):
         return board
 
     def revise(self,objects=None,unchanged=False,**options):
-        p=tv.make_plan(self.d,self.plan,**dict(NOTES,**options))
+        p=reviewed_plan(self.d,self.plan,**dict(NOTES,**options))
         args=SimpleNamespace(cmd='clay',plan=self.plan,tri_plan=p,ref=[],size=256)
         d=self.root/'next'
         self.f.make(d)
@@ -76,6 +107,72 @@ class ThreeViewTests(unittest.TestCase):
         self.freeze(d,info,args)
         return d
 
+    def test_review_count_original_targets_and_evidence(self):
+        spec=tv.source(self.d)
+        def fresh():
+            return sample_notes(self.d,NOTES)
+        def check(data):
+            return refinement.validate(self.d,spec,data)
+        data=fresh()
+        for suffix in '甲乙丙丁戊':
+            data['items'].append(dict(data['items'][0],issue='左侧轮廓偏宽'+suffix,action='收窄轮廓边缘'+suffix))
+        self.assertEqual(len(check(data)['items']),10)
+        data['items'].append(data['items'][0])
+        with self.assertRaisesRegex(ValueError,'5～10'):
+            check(data)
+        for change in [
+                lambda d:d['items'].pop(),
+                lambda d:d['goals'].pop('standard'),
+                lambda d:d['goals']['standard'].update(target='换成其他质量标准'),
+                lambda d:d['goals']['standard'].update(result='unknown'),
+                lambda d:d['items'][0].update(issue=d['items'][1]['issue']+' 2'),
+                lambda d:d['items'][0].update(guide='nonexistent'),
+                lambda d:d['items'][0].update(stage='rig'),
+                lambda d:d['items'][0].update(check='待确认'),
+                lambda d:d.update(delta='')]:
+            data=fresh()
+            change(data)
+            with self.assertRaises(ValueError):
+                check(data)
+
+    def test_import_keeps_initial_goals_and_last_check(self):
+        info=dict(self.info)
+        del info['model_goal']
+        replace(self.d/'clay.json',info)
+        snap=q.read(self.d/'quality.json')
+        snap['evidence']['clay.json']=q.digest(self.d/'clay.json')
+        replace(self.d/'quality.json',snap)
+        self.info=info
+        before=sample_notes(self.d,NOTES)
+        d=self.revise()
+        spec=tv.source(d)
+        after=refinement.draft(d,spec)
+        self.assertEqual(after['purpose'],before['purpose'])
+        self.assertEqual(after['goals']['standard']['target'],before['goals']['standard']['target'])
+        self.assertEqual(after['last']['check'],before['items'][0]['check'])
+        changed=sample_notes(d,NOTES)
+        with self.assertRaisesRegex(ValueError,'照抄'):
+            refinement.validate(d,spec,dict(changed,delta=before['delta']+'。'))
+        changed['purpose']='修改旧项目的用途'
+        with self.assertRaisesRegex(ValueError,'用途'):
+            refinement.validate(d,spec,changed)
+
+    def test_review_required_deferred_changed_or_stale(self):
+        with self.assertRaisesRegex(ValueError,'review'):
+            tv.make_plan(self.d,self.plan,**NOTES)
+        d=self.revise()
+        review=self.plan.parent/q.read(self.plan)['review_file']
+        self.assertIn('agent-items',review.with_suffix('.html').read_text(encoding='utf8'))
+        with self.assertRaisesRegex(ValueError,'后续'):
+            tv.make_plan(self.d,self.root/'later.json',review,2)
+        with self.assertRaisesRegex(ValueError,'版本'):
+            tv.make_plan(d,self.root/'stale.json',review,1)
+        data=q.read(review)
+        data['items'][0]['action']='只调整右侧下摆宽度'
+        replace(review,data)
+        with self.assertRaisesRegex(ValueError,'不一致'):
+            tv.load_plan(self.plan)
+
     def form(self,d,**overrides):
         checks=dict(test_intent.checks(),art_soft='pass:cheek|颧骨到下巴的柔和过渡连续可见',**CHECKS)
         checks.update(overrides)
@@ -84,7 +181,7 @@ class ThreeViewTests(unittest.TestCase):
     def test_plan_is_required_for_second_create_and_bound_to_goal(self):
         with self.assertRaisesRegex(ValueError,'--plan'):
             tv.preflight(self.args,self.goal,self.card)
-        tv.make_plan(self.d,self.plan,**NOTES)
+        reviewed_plan(self.d,self.plan,**NOTES)
         self.args.plan=self.plan
         revised=dict(self.card,width_scale=1.0)
         self.assertEqual(tv.preflight(self.args,self.goal,revised)['part'],'身宽')
@@ -130,11 +227,11 @@ class ThreeViewTests(unittest.TestCase):
                         dict(allow_objects=['pin']),dict(basis='sheet'),dict(kind='restore'),
                         dict(kind='technical',basis='front'),dict(fields=['*'])]:
             with self.assertRaises(ValueError):
-                tv.make_plan(self.d,self.plan,**dict(NOTES,**changes))
+                reviewed_plan(self.d,self.plan,**dict(NOTES,**changes))
         self.assertFalse(self.plan.exists())
 
     def test_old_plan_cannot_use_replaced_evidence(self):
-        tv.make_plan(self.d,self.plan,**NOTES)
+        reviewed_plan(self.d,self.plan,**NOTES)
         (self.d/'original-back.png').write_bytes(b'replaced')
         with self.assertRaises(ValueError):
             tv.load_plan(self.plan)
@@ -148,7 +245,7 @@ class ThreeViewTests(unittest.TestCase):
         self.assertTrue(any('计划外' in x for x in s['blockers']))
         self.assertTrue(any('移除' in x for x in s['blockers']))
         with self.assertRaises(ValueError):
-            tv.make_plan(d,self.root/'more.json',**NOTES)
+            reviewed_plan(d,self.root/'more.json',**NOTES)
         self.assertEqual(q.record(d,'form','rejected','撤回计划外装饰',{})['rejected'],'form')
 
     def test_same_views_cannot_claim_visual_improvement(self):
@@ -176,7 +273,7 @@ class ThreeViewTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.form(d,correction='pass:front|'+BEFORE['front'])
         self.assertEqual(self.form(d,correction='pass:front|手距已向原图收拢且衣领没有变动')['pending'],'sculpt')
-        p=tv.make_plan(d,self.root/'more.json',**NOTES)
+        p=reviewed_plan(d,self.root/'more.json',**NOTES)
         self.assertEqual(self.board['first'],p['first'])
         self.assertNotEqual(p['first'],p['images'])
         (d/'before-back.png').write_bytes(b'wrong')
@@ -201,6 +298,8 @@ class ThreeViewTests(unittest.TestCase):
         data=json.loads(result.stdout)
         self.assertEqual(data['mode'],'existing')
         self.assertIn('threeview.py plan',data['refinement_rule'])
+        self.assertIn('threeview.py review',data['refinement_rule'])
+        self.assertIn('5～10',q.state(self.d)['refinement_rule'])
 
     def test_camera_must_match(self):
         for k,v in [('angle',-90),('frame',2),('ortho_scale',42),('target',[0,4,1])]:
@@ -249,7 +348,7 @@ class ThreeViewTests(unittest.TestCase):
         s=q.read(self.d/'quality.json')
         s['evidence']['clay.json']=q.digest(self.d/'clay.json')
         replace(self.d/'quality.json',s)
-        tv.make_plan(self.d,self.plan,**dict(NOTES,fields=[]))
+        reviewed_plan(self.d,self.plan,**dict(NOTES,fields=[]))
         a=SimpleNamespace(cmd='clay',plan=self.plan,no_render=False,size=256,ref=[])
         tv.preflight(a)
         self.assertIs(type(a.rest_frame),int)
@@ -283,7 +382,7 @@ class ThreeViewTests(unittest.TestCase):
         self.freeze(reopened,self.info,args)
         self.assertFalse(q.state(reopened)['evidence_ready'])
         with self.assertRaises(ValueError):
-            tv.make_plan(reopened,self.plan,**NOTES)
+            reviewed_plan(reopened,self.plan,**NOTES)
 
 
 if __name__=='__main__':

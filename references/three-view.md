@@ -15,19 +15,53 @@ python -B -X utf8 scripts/atelier.py clay ../original.blend --ref front=../front
 python -B -X utf8 scripts/quality.py status ../before
 ```
 
-### 第二步 先找差异，再决定是否改
+### 第二步 逐版复盘并选择一项
 
-第一遍只看原图与正侧背，分出确实可见的结构、视角差异、遮挡和推断。第二遍依据用途找证据，先排影响辨识度、轮廓、形变的问题。写出一条可复验的偏差、对应原图位置、拟修改范围与另外两面的保护要求。每次只实施一条，候选清单随新图重评。无问题就停止。下例仅演示输入格式，假设只有正面原画，另外两面仅核对原有结构。
+#### 逐版复盘提示词
+
+> 你是本版角色审阅人。每次开始优化、每出一个有效新版，都要自己打开真实预览，找出 **5～10 个有证据、可单独执行和复测的优化点**。先看图，再读记录。用普通话回答“最初想做成什么、现在做到哪、离目标还差什么、下一步先修哪里、如何证明修好了”。不要让用户逐条找错或替你验收。用户说喜欢只记录为感受。
+
+1. **同机位找差异。** 在 `three-view.html` 里逐面对照原画、首版、改前和本版。首版只有原画与当前图。先看剪影、头身、肩髋、脸和发型，再看衣装分层、遮挡及关节。核对上一轮目标是否修好，有无退步，删掉已解决项，未解决项要有新证据。三面同一根因合并一条。不要把透视、光照、左右方向或姿势差当成结构错误。
+2. **回到初始要求。** 对照用途、画风、质量标准、可见目标和局改边界，逐项写清证据。报告已达标 X/Y 项、具体剩余差距和缺证据项。验收阶段另看 `quality.py status`。目标数量不等于总工程完成百分比，不以面数、耗时或改了几版估算。
+3. **看不出足够差距就换检查方法。** 回查[验收标准](acceptance.md)和相关指南。近景查[五官](face.md)、[眼神](gaze.md)、[发束](hairmesh.md)，三渲二查[明暗分界和描边](anime.md)，服装查[厚度与层次](outfit.md)，握物查[手](hands.md)和[姿势形变](rig-deformation.md)，材质查[实际呈现](finish.md)。按原需求放大边缘，比较目标观看距离、原有动作帧、临时着色、穿插或预算实测。优先复用已有证据，必要时离线串行补图。把指南用于发现偏差，不能把章节标题或未测猜想当成问题。
+4. **按影响排序。** 先排阻碍用途、破坏辨识度、退步和穿插，再排影响轮廓、风格和近景品质的问题。后续阶段已有证据的差距可以列，明确标成后续。只有两条时继续自主对照目标、专项指南和补测，不能交两条就宣称复盘完成。证据仍不足五条则保留草稿和具体缺口，禁止编造、拆分凑数或开新修改计划。已满足全部要求时按原验收流程收尾，不为清单制造返工。
+
+#### 记录与执行
 
 ```powershell
-python -B -X utf8 scripts/threeview.py plan ../before --kind correct --part "衣领" --basis front --front "正面领口最低点比原图低一指宽" --side "缺图推断，侧面后领贴合颈部" --back "缺图推断，背面两侧领尖保持对称" --issue "正面领口误压到胸前结饰" --action "上移前领下缘并重测间距" --protect "保持侧颈间隙、背面领片和结饰不变" --out ../collar-plan.json
+python -B -X utf8 scripts/threeview.py review ../before --draft --out ../v1-notes.json
 ```
+
+由 Agent 填写草稿，勿改 `schema`、`source`、`last` 或已有目标。外部工程没有任务时按最初约定补 `purpose` 和 `goals.standard.target`，后续版会沿用这两项。它们和所选项的复测方法会进入工程记录，请避开私密信息。对每个目标填 `result`（`met` 已达标、`gap` 有差距、`unknown` 缺证据）和 `evidence`。`before.front/side/back` 写三条不同观察，缺面注明“缺图推断”，设定图注明“合图可见”或“推断”。`delta` 对照 `last` 写清上轮哪项改善、哪项仍有差距及是否影响保护范围，首版直接对照目标。各观察、证据、偏差、改法、保护项和复测方法至少六个有效字符。
+
+`items` 按优先级填 5～10 项。下面只演示一条的字段，不能当作当前工程的发现。
+
+```json
+{
+  "part":"衣领", "view":"front", "goal":"standard", "guide":"outfit",
+  "stage":"form", "scope":"now", "kind":"correct", "basis":"front",
+  "issue":"原图领尖止于结饰上方，本版盖住结饰上沿",
+  "action":"只上移前领下缘至结饰上方",
+  "protect":"保持侧颈间隙、背领与结饰位置",
+  "check":"同机位正面可见完整结饰，侧背领缘与改前重合"
+}
+```
+
+- `view` 为定位本版的 `front/side/back`。`goal` 取本次草稿中有证据的 `gap` 键。`guide` 写查过的 `references` 文件名，去掉扩展名。`basis` 另指实际原画角度、`sheet`、`brief` 或 `technical`。
+- `stage` 取 `form/sculpt/topology/surface/rig/final`。本阶段且授权内标 `now`，其余用 `later`。不能用后续计划提前改白模。必要时回到原有阶段验收，复盘不替代验收。
+
+```powershell
+python -B -X utf8 scripts/threeview.py review ../before --notes ../v1-notes.json --out ../v1-review
+python -B -X utf8 scripts/threeview.py plan ../before --review ../v1-review/issues.json --pick 1 --out ../collar-plan.json
+```
+
+提交后打开 `issues.html` 复核清单和图片。只找任务时到这里结束，不执行 `plan`。获准实施时选优先级最高且可执行的一项，`--pick` 从 1 开始。保留复盘目录及相对路径。旧的未执行计划要重新复盘，已封存的审阅和交付不重写。新版本重新出清单，不能照搬旧结果。
 
 | 选项 | 约束 |
 | --- | --- |
 | `correct` | 按真实原图视角或已有明确需求 `brief` 纠偏，保留可核实的出处。若纠正擅加物件，按精确名称逐个传 `--remove-object`。不要批量改名或重排物件 |
-| `restore` | 原图可见而模型缺失的部件，`--basis` 指向真实原图，`--visible` 写明原图位置。需创建独立物件时逐个列 `--allow-object`，不能用通配符或推断补饰品 |
-| `technical` | 配合 `--basis technical`，把穿插帧、扭曲位置、超预算量等实测证据写入偏差。允许轮廓不变，复测相同指标并保存技术报告 |
+| `restore` | 原图可见而模型缺失的部件，`basis` 指向真实原图，`visible` 写明原图位置。需创建独立物件时逐个列 `--allow-object`，不能用通配符或推断补饰品 |
+| `technical` | 配合 `basis=technical`，把穿插帧、扭曲位置、超预算量等实测证据写入偏差。允许轮廓不变，复测相同指标并保存技术报告 |
 | `--field` | 仅按卡重建使用。逐一列实际发生变化的设计参数，如 `width_scale`、`identity.shoulders`。使用准确路径，不得趁机改其他参数。修改日志与可交付观察使用简要说明，不含本地私密信息 |
 
 ### 第三步 按原机位复测

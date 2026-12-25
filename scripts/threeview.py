@@ -12,6 +12,9 @@ import unicodedata
 VIEWS={'front':('正面',0),'side':('侧面',90),'back':('背面',180)}
 ROLES=(*VIEWS,'sheet')
 VERSION='atelier-three-view-1'
+REFINEMENT=('每版优化前先打开真实预览，对照原画、首版、上版和本版正侧背。回查最初用途、画风和标准，'
+            '查对应专项指南，自主找 5～10 个有证据的优化点。先 threeview.py review，再 threeview.py plan --review 清单 --pick 编号。'
+            '不凑数，不一次全改。')
 
 
 def need(ok,reason):
@@ -133,7 +136,7 @@ def validate_plan(plan):
          '先说明具体部位、差异、修改与保护范围')
     need(len({key(plan[k]) for k in ('issue','action','protect')})==3,'偏差、修改和保护范围不能重复')
     need(not re.search('无偏差|没有偏差|无需修改|没有差异|增加丰富度|更精细就好|自由发挥',plan['issue']),
-         '没有可复现的差异就停止，不为增加细节而找任务')
+         '回查首轮目标与专项指南，用实测偏差替换空泛条目，不得随意增加细节')
     kind,basis=plan['kind'],plan['basis']
     need(kind in ('correct','restore','technical') and basis in (*refs,'brief','technical'),
          '请引用实际存在的原图、明确需求或技术问题，缺图的角度不得充当原图')
@@ -160,7 +163,7 @@ def source(folder):
     folder=folder.resolve()
     snap=q.read(folder/'quality.json')
     need(snap['schema']==q.SCHEMA and not snap['prior'],'从静置白模审阅目录发起，彩色工程先用 clay 在副本上出图')
-    q.verify(folder,snap['evidence'])
+    state=q.state(folder)  # Includes frozen evidence verification for this snapshot.
     for n in ('clay.json','report.json',snap['source'],*(v+'.png' for v in VIEWS)):
         need(n in snap['evidence'],'缺少可核查的证据 '+n)
     info=q.read(folder/'clay.json')
@@ -177,14 +180,21 @@ def source(folder):
     need(not board.get('inspection_only'),'只读复查不能重设首版，请从原有审阅目录制定计划')
     need(not board['blockers'],'该版本存在越界变更，请回到上一个有效版本')
     return dict(schema=VERSION,project=identity(goal),originals=board['originals'],first=board['first'],
+                review_stage=state['rejected'] or state['pending'] or 'topology',
                 source_sha256=snap['evidence'][snap['source']],manifest=q.digest(folder/'quality.json'),
                 camera=camera(info),images={v:snap['evidence'][v+'.png'] for v in VIEWS})
 
 
-def make_plan(folder,out,**notes):
+def make_plan(folder,out,review=None,pick=None,**notes):
     import quality as q
+    import refinement
     spec=source(folder)
-    plan=validate_plan(dict(spec,base=q.label(folder.resolve(),out.resolve().parent),**notes))
+    chosen=refinement.selected(folder,spec,review,pick)
+    need(set(notes)<={'fields','allow_objects','remove_objects'},'计划内容须来自本版复盘，不得手工替换')
+    notes.setdefault('allow_objects',[])
+    plan=validate_plan(dict(spec,base=q.label(folder.resolve(),out.resolve().parent),
+                            review_file=q.label(review.resolve(),out.resolve().parent),
+                            **chosen,**notes))
     q.write(out,plan)
     return plan
 
@@ -193,7 +203,12 @@ def load_plan(path):
     import quality as q
     p=validate_plan(q.read(path))
     base=(path.parent/p['base']).resolve()
-    need(all(p.get(k)==v for k,v in source(base).items()),'优化依据已过期，重新打开原图和当前三视图')
+    spec=source(base)
+    need(all(p.get(k)==v for k,v in spec.items()),'优化依据已过期，重新打开原图和当前三视图')
+    import refinement
+    need(p.get('review_file') and isinstance(p.get('review'),dict),'旧计划缺少本版清单，请先做 threeview.py review')
+    chosen=refinement.selected(base,spec,(path.parent/p['review_file']).resolve(),p['review'].get('rank'))
+    need(all(p.get(k)==v for k,v in chosen.items()),'清单或选中项已变动，不能执行旧计划')
     return base,p
 
 
@@ -223,7 +238,7 @@ def preflight(args,goal=None,card=None):
         goal['three_view']=refs
         lock=ledger(args.task)
         if lock.exists():
-            need(plan is not None,'任务已有首版，请先对照三视图，用 threeview.py plan 制定单项优化并传 --plan')
+            need(plan is not None,'任务已有首版，请先做 threeview.py review 和 threeview.py plan 再传 --plan')
             original=q.read(lock)
             need(original['project']==identity(goal),'任务目标或原始参考图已改变，保留原任务并另存新设计')
             need(original['first']==plan['first'],'不能跨任务或更换最初的三视图基准')
@@ -327,7 +342,7 @@ def freeze(folder,args,info,source_hash):
                 dst=folder/(prefix+v+'.png')
                 shutil.copyfile(path,dst)
                 need(q.digest(dst)==expected,'原始基准或上一版图已改变')
-        board['plan']={k:v for k,v in plan.items() if k!='base'}
+        board['plan']={k:v for k,v in plan.items() if k not in ('base','review_file')}
     elif args.cmd=='clay' and 'three_view' in goal:
         board['inspection_only']=True
     q.write(folder/'three-view.json',board)
@@ -412,22 +427,33 @@ img{width:100%;height:42vh;object-fit:contain}figure{margin:0;background:#273343
 def cli():
     parser=argparse.ArgumentParser(description=__doc__)
     sub=parser.add_subparsers(dest='cmd',required=True)
-    p=sub.add_parser('plan',help='Open three-view.html first. Record one correction.')
+    r=sub.add_parser('review',help='Compare previews, then report 5–10 goal gaps before planning')
+    r.add_argument('folder',type=Path)
+    mode=r.add_mutually_exclusive_group(required=True)
+    mode.add_argument('--draft',action='store_true',help='Write a version-bound JSON draft to --out')
+    mode.add_argument('--notes',type=Path,help='Submit completed draft to a new --out directory')
+    r.add_argument('--out',type=Path,required=True)
+    p=sub.add_parser('plan',help='Select one actionable finding from this version')
     p.add_argument('folder',type=Path)
     p.add_argument('--out',type=Path,required=True)
-    for k in (*VIEWS,'part','issue','action','protect'):
-        p.add_argument('--'+k,required=True)
-    p.add_argument('--basis',choices=(*ROLES,'brief','technical'),required=True)
-    p.add_argument('--kind',choices=('correct','technical','restore'),required=True)
-    p.add_argument('--visible')
+    p.add_argument('--review',type=Path,required=True,help='issues.json from threeview.py review')
+    p.add_argument('--pick',type=int,required=True,help='One-based finding number')
     p.add_argument('--field',dest='fields',action='append',default=[],help='Exact changed design control, e.g. width_scale')
     p.add_argument('--remove-object',dest='remove_objects',action='append',default=[])
     p.add_argument('--allow-object',dest='allow_objects',action='append',default=[])
     a=vars(parser.parse_args())
-    a.pop('cmd')
-    a['before']={v:a.pop(v) for v in VIEWS}
+    cmd=a.pop('cmd')
     try:
-        result=make_plan(**a)
+        if cmd=='review':
+            import refinement
+            import quality as q
+            if a.pop('draft'):
+                result=refinement.draft(a['folder'],source(a['folder']))
+                q.write(a['out'],result)
+            else:
+                result=refinement.submit(**a)
+        else:
+            result=make_plan(**a)
         print(json.dumps(result,ensure_ascii=False,indent=2))
     except (ValueError,KeyError,TypeError,OSError) as exc:
         parser.error(str(exc))

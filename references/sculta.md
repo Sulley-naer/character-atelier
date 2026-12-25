@@ -29,10 +29,10 @@ python -B -X utf8 scripts/atelier.py sculta build references/sculta-clasp.json -
 
 ## 补回原画缺件
 
-先打开母版审阅目录的 `three-view.html`。以下假设 `../base` 已有原始正侧背图且正面证实缺件。只有单图时，其他面明确写出“推断”，合图按实际可见区域记录。没有原图证据不能补回。用真实观察、物件名、坐标和骨骼替换全部示例值。
+先打开母版审阅目录的 `three-view.html`。以下假设 `../base` 已有原始正侧背图且正面证实缺件。只有单图时，其他面明确写出“推断”，合图按实际可见区域记录。没有原图证据不能补回。先按[逐版复盘](three-view.md#逐版复盘提示词)生成本版清单。以下假设第 1 项是 `kind=restore`、`part=Atelier_Clasp`、`basis=front`，`visible` 写明正面腰带中间的矩形外框和开孔。用真实编号、观察、物件名、坐标和骨骼替换全部示例值。
 
 ```powershell
-python -B -X utf8 scripts/threeview.py plan ../base --kind restore --part Atelier_Clasp --basis front --front "参考图腰带正中有矩形扣，母版仅有一条腰带" --side "侧面腰带厚度稳定，保留胸前结饰" --back "背面腰带边缘连续，没有多余结构" --issue "正面腰带缺少原图开孔的长方形扣件" --action "仅补回腰带正中缺少的单个扣件" --protect "保留服装、骨骼、脸部与背面结构" --visible "原图正面腰带中间的矩形外框和开孔" --allow-object Atelier_Clasp --out ../restore.json
+python -B -X utf8 scripts/threeview.py plan ../base --review ../base-review/issues.json --pick 1 --allow-object Atelier_Clasp --out ../restore.json
 python -B -X utf8 scripts/atelier.py sculta build references/sculta-clasp.json --plan ../restore.json --out ../clasp
 python -B -X utf8 scripts/atelier.py sculta fit ../clasp --plan ../restore.json --position 0 -0.215 1.1935 --rig ARM_Sora --bone spine_01 --out ../fit
 ```
@@ -43,7 +43,7 @@ python -B -X utf8 scripts/atelier.py sculta fit ../clasp --plan ../restore.json 
 
 ## 纠偏和验收
 
-确定已有配件的偏差后，从**上一次有效审阅目录**重新制定 `--kind correct` 计划。`--part` 写实际物件名，不传 `--visible`、`--allow-object` 或删件参数。用新尺寸或结构的卡重新 `build --plan`，再 `fit --plan` 到新目录。纠偏沿用原位置与绑定，不能传位置、旋转或骨骼。只替换此流程生成的未再加工白模网格。遇到外来同名件、共享网格、材质、UV、形态键、复杂修改器或手工改动时，保留原件，改用 Blender 副本局改。
+确定已有配件的偏差后，从**上一次有效审阅目录**重新复盘，选 `kind=correct` 的条目做计划。`part` 写实际物件名，不填 `visible`，不传 `--allow-object` 或删件参数。用新尺寸或结构的卡重新 `build --plan`，再 `fit --plan` 到新目录。纠偏沿用原位置与绑定，不能传位置、旋转或骨骼。只替换此流程生成的未再加工白模网格。遇到外来同名件、共享网格、材质、UV、形态键、复杂修改器或手工改动时，保留原件，改用 Blender 副本局改。
 
 `character.blend` 是候选副本。核对 `sculta-fit.json` 与 `sculta-reopen.json`，保留 `sculta/` 内的配件来源、三张预览和 GLB。以 `three-view.html` 比较原图、首版、改前、本版，检查正面孔洞、侧面离身距离、背部保护范围、目标动作时的遮挡和穿插。尺寸对、网格闭合、文件可重开仍然不能证明造型合格。未改善就退回。合格后仍按原有白模审阅流程逐项记录，不自动通过。只用本版工程继续返修，勿重新套模板丢失配件。
 

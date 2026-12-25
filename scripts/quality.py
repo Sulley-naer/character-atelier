@@ -678,6 +678,7 @@ def state(folder, *, parent=False):
     if pending and tri:
         next_checks.update(threeview.checks(tri,pending))
     return dict(three_view=tri,view_notes=side_notes,
+                refinement_rule=threeview.REFINEMENT if board else None,
                 comparison='three-view.html' if board else None,art=art,art_notes=notes,review_views=report['views'],source=str(source.resolve()),source_sha256=snap['evidence'][snap['source']],head=head,
                 reviews=reviews,rejected=rejected,pending=pending,evidence_ready=ready,blockers=issues,
                 next_checks={} if example else next_checks,assessment=assessment,example_only=example,

@@ -7,7 +7,7 @@ import intent
 import art_direction as art
 import threeview
 
-REFINEMENT='找优化项和加精度之前，先对照最初原图与本版正侧背，使用 threeview.py plan。无偏差就停止。'
+REFINEMENT=threeview.REFINEMENT
 
 DB=json.loads((Path(__file__).resolve().parents[1]/'references'/'rules.json').read_text(encoding='utf8'))
 RULE={item['id']:item for group in DB['groups'] for item in group['items']}

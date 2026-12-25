@@ -147,7 +147,7 @@ class ScultaTests(unittest.TestCase):
         fixture.setUp()
         notes=dict(test_threeview.NOTES,part='Clasp',kind='restore',allow_objects=['Clasp'],fields=[],
                    visible='腰带正中可见方形金属扣',issue='正面腰带中间缺少扣件',action='补回腰带正面原有方扣')
-        plan=s.tv.make_plan(fixture.d,fixture.plan,**notes)
+        plan=test_threeview.reviewed_plan(fixture.d,fixture.plan,**notes)
         stamp=s.q.digest(fixture.plan)
         out=self.root/'output'
         s.q.write(self.root/'recipe.json',self.recipe)
