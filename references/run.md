@@ -94,7 +94,7 @@ python -B -X utf8 scripts/quality.py status ../after
 
 ## 可编辑发束与动作复查
 
-新做分层长发、二改现有发型或检查发束穿袖时，先读[发型制作与返修](hairmesh.md)。`hairmesh` 单独写导线、网格副本、四视图和复核记录，`haircheck` 在不加载插件的独立进程逐帧检查指定对象。两个命令均复用本页的 Blender 路径与新目录规则。原版 create、clay 和已交付角色保持原流程。
+新做日系薄面头发、二改现有发型或检查发束穿袖时，先读[发型制作与返修](hairmesh.md)。手工发片先检查侧面轮廓、法线和眼周遮挡，按实际物件用 [layercheck](gaze.md#已有工程的网格穿插) 辅查。以下两个命令适用于 HairMesh 工作流。`hairmesh` 单独写导线、网格副本、四视图和复核记录，`haircheck` 在不加载插件的独立进程逐帧检查指定对象。两个命令均复用本页的 Blender 路径与新目录规则。原版 create、clay 和已交付角色保持原流程。
 
 ## 白模先行与分阶段验收
 
@@ -751,6 +751,8 @@ python -X utf8 scripts/atelier.py compact ../review/night/character.blend --out 
 保留分件版供后续修改。输入应使用模板的可见、单材质、单集合、无对象动画的独立蒙皮网格和标准骨架修改器。允许匹配的细分设置。脚本在副本中应用细分，按集合与材质合并，形态键部件和新版双材质的 SM_Body 单独保留。`pieces.json` 将每个结果对象对应到原件列表。检查 `merge-report.json` 的数量、顶点、姿势与蒙皮，另查 GLB 的 `rig-report.json`。合并减少可操作的对象数，不承诺压缩、减面、提速或保留逐件编辑能力。合并后用相同相机和帧复看。
 
 ## 独立检查骨架与蒙皮
+
+若问题是“动起来哪里不对”，先按[关节、接触与动画复核](rig-deformation.md)重现目标动作，分清姿势、权重、修形、外力和着色。下方命令核验交换文件。抓握是否贴合、释放后是否复原、玩家交互能否实时响应，须另留相应证据。
 
 ```powershell
 python -X utf8 scripts/atelier.py rig-check "../review/lady01/character.blend" "../review/lady01/character.glb" --out "../review/audit01"

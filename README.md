@@ -2,6 +2,8 @@
 
 在本地 Blender 中制作和返修日系角色的 Codex Skill。**当前源码 v1.11.0** 新建先确定用途、画风和质量目标，再做白模。默认使用离线角色工作台。打开 viewer.html 可在同一视角切换分色、白模和 GLB 原色，检查部件和特写，拖动时间轴或播放动作。白模阶段只显示可用模式。
 
+**两类常见返修**　[抬手时肩膀瘪了、手指像没碰到物体](references/rig-deformation.md) · [刘海像一块板、转头时遮眼或闪黑边](references/hairmesh.md)。这两份指南沿用现有白模和动作审阅流程，分别附有 YILING0013 的 [character-rig-craft](https://github.com/YILING0013/character-rig-craft) 与 Lynays 的 [Tressform](https://github.com/Lynays/tressform) 原文链接。无需另装这两个项目。
+
 **可选的 [Sculta 本地配件工具](references/sculta.md)** 可以按毫米试做腰扣、金属环等独立硬件。预览后按原画和三视图计划装进角色副本，保存重开并回到白模复核。未配置时仍可照常使用 Blender。人物、服装变形、表情与动作继续留在 Blender。
 
 v1.8.2 统一交付图册和离线 3D 预览。使用新流程请按[试用说明](#试用)安装当前源码。角色交付目录中双击 index.html 或 viewer.html 即可查看，无需启动服务器。旧包保留原版页面校验，旧审阅记录仍须符合现行证据规则。
