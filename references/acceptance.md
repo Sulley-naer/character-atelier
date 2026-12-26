@@ -37,6 +37,18 @@
 | focus_1、focus_2 等 | 逐一验证本任务的可见标准，例如确实观察后记录 `--check "focus_1=pass:back|两侧发髻分别高出头顶，中间保留明显弧线"` |
 | tri_front、tri_side、tri_back 或原有 reference 项 | 逐面引用 front、side、back 并写同角度对照。整张设定图另选关键视图。写清可见差异与不可见处的推断 |
 
+带透视记录的三渲二任务在 `rig` 阶段用 `art_cel` 引用本版动作或眨眼图（如 `wave` 或 `blink`），静置图不能证明动态遮挡。启色后按[三渲二分区验收](finish.md#三渲二分区验收)定位误差。
+
+**固定透视**　仅在 `next_checks` 要求时，按实际返回的键逐张填写。下列句式说明观察方法，不能复制为项目结论。`screen_rest` 指透视静置，`screen_pose` 指保持相机不动后的动作，`toon_screen` 与最后一张透视白模同帧。每项必须引用自己对应的视图。原有正交、普通动作与 `toon_shadow` 检查照常保留。
+
+```text
+--check "screen_rest=pass:screen_rest|斜前方能看到远侧眼角，鬓发与领片之间留有空隙"
+--check "screen_pose=pass:screen_pose|抬臂时掌缘仍在下巴外侧，袖口没有出框"
+--check "toon_screen=pass:toon_screen|同帧的发梢和指尖描边分开，眼线可读"
+```
+
+`quality.py status` 返回的 `three_view.screen` 记录纵向视场角、观察方向、构图、静置帧与动作帧。检查失败保留待验或拒绝，不用更换镜头掩盖风险。所有相关 `layers.json` 必须覆盖这次的 `peak`。实测没有包含用户要的招式时，记录已测的诊断范围和缺失的实际动作，禁止用样例结案。
+
 如 `needs_layers` 为真，create 会自动进行 49 帧中性 GLB 诊断。手改后复查时用 `clay --diagnostics`。另用 layercheck 选择与实际风险相关的部件对，测第 1 帧、动作峰值、危险区间的子帧和第 49 帧。以下仅示范检查 Sora 的右手掌与面部。实际还要覆盖手指、发梢等相关部位。
 
 ```powershell

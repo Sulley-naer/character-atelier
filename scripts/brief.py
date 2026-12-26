@@ -6,6 +6,7 @@ from copy import deepcopy
 import intent
 import art_direction as art
 import threeview
+import screencheck
 
 REFINEMENT=threeview.REFINEMENT
 
@@ -131,10 +132,11 @@ def cli():
     parser.add_argument('--basis',help='User statement or project decision supporting both answers')
     parser.add_argument('--criterion',action='append',default=[],help='Observable clay test, repeat for each test')
     parser.add_argument('--from-image',action='store_true',help='Require an actual reference on the design card')
+    screencheck.arguments(parser)
     parser.add_argument('--status',type=Path,help='Read an existing task without starting Blender')
     args=parser.parse_args()
     if args.status:
-        if args.request or args.new or args.terms or args.mode or args.art or args.look or args.purpose or args.standard or args.basis or args.criterion or args.from_image:
+        if screencheck.requested(args) or args.request or args.new or args.terms or args.mode or args.art or args.look or args.purpose or args.standard or args.basis or args.criterion or args.from_image:
             parser.error('--status only reads an existing task')
         try:
             task=json.loads(args.status.read_text(encoding='utf-8-sig'))
@@ -142,6 +144,7 @@ def cli():
                 raise ValueError('Expected a task object')
             status=dict(mode=task.get('mode'),request_id=task.get('request_id'),model_goal=task.get('model_goal'))
             if status['mode']=='new':
+                status['model_goal']=intent.task_goal(task,args.status)
                 status.update(intent.inspect(status['model_goal']))
                 if status['ready']:
                     intent.load_task(args.status)
@@ -154,11 +157,14 @@ def cli():
         except (OSError,ValueError) as error:
             parser.error(str(error))
     mode=args.mode or intent.route(args.request or '')
-    if (args.art or args.look or args.purpose or args.standard or args.criterion or args.basis or args.from_image) and (not args.request or mode!='new'):
+    if (screencheck.requested(args) or args.art or args.look or args.purpose or args.standard or args.criterion or args.basis or args.from_image) and (not args.request or mode!='new'):
         parser.error('Provide --request and --mode new for new-character goals')
     goal=dict(purpose=args.purpose,standard=args.standard,basis=args.basis,criteria=args.criterion)
     if mode=='new':
         goal['art']=dict(route=args.art,target=args.look)
+        kind=intent.profile(dict(purpose=args.purpose or '',standard=args.standard or ''))
+        if kind!='display' or screencheck.requested(args):
+            goal['screen']=screencheck.for_goal(goal,kind,args)
     intake=intent.inspect(goal) if mode=='new' else None
     candidates=suggest(args.request) if args.request else []
     ids=candidates[:12]

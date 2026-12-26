@@ -7,6 +7,7 @@ import re
 
 import quality as q
 import threeview as tv
+import screencheck
 
 SCHEMA = 'atelier-preview-review-1'
 GUIDES = Path(__file__).resolve().parents[1]/'references'
@@ -33,10 +34,12 @@ def draft(folder, spec):
     prior = q.read(folder/'three-view.json').get('plan',{})
     review = prior.get('review',{})
     project = {**review.get('intake',{}), **spec['project']}
+    screen = spec['camera'].get('screen')
+    extra = {'screen_notes':dict.fromkeys(screencheck.prompts(screen),'')} if screen else {}
     last = {k:prior[k] for k in ('part','issue','action','protect')} if prior else {}
     if 'check' in review:
         last['check'] = review['check']
-    return dict(schema=SCHEMA, source=binding(folder,spec), last=last,
+    return dict(**extra,schema=SCHEMA, source=binding(folder,spec), last=last,
                 purpose=project.get('purpose',''),
                 goals={k:dict(target=t, result='', evidence='') for k,t in targets(project).items()},
                 before=dict.fromkeys(tv.VIEWS, ''), delta='', items=[])
@@ -70,10 +73,13 @@ def validate(folder, spec, doc):
              '不能替换最初目标 '+name)
         need(row.get('result') in ('met','gap','unknown') and len(tv.key(row.get('evidence')))>=6,
              name+' 请填写 met、gap 或 unknown 及本版实测结果或缺少的证据')
+    notes = doc.get('screen_notes',{})
+    need(isinstance(notes,dict) and set(notes)==set(expected.get('screen_notes',{})) and
+         all(len(tv.key(v))>=6 for v in notes.values()),'请逐张记录本版透视静置、动作及试渲的实际观察')
     before = doc['before']
     need(isinstance(before,dict) and set(before)==set(tv.VIEWS) and all(tv.concrete(x) for x in before.values()),
          '先写本版正侧背与原图的实际比较')
-    unique(list(before.values()), '三面观察')
+    unique([*before.values(),*notes.values()], '逐图观察')
     for view, note in before.items():
         tv.attribution(view,note,spec['originals'])
     need(len(tv.key(doc.get('delta')))>=6, '首版说明与目标的差距，迭代版说明首版、上版与本版的变化')
@@ -85,7 +91,7 @@ def validate(folder, spec, doc):
     stage = spec['review_stage']
     for number, item in enumerate(items,1):
         label = '优化点 '+str(number)+' '
-        need(isinstance(item,dict) and item.get('view') in tv.VIEWS, label+'写明定位视角 front、side 或 back')
+        need(isinstance(item,dict) and item.get('view') in (*tv.VIEWS,*notes), label+'定位到本版三视图或实际透视图')
         need(isinstance(item.get('goal'),str) and goals.get(item['goal'],{}).get('result')=='gap',
              label+'必须对应一项有证据的目标差距，已满足和未知项不能凑数')
         guide = item.get('guide')
@@ -111,8 +117,9 @@ def page(folder, base, doc):
     # Same offline room; only this new, private page gets the additional review panel.
     def url(name):
         return quote(q.label(folder/name,base),safe='/:')
+    labels = {**tv.VIEWS, **{k:screencheck.LABELS[k] for k in doc.get('screen_notes',{})}}
     options = dict(name='本版优化复盘', model=False, revision=doc['source']['manifest'],
-                   viewer=None, groups={'white':{v:url(v+'.png') for v in tv.VIEWS}}, labels={v:t[0] for v,t in tv.VIEWS.items()},
+                   viewer=None, groups={'white':{v:url(v+'.png') for v in labels}}, labels={v:t[0] for v,t in labels.items()},
                    refs=review_room.originals(folder, base), review=doc,
                    comparison=url('three-view.html'))
     room = review_room.component(options)
@@ -148,6 +155,8 @@ def selected(folder, spec, review, pick):
     need(item['scope']=='now', '后续阶段或范围外的事项不能在本轮修改')
     receipt = dict(rank=pick,count=len(doc['items']),sha256=q.digest(review),
                    check=item['check'],progress_key=progress_key(doc['delta']))
+    if doc.get('screen_notes'):
+        receipt['view']=item['view']
     if not spec['project'].get('standard'):
         receipt['intake'] = dict(purpose=doc['purpose'],standard=doc['goals']['standard']['target'])
     return dict(before=doc['before'],visible=item.get('visible'),review=receipt,

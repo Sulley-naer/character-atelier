@@ -222,6 +222,11 @@ class AssessmentTests(unittest.TestCase):
         q.write(path,good)
         row['attachments']=q.fingerprint(self.folder,[path])
         q.validate_physical_evidence(self.folder,row,'fixture')
+        row['three_view']=dict(screen=dict(peak=23))
+        q.validate_physical_evidence(self.folder,row,'fixture')
+        row['three_view']['screen']['peak']=22
+        with self.assertRaisesRegex(ValueError,'22'):
+            q.validate_physical_evidence(self.folder,row,'fixture')
         with self.assertRaises(ValueError):
             q.validate_physical_evidence(self.folder,row,'earlier')
 

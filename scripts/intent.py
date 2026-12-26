@@ -1,5 +1,6 @@
 """Collect the user's goals once, before starting a new character."""
 import art_direction as art
+import screencheck
 import json
 import math
 from pathlib import Path
@@ -80,6 +81,11 @@ def issues(goal, *, require_basis=True, require_art=True):
             problems.append('制作者用 --look 写明约定画风的可见特征，至少六个有效字符。')
         elif direction['route']!='cel' and re.search(r'^(?:日系|游戏|采用|目标为|做成|需要|希望是|使用|明确要)*(?:三渲二|赛璐璐)',direction['target'].strip()):
             problems.append('三渲二目标与所选方向冲突，按已确定的画风修正路线。')
+    if 'screen' in goal:
+        try:
+            screencheck.validate(goal['screen'],profile(goal) in ('game','motion'))
+        except ValueError as exc:
+            problems.append(str(exc))
     criteria=goal.get('criteria')
     if (not isinstance(criteria,list) or len(criteria)<2 or
             any(not specific(c) or len(key(c))<4 for c in criteria) or
@@ -91,9 +97,24 @@ def issues(goal, *, require_basis=True, require_art=True):
 def inspect(goal):
     missing=questions(goal)
     blockers=issues(goal)
-    return dict(next_action='ask_user' if missing else 'prepare_checks' if blockers else 'make_clay',
+    return dict(screen=goal.get('screen') if isinstance(goal,dict) else None,
+                next_action='ask_user' if missing else 'prepare_checks' if blockers else 'make_clay',
                 ready=not blockers,questions=missing,blockers=blockers,
                 guidance='先读用户原话、已定记录与参考。只补问缺失的用途、效果或画风。制作者自行拆出检查项，不能借模板猜画风。')
+
+
+def task_goal(data,path):
+    """Keep sealed legacy tasks on their original cameras. Cover drafts completed by hand."""
+    goal=data.get('model_goal')
+    if not isinstance(goal,dict) or 'screen' in goal or questions(goal):
+        return goal
+    import threeview
+    if threeview.ledger(Path(path)).exists():
+        return goal
+    kind=profile(goal)
+    if kind!='display':
+        return dict(goal,screen=screencheck.for_goal(goal,kind))
+    return goal
 
 
 def load_task(path):
@@ -102,11 +123,12 @@ def load_task(path):
         raise ValueError('使用 brief.py --mode new 保存独立任务，保留原话与请求编号。')
     if data.get('mode')!='new':
         raise ValueError('这份记录未选择新建。旧模型修改请先盘点工程。')
-    goal=data.get('model_goal')
+    goal=task_goal(data,path)
     problems=issues(goal)
     if problems:
         raise ValueError(' '.join(problems))
-    return dict(request_id=data['request_id'],purpose=goal['purpose'],standard=goal['standard'],
+    return dict(**({'screen':goal['screen']} if 'screen' in goal else {}),
+                request_id=data['request_id'],purpose=goal['purpose'],standard=goal['standard'],
                 criteria=goal['criteria'],profile=profile(goal),art=goal['art'],
                 from_image=bool(data.get('from_image') or re.search(
                     r'按.{0,6}(?:图|原画)|照.{0,5}(?:图|原画)|根据.{0,6}(?:图|原画)|这张图|参考图|三视图|原图',

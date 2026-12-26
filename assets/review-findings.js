@@ -33,6 +33,7 @@ for(const g of goals){
  add(progress,'p',g.evidence)
 }
 for(const v of ['front','side','back'])add(progress,'p',cfg.labels[v]+' · '+doc.before[v]);
+for(const [v,observation] of Object.entries(doc.screen_notes||{}))add(progress,'p',cfg.labels[v]+' · '+observation);
 if(doc.last.part){
  add(progress,'b','上轮修改 · '+doc.last.part);
  add(progress,'p',doc.last.action+'。'+doc.last.protect);
@@ -51,7 +52,9 @@ doc.items.forEach((row,i)=>{
  add(card,'p',stages[row.stage]+' / '+row.guide+' · '+row.basis+(row.visible?' · '+row.visible:''));
  card.addEventListener('toggle',()=>{
   if(!card.open)return;
-  root.querySelectorAll('.rail button')[['front','side','back'].indexOf(row.view)].click()
+  const index=['front','side','back'].indexOf(row.view);
+  if(index>=0)root.querySelectorAll('.rail button')[index].click();
+  else [...root.querySelectorAll('.locate button')].find(b=>b.textContent===cfg.labels[row.view])?.click()
  })
 });
 add(panel,'h3','我的标记');

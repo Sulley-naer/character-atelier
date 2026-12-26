@@ -7,6 +7,8 @@ import math
 import quality
 
 
+from screencheck import LABELS as SCREEN_LABELS
+
 LABELS = {
     'front':('正面','比较肩宽、腰线、腿长与站姿，留意对称部位的高低。'),
     'quarter':('斜侧','沿额头、颧骨、下颌到肩袖看体块转折。'),
@@ -15,6 +17,7 @@ LABELS = {
     'face':('正脸','核对眼距、眉弓、鼻翼、唇线、脸宽和标志性特征。'),
     'cheek':('斜侧脸','看远侧眼睛的遮挡，核对鬓发与下颌。'),
     'profile':('侧脸','沿鼻梁、嘴唇到下巴检查轮廓，注意眼睑和刘海。'),
+    **SCREEN_LABELS,
     'toon_front':('试渲 · 全身','同机位比较剪影和线条。临时明暗与描边，不代表最终材质。'),
     'toon_face':('试渲 · 正脸','看鼻影、额发下缘、眼睑和下颌的明暗分区。'),
     'toon_cheek':('试渲 · 斜侧','看脸颊阴影、远侧眼睛和鬓发遮挡。'),
@@ -352,7 +355,8 @@ const switchLook=add($('#select').parentElement,'button');
 switchLook.hidden=true;
 function show(key){
  const preview=key.startsWith('toon_');
- const peer=preview?key.slice(5):'toon_'+key;
+ const neutral=keys.includes('screen_pose')?'screen_pose':'screen_rest';
+ const peer=key==='toon_screen'?neutral:key===neutral?'toon_screen':preview?key.slice(5):'toon_'+key;
  switchLook.hidden=!keys.includes(peer);
  switchLook.textContent=preview?'对照同角度白模':'同角度看明暗与描边';
  switchLook.onclick=()=>show(peer);

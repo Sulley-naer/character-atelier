@@ -8,6 +8,7 @@ import unicodedata
 import intent
 import art_direction
 import threeview
+import screencheck
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -181,6 +182,10 @@ def validate_decision(stage, decision, basis, checks, *, strict=False, assessmen
             require(decision=='checked','中间阶段由制作者按画风实测，不能用用户确认代替。')
         expected={**expected,**art_direction.checks(art,stage)}
         art_direction.validate(art,stage,checks,views,resolved)
+        if stage=='rig' and art['route']=='cel' and tri and tri.get('screen'):
+            moving={'wave','blink','halfblink','motion','bend'} & set(views)
+            require(checks['art_cel'][5:].partition('|')[0] in moving,
+                    '三渲二绑定复核需引用本版实际动作或眨眼视图，不能仅看静置图')
     observations(basis,checks,expected,strict=strict or art is not None)
 
 
@@ -188,8 +193,13 @@ def validate_physical_evidence(folder,row,source_hash):
     if row.get('decision')!='assessed' or row['assessment']['goal']['profile'] not in ('game','motion'):
         return
     reports=[name for name in row.get('attachments',{}) if Path(name).name=='layers.json']
-    require(reports and all(intent.motion_proof(read(folder/name),source_hash) for name in reports),
+    peak=(row.get('three_view') or {}).get('screen',{}).get('peak')
+    evidence=[read(folder/name) for name in reports]
+    require(evidence and all(intent.motion_proof(r,source_hash) for r in evidence),
             '请用 --evidence 附本版白模的 layers.json，检查实际风险部件，含第 1、49 帧和中间子帧，命中须返修。')
+    if peak is not None:
+        require(all(peak in r['plan']['frames'] for r in evidence),
+                '穿插检查需覆盖本版透视动作帧 '+str(peak))
 
 
 def bind_authority(folder, row, authority):
@@ -607,7 +617,11 @@ def state(folder, *, parent=False):
                     'Incomplete original references or comparison evidence')
             require({v:snap['evidence'][n] for v,n in board['files'].items()}==board['originals'],
                     'Original reference hash mismatch')
-            if 'plan' in board or (goal and 'three_view' in goal):
+            screencheck.verify(info,board.get('screen'))
+            if 'screen' in board and 'plan' in board:
+                require(all(snap['evidence']['before-'+k+'.png']==board['plan']['screen_images'][k]
+                            for k in screencheck.prompts(board['screen'])),'Wrong previous perspective evidence')
+            if 'plan' in board or 'screen' in board or (goal and 'three_view' in goal):
                 tri=threeview.policy(board)
                 threeview.checks(tri,'form')
                 actual=threeview.camera(info)
@@ -625,7 +639,7 @@ def state(folder, *, parent=False):
                 issues.extend(board['blockers'])
                 if board.get('inspection_only'):
                     issues.append('只读复查不能替代优化验收。原版用原目录，返修请从原目录制定 --plan')
-        elif goal and 'three_view' in goal:
+        elif 'screen' in info or (goal and ('three_view' in goal or 'screen' in goal)):
             issues.append('缺少三视图基准，需渲染正侧背')
         ready = not issues
         can_develop = not example and info['deferred'] and info['atelier'] and not info.get('collection')

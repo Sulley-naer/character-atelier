@@ -1,4 +1,4 @@
-"""Neutral, orthographic review renders in a disposable Blender worker."""
+"""Neutral orthographic and fixed perspective review renders in a disposable Blender worker."""
 import math
 import bpy
 from mathutils import Vector, Quaternion
@@ -360,6 +360,10 @@ def review(cfg, folder):
                 shot(name,center if base=='front' else fc,original['angle'],scale if base=='front' else face_scale)
                 report['views'][name]['preview']='cel-v1'
         report['notes'].append('Temporary two-tone and silhouette diagnostic only. No game shader or colour approval.')
+    if cfg.get('screen'):
+        import screencheck
+        screencheck.render(S,folder,report,cfg['screen'],(locked or {}).get('screen'),
+                           frame,center,scale,fc,face_scale,cfg.get('cel_preview',False))
     if inspection:
         unit=fs.z
         top=fc.z+.54*unit

@@ -355,7 +355,15 @@ elif op=='clay':
         import figure
         write('proportions.json',figure.measurements())
     goal=json.loads(S['atelier_review_goal']) if S.get('atelier_review_goal') else None
-    cfg['cel_preview']=bool(goal and goal.get('art',{}).get('route')=='cel')
+    locked=(cfg.get('locked_camera') or {}).get('screen')
+    saved=(goal or {}).get('screen')
+    if saved and cfg.get('screen') and saved!=cfg['screen']:
+        raise ValueError('请沿用原任务中的透视参数')
+    if cfg.get('cel_probe') and goal and goal.get('art',{}).get('route')!='cel':
+        raise ValueError('不能用试渲覆盖原任务画风')
+    cfg['screen']=saved or (locked and locked['spec']) or cfg.get('screen')
+    cfg['cel_preview']=bool((goal or {}).get('art',{}).get('route')=='cel' or cfg.get('cel_probe') or
+                            (locked and locked['cel']))
     review=clay.review(cfg,root)
     if goal and (goal.get('three_view') or goal.get('reference_views')) and review['views']:
         import threeview

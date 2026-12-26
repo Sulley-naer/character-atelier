@@ -171,7 +171,8 @@ def clay_job(src, design=None):
     import threeview
     before=sha(src)
     locked=args.tri_plan['camera'] if args.tri_plan else None
-    launch('clay',src,locked_camera=locked,size=args.size,samples=args.samples,no_render=args.no_render,
+    launch('clay',src,locked_camera=locked,screen=getattr(args,'screen',None),cel_probe=getattr(args,'cel_probe',False),
+           size=args.size,samples=args.samples,no_render=args.no_render,
            check_motion=getattr(args,'diagnostics',False),
            rest_frame=getattr(args,'rest_frame',None),motion_frame=getattr(args,'motion_frame',None),
            collection=getattr(args,'collection',None),face_object=getattr(args,'face_object',None))
@@ -827,6 +828,10 @@ def main():
             p.add_argument('--plan',type=Path,help='Prior threeview.py plan for one refinement')
             p.add_argument('--diagnostics',action='store_true',help='Also run a neutral GLB rig check')
         if cmd=='clay':
+            import screencheck
+            screencheck.arguments(p)
+            p.add_argument('--perspective',choices=['full','portrait'],help='Add a fixed perspective review to an existing model')
+            p.add_argument('--cel-probe',action='store_true',help='Include temporary cel previews on an external model')
             p.add_argument('--ref',action='append',default=[],help='Original front=path / side=path / back=path / sheet=path for an existing model')
             p.add_argument('--collection')
             p.add_argument('--face-object')
@@ -895,6 +900,16 @@ def main():
     if args.cmd in ('create','clay'):
         import threeview
         try:
+            if args.cmd=='clay':
+                if args.plan and (args.perspective or args.cel_probe or screencheck.requested(args)):
+                    ap.error('迭代自动沿用基准的镜头和画风，不能另设')
+                if not args.perspective and (screencheck.requested(args) or args.cel_probe):
+                    ap.error('外部工程的镜头参数需搭配 --perspective full 或 portrait')
+                if args.perspective:
+                    args.screen=screencheck.spec(args,args.perspective)
+                    screencheck.validate(args.screen,args.motion_frame is not None)
+                    if args.action_test and args.motion_frame is None:
+                        ap.error('请用 --motion-frame 指明实际动作帧')
             args.tri_plan=threeview.preflight(args,goal,card) if args.cmd=='create' else threeview.preflight(args)
             if args.cmd=='clay' and args.ref:
                 threeview.local_refs(args.ref)

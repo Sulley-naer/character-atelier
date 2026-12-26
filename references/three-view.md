@@ -47,7 +47,8 @@ python -B -X utf8 scripts/threeview.py review ../before --draft --out ../v1-note
 }
 ```
 
-- `view` 为定位本版的 `front/side/back`。`goal` 取本次草稿中有证据的 `gap` 键。`guide` 写查过的 `references` 文件名，去掉扩展名。`basis` 另指实际原画角度、`sheet`、`brief` 或 `technical`。
+- 如草稿含 `screen_notes`，按已有字段分别写静置透视、动作透视和临时试渲的可见事实，至少六个有效字符。它们辅助判断原目标，不额外计入达标项。优先核对前版与本版相同视角，静置和动作之间只比运动与遮挡，不能把姿势差异算作形体进步。
+- `view` 可定位到本版 `front/side/back`，也可用 `screen_notes` 中实际存在的视图名。点击问题卡片会显示该帧。`goal` 取本次草稿中有证据的 `gap` 键。`guide` 写查过的 `references` 文件名，去掉扩展名。`basis` 另指实际原画角度、`sheet`、`brief` 或 `technical`。
 - `stage` 取 `form/sculpt/topology/surface/rig/final`。本阶段且授权内标 `now`，其余用 `later`。不能用后续计划提前改白模。必要时回到原有阶段验收，复盘不替代验收。
 
 ```powershell
@@ -79,6 +80,6 @@ python -B -X utf8 scripts/quality.py status ../after
 
 检查 `three-view.html` 和 `three-view.json`。对照原图、首版、改前及本版，检查改动是否只发生在计划部位。正侧背三张完全未变时不得宣称造型改善。技术修复另看实际测量。新增可见物件、消失或改名与计划不符时不能放行。物件清单只覆盖被审阅的可见几何体，同一网格中乱加的褶皱或饰品仍需看图核查。单纯重排拓扑有必要拆件时，先独立评估拆件需求，不能伪装成缺件补回。
 
-按 `next_checks` 中的键逐项填写。启用该记录的六个阶段均需 `tri_front=pass:front|观察`、`tri_side=pass:side|观察`、`tri_back=pass:back|观察`。无相应原图时标记“推断”“无原图”或“缺图”。合图可见的角度写“合图可见”，其余标记推断。返修版 form 另交 `correction=pass:视图名|实测改善和保护范围`。每条都写本阶段的新观察，不能复用改前结论。发生退步、技术未测、原图冲突或缺失影响重要设计时保留待验或退回。新设计需求另记用户决定。没有通过，不得把当前稿用作成品。
+按 `next_checks` 中的键逐项填写。启用该记录的六个阶段均需 `tri_front=pass:front|观察`、`tri_side=pass:side|观察`、`tri_back=pass:back|观察`。无相应原图时标记“推断”“无原图”或“缺图”。合图可见的角度写“合图可见”，其余标记推断。返修版 form 另交 `correction=pass:视图名|实测改善和保护范围`。透视问题引用原计划中的相应透视视图，并用三视图确认其他角度没有走样。每条都写本阶段的新观察，不能复用改前结论。发生退步、技术未测、原图冲突或缺失影响重要设计时保留待验或退回。新设计需求另记用户决定。没有通过，不得把当前稿用作成品。
 
 原图缺面时写明哪些区域依据现有结构推断。改动后回到[白模复查](clay.md#复查已有工程)。每次只推进已获准的范围。

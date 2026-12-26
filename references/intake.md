@@ -21,7 +21,7 @@ python -X utf8 scripts/brief.py T25 T26 K04
 
 ```powershell
 python -B -X utf8 scripts/brief.py --mode new --request "做一个双丸子头的领航员"
-python -B -X utf8 scripts/brief.py --mode new --request "做一个双丸子头的领航员" --purpose "第三人称游戏角色" --art cel --look "刘海大块分明，发髻外缘有细描线" --standard "背面也能认出双丸子头，挥手时能看清脸" --basis "本地回归示例，限测试" --criterion "背面两个发髻的外轮廓分开" --criterion "挥手时掌心不遮住眼睛" --new ../task.json
+python -B -X utf8 scripts/brief.py --mode new --request "做一个双丸子头的领航员" --purpose "第三人称游戏角色" --art cel --look "刘海大块分明，发髻外缘有细描线" --standard "背面也能认出双丸子头，挥手时能看清脸" --basis "本地回归示例，限测试" --criterion "背面两个发髻的外轮廓分开" --criterion "挥手时掌心不遮住眼睛" --action-test "挥手最高时掌缘和鬓发要分开" --view-angle 25 --new ../task.json
 python -B -X utf8 scripts/brief.py --status ../task.json
 python -B -X utf8 scripts/atelier.py create --task ../task.json references/sora.json --size 320 --samples 4 --diagnostics --out ../sora-test
 python -B -X utf8 scripts/quality.py status ../sora-test
@@ -32,6 +32,14 @@ python -B -X utf8 scripts/quality.py status ../sora-test
 - 有原图加 `--from-image`，把文件和观察写入设计卡 `references`。文件相对设计卡定位，图会打包进工程。正面只有一张就写一张，不用推断的背面冒充原图。`rebuild.json` 不带原图，按图重建要重新关联原图。旧角色请用 `clay` 复查手改副本，避免用旧卡重建。
 - 每个角色使用独立任务，每条示例中的 `../task.json` 替换成对应路径。`--example` 与 `--task` 互斥，只供内置卡预览或无渲染开发自测。示例即使有图也不能通过 form。旧工程不追填新建记录。
 - 白模迭代时在任务 `clay_iterations` 逐版记录同机位图、偏差、改动和复测结果。`direction_feedback` 只记用户对该版是否有进步的原话及版本。撤回、改变用途、画风或质量目标后保留旧记录，按新目标另建任务并重测。预览不改变验收状态。
+
+## 从动作反推设计
+
+先把用户的用途转成一个画面。Agent 在游戏或动作任务用 `--action-test` 写代表动作、受影响部位和可观察结果。例如“转身拔剑时，握柄手能从斗篷外侧通过”。缺项时读已有记录，自行补风险，`prepare_checks` 不要求用户再答一轮。角度已知时用 `--view-angle` 和 `--vfov`。根据[固定透视与动作预演](clay.md#固定透视与动作预演)判断模板与实际需求是否匹配。
+
+- 在体块阶段先摆出蓄势、动作幅度最大和回位三个姿势。用简单轮廓代替尚未细做的衣料和武器。先看重心、受力、手能否够到握点、配件能否通过，反推肩宽、衣摆开口和发束长度。没有武器需求就不加武器。
+- 看剪影时缩到常见观看尺寸，遮住颜色与五官，找出最能区分这个角色的两处特征。有同组角色时并排比较头身、重心和轮廓空隙。不能为了辨识度擅改原设计。
+- 既有模型只重现与局改有关的动作，先排除视角、材质和权重原因。外形与骨骼的改动分别授权，诊断不改原件。
 
 ## 用户只说想做得精细
 

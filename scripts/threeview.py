@@ -7,6 +7,7 @@ import math
 from pathlib import Path
 import re
 import shutil
+import screencheck
 import unicodedata
 
 VIEWS={'front':('正面',0),'side':('侧面',90),'back':('背面',180)}
@@ -71,7 +72,7 @@ def identity(goal):
     """Compare stable project fields only. Never store local paths in the portable review."""
     if not goal:
         return {}
-    return {k:goal[k] for k in ('request_id','purpose','standard','art','criteria','three_view') if k in goal}
+    return {k:goal[k] for k in ('request_id','purpose','standard','art','criteria','three_view','screen') if k in goal}
 
 
 def render_key(path):
@@ -110,6 +111,8 @@ def camera(info):
         need(view.get('angle')==angle and all(first[k]==view.get(k) for k in fields),
              '正侧背必须同姿态、中心和比例，检查 '+name)
     result={k:first[k] for k in fields}
+    if 'screen' in info:
+        result['screen']=info['screen']
     result['collection']=info.get('collection')
     result['size']=info.get('render_size')
     if 'render_samples' in info:
@@ -182,6 +185,8 @@ def source(folder):
     return dict(schema=VERSION,project=identity(goal),originals=board['originals'],first=board['first'],
                 review_stage=state['rejected'] or state['pending'] or 'topology',
                 source_sha256=snap['evidence'][snap['source']],manifest=q.digest(folder/'quality.json'),
+                **({'screen_images':{k:snap['evidence'][k+'.png'] for k in screencheck.prompts(board['screen'])}}
+                   if 'screen' in board else {}),
                 camera=camera(info),images={v:snap['evidence'][v+'.png'] for v in VIEWS})
 
 
@@ -229,6 +234,10 @@ def preflight(args,goal=None,card=None):
         need(getattr(args,'rest_frame',None) in (None,plan['camera']['frame']),'不能改变三视图的静置帧')
         if args.cmd=='clay':
             args.rest_frame=int(plan['camera']['frame'])
+            shot=plan['camera'].get('screen')
+            if shot and shot['peak'] is not None:
+                need(getattr(args,'motion_frame',None) in (None,shot['peak']),'不能更换动作对照帧')
+                args.motion_frame=shot['peak']
     if args.cmd=='create':
         if args.example:
             need(not plan,'示例模式不接受优化计划')
@@ -320,6 +329,19 @@ def freeze(folder,args,info,source_hash):
     if args.cmd=='create':
         board['fields']=args.tri_fields
     rendered={v:render_key(folder/(v+'.png')) for v in VIEWS}
+    screencheck.verify(info,info.get('screen'))
+    if 'screen' in info:
+        board['screen']=info['screen']
+        seen=set(rendered.values())
+        for name in screencheck.prompts(info['screen']):
+            key=render_key(folder/(name+'.png'))
+            if key in seen:
+                board['blockers'].append('透视图重复，检查相机和实际动作 '+name)
+            seen.add(key)
+            if plan:
+                dst=folder/('before-'+name+'.png')
+                shutil.copyfile(base/(name+'.png'),dst)
+                need(q.digest(dst)==plan['screen_images'][name],'上一版透视图已改变')
     if len(set(rendered.values()))!=3:
         board['blockers'].append('不同角度的三视图完全重复，重新核对机位和图片')
     if plan:
@@ -354,11 +376,14 @@ def paths(board):
     result=['three-view.json',*board['files'].values()]
     if 'plan' in board:
         result.extend(prefix+v+'.png' for v in VIEWS for prefix in ('before-','first-'))
+        result.extend('before-'+k+'.png' for k in screencheck.prompts(board.get('screen')))
     return result
 
 
 def policy(board):
     public=dict(originals=board['originals'],first=board['first'])
+    if 'screen' in board:
+        public['screen']=board['screen']
     if 'plan' in board:
         public['plan']=board['plan']
     return public
@@ -372,11 +397,14 @@ def checks(tri,stage):
     for v,(title,_) in VIEWS.items():
         basis='原图' if v in tri['originals'] else ('合图中确实可见的部分，缺面记推断' if 'sheet' in tri['originals'] else '缺该面原图，写明推断，禁止新增设计')
         result['tri_'+v]=title+' · '+basis+'。对照首版和本版，记录本阶段部位、差异或保护结果'
+    if stage=='form':
+        result.update(screencheck.prompts(tri.get('screen')))
     if 'plan' in tri:
         p=validate_plan(tri['plan'])
         need(p['originals']==tri['originals'] and p['first']==tri['first'],'计划偏离原始参考')
         if stage=='form':
-            result['correction']=p['part']+' · '+p['issue']+'。核实改善与未改范围。退步或无效不得通过'
+            result['correction']=(p['part']+' · '+p['issue']+'。核实改善与未改范围。退步或无效不得通过。'
+                                  +p.get('review',{}).get('check',''))
     return result
 
 
@@ -385,12 +413,22 @@ def validate(tri,stage,observations,views,prior=()):
     for name,prompt in checks(tri,stage).items():
         value=observations.get(name)
         v,sep,note=(value[5:] if isinstance(value,str) and value.startswith('pass:') else '').partition('|')
-        need(sep and v in VIEWS and v in views and name in ('tri_'+v,'correction'),
+        if name in screencheck.LABELS:
+            match=v==name
+        elif name=='correction':
+            source=tri['plan'].get('review',{}).get('view')
+            match=(v==source) if source in screencheck.LABELS else v in VIEWS
+        else:
+            match=v in VIEWS and name=='tri_'+v
+        need(sep and match and v in views,
              name+' 需要本版对应的 pass:视图名|具体观察')
         need(concrete(note) and key(note) not in seen and key(note)!=key(prompt) and
              not re.search('退步|恶化|变差|待修|偏离目标|无改善|仍需修|未改善|仍有穿插|不达标|计划外新增',note),
              name+' 请写出实际结果，重复、未解决或退步不得通过')
-        if name!='correction':
+        if name in screencheck.LABELS:
+            need(not re.search('出框未解决|仍然穿模|仍有遮挡|未达到|看不清|还需调整|需要修改|无法判断|无法确认',note),
+                 '发现问题请返修，不能按通过记录')
+        if name.startswith('tri_'):
             attribution(v,note,tri['originals'])
         if 'plan' in tri:
             need(key(note) not in {key(t) for t in tri['plan']['before'].values()},'不要照抄改前观察')
@@ -410,6 +448,17 @@ def page(folder,board):
         if 'plan' in board:
             cells+=cell('first-'+v+'.png','首版基准')+cell('before-'+v+'.png','改前')
         rows.append('<h2>'+title+'</h2><section>'+cells+cell(v+'.png','本版')+'</section>')
+    if 'screen' in board:
+        shot=board['screen']
+        s=shot['spec']
+        names=screencheck.prompts(shot)
+        rows.append('<h2>固定透视 · Blender 预演</h2><p>水平角 %g° · 垂直视场角 %g° · %s</p>'%
+                    (s['angle'],s['vfov'],esc(s['action'] or '静置比例与轮廓')))
+        for prefix,label in ([('before-','改前'),('','本版')] if 'plan' in board else [('','本版')]):
+            cells=''.join(cell(prefix+k+'.png',label+' · '+screencheck.LABELS[k][0]+
+                               ' · 帧 '+str(screencheck.frame_for(shot,k))) for k in names)
+            rows.append('<section>'+cells+'</section>')
+        rows.append('<p>白模诊断与临时试渲。需另验目标动作、游戏相机和正式材质。</p>')
     heading='三视图复核'
     detail=''
     if 'plan' in board:
